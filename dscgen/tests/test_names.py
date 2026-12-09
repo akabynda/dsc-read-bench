@@ -50,3 +50,20 @@ def test_names_stay_inside_on_cooling_and_with_inverted_axes():
                         s = make_plot(c, seed)
                         boxes = s.info["name_boxes"]
                         assert len(boxes) == 2 and all(inside(b, s.info["axes_box"]) for b in boxes),                             (place, how, cooling, seed)
+
+
+def test_names_of_curves_ending_close_together_do_not_overlap():
+    def overlap(a, b):
+        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    moved = 0
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves", "test-names"]).set("test-curves", k=[6, 6])
+        for place in ("start", "end"):
+            for seed in range(6):
+                s = make_plot(cfg.set("test-names", place=place), seed)
+                boxes = s.info["name_boxes"]
+                assert len(boxes) == 6
+                assert not any(overlap(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:]), (place, seed)
+                assert all(inside(b, s.info["axes_box"]) for b in boxes), (place, seed)
+                moved += any(abs(abs(dy) - 4.0) > 1e-9 for dy in s.info["offsets"])  # moved off another curve's name
+    assert moved  # the case arises

@@ -314,6 +314,7 @@ def _names(scene, m):
         scene.info["owners"] = [scene.texts.owner(t)[0] for t in scene.texts.artists("curve names")]
         scene.info["name_boxes"] = [box for _, box in scene.texts.boxes("curve names", fig)] if legend is None else []
         scene.info["axes_box"] = tuple(float(v) for v in axes["main"].get_position().extents)
+        scene.info["offsets"] = [float(t.xyann[1]) for t in scene.texts.artists("curve names")] if legend is None else []
     scene.on("draw_final", keep)
 
 
