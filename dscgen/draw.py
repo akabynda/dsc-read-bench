@@ -383,7 +383,7 @@ def _finish(scenes, fig, dpi):
         scene.geometry = capture(fig, scene.axes["main"], size)
         scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
                                   for name, a in scene.axes.items()}
-        scene.points = event_points(scene, fig, dpi, size)
+        scene.points = add_covers(scene, fig, dpi, size, event_points(scene, fig, dpi, size))
     return png
 
 
@@ -429,6 +429,40 @@ def to_pixels(fig, ax, xy, dpi, size):
     """Data coordinates of `ax` -> pixels of the saved image (see the module docstring)."""
     disp = ax.transData.transform(np.asarray(xy, float).reshape(-1, 2))
     return fraction_to_pixels(fig.transFigure.inverted().transform(disp), fig, dpi, size)
+
+
+def cover_boxes(scene, fig):
+    """Boxes (display pixels) drawn over the plot that may hide a point: every legend, every axes without rows (an
+    inset) and every registered text drawn (scene.texts' own, of every group). Call after the final layout."""
+    from matplotlib.transforms import Bbox
+    renderer = fig.canvas.get_renderer()
+    boxes = [a.get_legend().get_window_extent(renderer) for a in scene.axes.values()
+             if a.get_legend() is not None and a.get_legend().get_visible()]
+    boxes += [a.get_window_extent(renderer) for name, a in scene.axes.items() if not scene.axes_meta[name]["rows"]]
+    for group in scene.texts._added.values():
+        for artist in group:
+            if artist.get_visible() and artist.get_text():
+                box = artist.get_window_extent(renderer)
+                if not np.array_equal(box.get_points(), Bbox.unit().get_points()):  # an annotation not drawn
+                    boxes.append(box)
+    return boxes
+
+
+def add_covers(scene, fig, dpi, size, points):
+    """points with the corners of each cover box (cover_boxes) in pixels of the saved image, named ("cover_tl", k),
+    ("cover_tr", k), ("cover_br", k), ("cover_bl", k): the image stage moves them with the other points, and a
+    point's `covered` flag is judged on the final image (labels.covered_points)."""
+    boxes = cover_boxes(scene, fig)
+    if not boxes:
+        return points
+    to_frac = fig.transFigure.inverted().transform
+    names, xy, of_axes = list(points["names"]), [points["xy"]], list(points["axes"])
+    for k, b in enumerate(boxes):
+        corners = [(b.x0, b.y1), (b.x1, b.y1), (b.x1, b.y0), (b.x0, b.y0)]  # tl, tr, br, bl on the screen
+        xy.append(fraction_to_pixels(to_frac(np.array(corners, float)), fig, dpi, size))
+        names += [(f"cover_{corner}", k) for corner in ("tl", "tr", "br", "bl")]
+        of_axes += ["main"] * 4
+    return {**points, "names": names, "xy": np.concatenate(xy).reshape(-1, 2), "axes": of_axes}
 
 
 def event_points(scene, fig, dpi, size):

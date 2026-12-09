@@ -13,7 +13,8 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
                 + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min",
-                   "noise_sigma"])
+                   "noise_sigma"]
+                + [f"{name}_covered" for name in POINTS])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -59,6 +60,20 @@ def final_points(scene):
     return {name: (float(p[0]), float(p[1]), bool(b), bool(i)) for name, p, b, i in zip(names, xy, in_box, in_image)}
 
 
+def covered_points(scene):
+    """Whether each event point (onset, peak, Tg; named as in final_points) is hidden: its pixel on the final image
+    lies inside a box drawn over the plot (a legend, an inset, a registered text), whose corners the image stage moved
+    with the points (draw.add_covers)."""
+    names = scene.points["names"]
+    span = scene.points.get("span")
+    xy = scene.image.xy if span is None else scene.image.xy[span[0]:span[1]]
+    at = {name: i for i, name in enumerate(names)}
+    covers = [[xy[at[(f"cover_{corner}", k)]] for corner in ("tl", "tr", "br", "bl")]
+              for k in sorted({name[1] for name in names if name[0] == "cover_tl"})]
+    return {name: any(inside_box(xy[i], quad)[0] for quad in covers)
+            for name, i in at.items() if name[0] in POINTS}
+
+
 def axes_columns(scene, name, pts):
     """The columns that describe the axes a row's curve is drawn on: limits, position, offset text, tick steps, box
     corners with their flags, axis name and panel. For the main axes the limits and position are those captured as
@@ -98,7 +113,7 @@ def _scene_rows(scene, path, cols, figure_extra):
     if both:
         raise KeyError(f"label column {both[0]!r} is filled by both panel {scene.panel} and the image stage")
     g, k, lay = scene.geometry, scene.knobs, scene.layout
-    pts = final_points(scene)
+    pts, covered = final_points(scene), covered_points(scene)
     W_img, H_img = scene.image.size
     plot = dict(seed=scene.seed, path=path, n_curves=len(scene.curves), layout=lay.get("layout", ""),
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
@@ -111,7 +126,7 @@ def _scene_rows(scene, path, cols, figure_extra):
             axes = line.axes_name if line.branch else c.axes_name
             if not scene.axes_meta.get(axes, {"rows": True})["rows"]:
                 continue  # a line on an axes without rows
-            out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols)
+            out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols, covered)
     return out
 
 
@@ -122,8 +137,10 @@ def noise_sigma(line):
     return float(f"{line.noise_sd / (line.parent or line).highest.height:.12g}")
 
 
-def line_rows(scene, c, line, plot, pts, cols):
-    """Rows of the drawn events of one line of curve c: the curve itself or one of its branches."""
+def line_rows(scene, c, line, plot, pts, cols, covered=None):
+    """Rows of the drawn events of one line of curve c: the curve itself or one of its branches. covered: the event
+    points' covered flags (covered_points), computed if not given."""
+    covered = covered_points(scene) if covered is None else covered
     out = []
     drawn = line.drawn_events
     for j, ev in enumerate(drawn):
@@ -143,6 +160,7 @@ def line_rows(scene, c, line, plot, pts, cols):
         for kind in POINTS:
             name = (kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch)
             row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], pts.get(name, (None,) * 4)))
+            row[f"{kind}_covered"] = int(covered[name]) if name in covered else None
         unknown = set(row) - set(cols)
         if unknown:
             raise KeyError(f"label values without a declared column: {sorted(unknown)}")
@@ -197,8 +215,9 @@ def _scene_record(scene, path):
 
     curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
     rates = [c.rate_K_per_min for c in scene.curves]
-    points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i}
-              for name, (x, y, b, i) in final_points(scene).items()]
+    covered = covered_points(scene)
+    points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i,
+               "covered": covered.get(name)} for name, (x, y, b, i) in final_points(scene).items()]
     return _plain({
         "seed": scene.seed, "path": path, "knobs": scene.knobs, "mass_mg": scene.mass_mg,
         "rate_K_per_min": rates[0] if len(set(rates)) == 1 else rates,  # from the curves, one value if all equal
