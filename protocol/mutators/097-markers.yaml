@@ -1,0 +1,11 @@
+markers:   # item 97, layout stage
+  on: false
+  p: 1
+  # Shape of each curve's markers. было: none; pictures: squares, circles, triangles; the item's list.
+  shape: [square, circle, triangle, star]
+  # Fill of each curve's markers. Pictures: filled (markers_1.png) and hollow (markers_2.png).
+  fill: [filled, hollow]
+  # Markers on a curve. Pictures: 13 on each curve.
+  count: [5, 20]
+  # Marker size, points. Pictures: about 6, matplotlib's default.
+  size: [3, 8]
