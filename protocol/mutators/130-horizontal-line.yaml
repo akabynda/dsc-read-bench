@@ -1,0 +1,8 @@
+horizontal-line:   # item 130, draw stage
+  on: false
+  p: 1
+  # Height. было: no horizontal lines; pictures: zero (horizontal-line_1.png), the level where the curve starts
+  # (horizontal-line_2.png). Real panels: zero lines in 3 of the 198 (other-16).
+  level: [zero, curve start]
+  # Line style. Pictures: solid (horizontal-line_1.png), dashed (horizontal-line_2.png); dotted is the item's third.
+  line: [solid, dashed, dotted]
