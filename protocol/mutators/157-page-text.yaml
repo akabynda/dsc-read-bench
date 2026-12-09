@@ -1,0 +1,10 @@
+page-text:   # item 157, image stage (step page text)
+  on: false
+  p: 1
+  # Sides with text, of four. было: no text round the plot; pictures: one side (page-text_1.png: five lines above)
+  # and one (page-text_2.png: a column on the right).
+  sides: [1, 3]
+  # Lines per side. Pictures: 5 lines above the plot, a column of about 20 lines (the height of the picture).
+  lines: [2, 12]
+  # Lines whole or cut by the picture's edge: the item's two.
+  cut: [whole, cut]
