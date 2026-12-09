@@ -1,0 +1,11 @@
+peak-limits:   # item 127, draw stage
+  on: false
+  p: 1
+  # Which peaks: every peak, or one random peak of each curve. было: limits not marked; pictures: every peak
+  # (peak-limits_1.png, peak-limits_2.png).
+  events: [all, one per curve]
+  # A tick across the curve or a bracket. Pictures: ticks (peak-limits_1.png), brackets (peak-limits_2.png).
+  mark: [tick, bracket]
+  # t1, t2: distances of the marks from the top, in peak widths (full width at half height). Pictures (peaks about 9
+  # and 6 K wide): 1.2 to 1.4 (peak-limits_1.png); 1.2 to 2.0 in peak-line_2.png.
+  offset: [1.2, 2]
