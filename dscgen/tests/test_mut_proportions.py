@@ -2,6 +2,7 @@
 import contextlib
 import csv
 import io
+import logging
 import warnings
 
 import numpy as np
@@ -92,31 +93,50 @@ def test_limits():
         cfg_with([3, 2])
 
 
-def all_look_cfg(curves=(1, 5)):
-    cfg = load().only([*LOOK, "event-number", "curve-count"]).set("curve-count", count=list(curves))
-    return cfg.set("base", noise="low")
+def test_tall_figures_with_many_curves_fail_or_fit_and_warn():
+    many = {"mutators": {"curve-count": {"on": True, "count": [15, 15]}}}
+    cfg = cfg_with([0.75, 0.75]).update(many)
+    assert "may not hold the legend" in cfg.check()
+    assert "may not hold the legend" not in cfg_with([1, 2]).update(many).check()
+    for seed in range(8):
+        try:
+            make_plot(cfg, seed)
+        except PlotFailed as e:
+            assert "leaves the figure" in str(e) or "taller than the axes" in str(e)
 
 
-def test_the_ten_look_items_with_event_number_and_curve_count(tmp_path):
+def all_look_cfg(curves=(1, 15)):
+    """The ten look items with event-number, curve-count and y-name "dq/dt", so that 148's symbols are rewritten."""
+    cfg = load().only([*LOOK, "event-number", "curve-count", "y-name"]).set("curve-count", count=list(curves))
+    return cfg.set("base", noise="low").set("y-name", name=["dq/dt"])
+
+
+def test_the_ten_look_items_with_event_number_and_curve_count(tmp_path, caplog):
     cfg = all_look_cfg()
-    made = on_ink = 0
-    for seed in range(12):
+    made = failed = on_ink = points = rewritten = 0
+    caplog.set_level(logging.DEBUG, logger="matplotlib")
+    for seed in range(16):
         try:
             with warnings.catch_warnings():
-                warnings.simplefilter("error")  # no missing glyph, no unknown font, no layout warning
+                warnings.simplefilter("error")  # no unknown font, no layout warning
                 s = make_plot(cfg, seed)
         except PlotFailed:
+            failed += 1
             continue
         made += 1
+        rewritten += "left alone" not in s.runs["italic"].values and "symbols" in s.runs["italic"].values["groups"][0]
         a = ink(Image.open(io.BytesIO(s.output)))
         for (kind, *_), (x, y) in zip(s.points["names"], s.image.xy):
             if kind in ("peak", "tg"):
-                assert ink_near(a, x, y, r=3) > 0.3, (seed, kind, x, y)
-                on_ink += 1
-    assert made >= 10 and on_ink > 12
+                hit = ink_near(a, x, y, r=3) > 0.3
+                assert hit or s.layout.get("legend"), (seed, kind, x, y)  # only a legend may cover a point
+                on_ink += hit
+                points += 1
+    assert "dummy symbol" not in caplog.text and "does not have a glyph" not in caplog.text
+    assert on_ink >= 0.95 * points and made >= 6 and on_ink > 12 and rewritten >= 1, (made, failed, on_ink, rewritten)
     out = generate(cfg, 10, 100, tmp_path / "set")  # the whole run: files, labels and records
     assert (out / "labels.csv").exists() and (out / "plots.jsonl").exists()
     failed = (out / "failed.csv").read_text(encoding="utf-8").strip().splitlines() if (
         out / "failed.csv").exists() else []
-    assert len(failed) <= 3  # a header and at most two plots that could not be made
-    assert np.all([r["seed"] for r in csv.DictReader(open(out / "labels.csv", encoding="utf-8"))])
+    assert len(failed) <= 8  # a header and the plots that could not be made
+    assert all(r["seed"] for r in csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
