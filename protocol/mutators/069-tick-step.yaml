@@ -1,0 +1,6 @@
+tick-step:   # item 69, draw stage
+  on: false
+  p: 1
+  # Number of ticks on an axis, [A, B]. было: 5 or 6 at a 100 K window. A = 2: the item's picture tick-step_1 has 3 on x
+  # and 2 on y. B = 12: a little above the 11 on x in tick-step_2; the limit 2A <= B holds.
+  ticks: [2, 12]
