@@ -295,6 +295,17 @@ def _limits(scene, m):
     scene.info["middle"] = float(middle)
 
 
+def _names(scene, m):
+    """Moves the curve names to the place the option says; what was drawn goes to scene.info."""
+    scene.spec.names = m.draw("place")
+
+    def keep(scene, fig, axes):
+        scene.info["legend"] = axes["main"].get_legend() is not None
+        scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names")
+                               if axes["main"].get_legend() is None]
+    scene.on("draw_final", keep)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -335,10 +346,12 @@ TEST_MUTATORS = [
     Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
     Mutator(9029, "test-numbers", "draw", {}, _numbers),
     Mutator(9030, "test-limits", "draw", {}, _limits),
+    Mutator(9031, "test-names", "layout", {"place": Choice(("legend", "none", "start", "end", "custom"))}, _names),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
-                 "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]}}
+                 "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
+                 "test-names": {"place": ["start"]}}
 
 
 @contextlib.contextmanager
