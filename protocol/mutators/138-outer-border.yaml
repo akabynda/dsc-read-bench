@@ -1,0 +1,11 @@
+outer-border:   # item 138, image stage (step border)
+  on: false
+  p: 1
+  # Line width in points (at 150 dpi: 1 pt is 2.1 pixels). было: no frame; pictures: a thin frame (outer-border_1.png)
+  # of about 1 pt and a thick one (outer-border_2.png) of about 2.5 pt.
+  width: [0.5, 3]
+  # Color: the item's four.
+  color: [black, gray, blue, red]
+  # Gap between the picture and the frame in shares of its width (left, right) or height (top, bottom). Pictures:
+  # the frame stands a few pixels from the edge, 0.01 to 0.02.
+  margin: [0, 0.03]
