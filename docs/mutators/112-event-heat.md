@@ -1,0 +1,3 @@
+# 112 `event-heat`: heat beside a peak
+
+Beside the drawn peaks, on the side each faces (above or below its top, as seen on the screen), its heat is printed, the right answer dH in J/g, for example "35.1 J/g", with `decimals` digits after the point, from [A, B] with A ≥ 0. `events` marks every peak or one at random on each curve (`all`, `one per curve`) and `rotation` writes the text `horizontal` or `vertical`; each is drawn once for the plot. The peaks of a curve's branches get none. The axes' margins widen to make room for the texts (on a right axis, its y limits); a plot where one still leaves the frame of its axes after the final layout is skipped (`PlotFailed`).
