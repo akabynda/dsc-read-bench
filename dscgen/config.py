@@ -130,9 +130,11 @@ class Config:
         return {"number": m.number, "stage": m.stage, "on": s["on"], "p": s["p"],
                 "params": {name: {"value": s[name], "domain": param.describe()} for name, param in m.params.items()}}
 
-    def check(self):
+    def check(self, sample=0, first_seed=0):
         """A text, before a run: the base knobs, each mutator on with its configured values and domains, and what the
-        mutators know will not work with these values. Nothing is rejected here."""
+        mutators know will not work with these values. With sample > 0, a dry run: that many plots made in memory from
+        first_seed, with the share skipped by PlotFailed (and their first reasons) and the time per plot. Nothing is
+        rejected here; an error other than PlotFailed stops the dry run, as it would stop generate."""
         lines = ["base: " + ", ".join(f"{k}={v}" for k, v in self.base.items())]
         registry = _registry()
         for key in self.on_keys():
@@ -143,7 +145,30 @@ class Config:
                 lines += [f"  WARNING: {text}" for text in m.warn(s, self)]
         if not self.on_keys():
             lines.append("no mutator on: the base plot")
+        if sample > 0:
+            lines += self.dry_run(sample, first_seed)
         return "\n".join(lines)
+
+    def dry_run(self, sample, first_seed=0):
+        """Lines on `sample` plots made in memory from first_seed: how many PlotFailed skips, why, how long a plot
+        takes."""
+        import time
+        from .pipeline import make_plot
+        from .scene import PlotFailed
+        failed, start = [], time.perf_counter()
+        for seed in range(first_seed, first_seed + sample):
+            try:
+                make_plot(self, seed)
+            except PlotFailed as e:
+                failed.append((seed, str(e)))
+        ms = 1000 * (time.perf_counter() - start) / sample
+        lines = [f"dry run: {sample} plots from seed {first_seed}: {len(failed)} skipped by PlotFailed "
+                 f"({len(failed) / sample:.0%}), {ms:.0f} ms per plot"]
+        reasons = {}
+        for seed, reason in failed:
+            reasons.setdefault(reason, seed)
+        lines += [f"  skipped, for example seed {seed}: {reason}" for reason, seed in list(reasons.items())[:3]]
+        return lines
 
     def on_keys(self):
         return [k for k, s in self.mutators.items() if s["on"]]
