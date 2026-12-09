@@ -1,0 +1,6 @@
+signal-strength:   # item 8, layout stage
+  on: false
+  p: 1
+  # Ω: factor of the curves and of the numbers on the vertical axis. было: 1 (peaks 0.2-2 W/g, steps 0.015-0.1 W/g
+  # as drawn). Pictures: 0.05 (signal-strength_1.png) and 12 (signal-strength_2.png).
+  factor: [0.05, 12]
