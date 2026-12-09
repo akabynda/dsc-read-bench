@@ -87,3 +87,18 @@ def test_unit_columns_name_the_units_drawn(tmp_path):
             assert (r["x_unit"], r["y_unit"]) == (("K", "W/g") if r["units"] == "K_Wg" else ("°C", "mW"))
         rows = read_csv(generate(cfg.only(["test-units"]), 3, 40, tmp_path / "b") / "labels.csv")
         assert {r["y_unit"] for r in rows} == {"a.u."}
+
+
+def test_rate_column_and_record_come_from_the_curves(tmp_path):
+    with with_test_mutators() as cfg:
+        out = generate(cfg, 3, 50, tmp_path / "base")
+        assert {r["rate_K_per_min"] for r in read_csv(out / "labels.csv")} == {"10.0"}
+        assert {json.loads(line)["rate_K_per_min"] for line in open(out / "plots.jsonl", encoding="utf-8")} == {10.0}
+        cfg = cfg.only(["test-curves", "test-rates"]).set("test-curves", k=[2, 2])
+        out = generate(cfg, 3, 50, tmp_path / "rates")
+        rows = read_csv(out / "labels.csv")
+        assert all(float(r["rate_K_per_min"]) == 5.0 * (int(r["curve"]) + 1) for r in rows)
+        records = [json.loads(line) for line in open(out / "plots.jsonl", encoding="utf-8")]
+        assert all(rec["rate_K_per_min"] == [5.0, 10.0] for rec in records)
+        out = generate(cfg.only(["test-rate"]), 2, 50, tmp_path / "one")  # every curve at 20 K/min: one value
+        assert {json.loads(line)["rate_K_per_min"] for line in open(out / "plots.jsonl", encoding="utf-8")} == {20.0}

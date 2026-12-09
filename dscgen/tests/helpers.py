@@ -375,6 +375,12 @@ def _inset(scene, m):
     scene.on("draw_final", keep)
 
 
+def _rates(scene, m):
+    """A heating rate of its own for each curve: 5, 10, 15, ... K/min."""
+    for c in scene.curves:
+        c.rate_K_per_min = 5.0 * (c.index + 1)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -423,6 +429,7 @@ TEST_MUTATORS = [
     Mutator(9036, "test-right-axis", "layout", {}, _right_axis),
     Mutator(9037, "test-strips", "draw", {}, _strips),
     Mutator(9038, "test-inset", "draw", {}, _inset),
+    Mutator(9039, "test-rates", "curve", {}, _rates),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
