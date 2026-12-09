@@ -1,0 +1,57 @@
+"""The text registry: groups, styles, boxes; and the helpers that place texts in corners, beside events, at curves."""
+import numpy as np
+import pytest
+
+from dscgen import make_plot
+from dscgen.texts import CORNERS, free_corner
+
+from .helpers import with_test_mutators
+
+
+def test_helpers_place_and_stack_texts():
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-texts"]).set("base", noise="low")
+        for seed in range(8):
+            s = make_plot(cfg, seed)
+            info = s.info
+            first, second = info["corner_boxes"]["first"], info["corner_boxes"]["second"]
+            if info["corner"].startswith("upper"):
+                assert second[3] <= first[1] + 1e-6  # the second under the first
+            else:
+                assert second[1] >= first[3] - 1e-6
+            assert info["corner"] in s.spec.corners_taken
+            boxes = iter(info["event_boxes"])
+            for (x, y), side, is_step in info["anchors"]:
+                a, b = next(boxes), next(boxes)
+                for box in (a, b):
+                    assert (box[1] >= y - 1e-6) if side == "up" else (box[3] <= y + 1e-6), (seed, side)
+                    if is_step:
+                        assert box[0] >= x - 1e-6  # after the step
+                    else:
+                        assert box[0] < x < box[2]  # centered on the top
+                assert (b[1] >= a[3] - 1e-6) if side == "up" else (b[3] <= a[1] + 1e-6)  # stacked outward
+            assert info["name_box"][2] <= info["start"][0] + 1e-6  # left of the start on heating
+            assert info["labels"] == [(13.0, "bold"), (13.0, "bold")] and info["ticks"] == [6.0]
+
+
+def test_free_corner_avoids_the_legend():
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves"]).set("test-curves", k=[3, 3])
+        legends = [s for s in (make_plot(cfg, seed) for seed in range(12)) if s.layout["legend"]]
+        assert legends
+        rng = np.random.default_rng(0)
+        for s in legends:
+            assert all(free_corner(s, rng) != s.layout["corner"] for _ in range(20))
+        s = legends[0]
+        s.spec.corners_taken.update(CORNERS)
+        assert free_corner(s, rng) in CORNERS  # every corner taken: any of them
+
+
+def test_unknown_groups_and_corners():
+    with with_test_mutators() as cfg:
+        s = make_plot(cfg, 1)
+    with pytest.raises(KeyError, match="unknown text group"):
+        s.texts.style("subtitles", fontsize=8)
+    from dscgen.texts import text_in_corner
+    with pytest.raises(ValueError, match="unknown corner"):
+        text_in_corner(s, "x", "middle")

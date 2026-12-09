@@ -210,6 +210,44 @@ def _units(scene, m):
     scene.units.y_unit = "a.u."
 
 
+def _texts(scene, m):
+    """Places texts with the core helpers and styles two groups; what a test checks goes to scene.info."""
+    from dscgen.draw import event_plot_points
+    from dscgen.texts import event_side, free_corner, text_at_curve, text_beside_event, text_in_corner
+    scene.texts.style("axis labels", fontsize=13, fontweight="bold")
+    scene.texts.style("tick numbers", fontsize=6)
+
+    def place(scene, fig, axes):
+        corner = free_corner(scene, m.rng)
+        scene.info["corner"] = corner
+        text_in_corner(scene, "first", corner)
+        text_in_corner(scene, "second", corner)
+        c = scene.curves[0]
+        for ev in c.drawn_events:
+            text_beside_event(scene, c, ev, "a")
+            text_beside_event(scene, c, ev, "b")
+        text_at_curve(scene, c, "name", "start")
+
+    def measure(scene, fig, axes):
+        to_frac = fig.transFigure.inverted().transform
+        c = scene.curves[0]
+        ax = axes[c.axes_name]
+        scene.info["corner_boxes"] = {a.get_text(): box for a, box in scene.texts.boxes("corner texts", fig)}
+        scene.info["event_boxes"] = [box for _, box in scene.texts.boxes("event texts", fig)]
+        anchors = []
+        for ev in c.drawn_events:
+            kind = "tg" if ev.is_step else "peak"
+            xy = to_frac(ax.transData.transform(event_plot_points(scene, c, ev)[kind])).tolist()
+            anchors.append((xy, event_side(scene, c, ev), ev.is_step))
+        scene.info["anchors"] = anchors
+        scene.info["start"] = to_frac(ax.transData.transform((c.x[0], c.y[0]))).tolist()
+        scene.info["name_box"] = scene.texts.boxes("curve names", fig)[-1][1]
+        scene.info["labels"] = [(t.get_fontsize(), t.get_fontweight()) for t in scene.texts.artists("axis labels")]
+        scene.info["ticks"] = sorted({t.get_fontsize() for t in scene.texts.artists("tick numbers") if t.get_text()})
+    scene.on("draw_curves", place)
+    scene.on("draw_final", measure)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -246,6 +284,7 @@ TEST_MUTATORS = [
     Mutator(9024, "test-title-box", "draw", {}, _title_box),
     Mutator(9025, "test-mirror", "events", {}, _mirror),
     Mutator(9026, "test-units", "layout", {}, _units),
+    Mutator(9027, "test-texts", "draw", {}, _texts),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
