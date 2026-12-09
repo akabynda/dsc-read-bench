@@ -1,0 +1,4 @@
+y-sign:   # item 50, layout stage
+  on: false
+  p: 1
+  # No parameters. было: the vertical numbers grow upward; picture: y-sign_1.png.
