@@ -1,0 +1,3 @@
+# 110 `panel-letter`: letter of the plot
+
+Each plot is marked with a random letter of the Latin alphabet, in bold, a different one for each panel of a figure (item 107), in the form drawn from `form` (a, (a), a), A: the letter lowercase alone, in parentheses, with a closing parenthesis, or uppercase) at the place drawn from `place` (inside upper left: inside the frame at its upper left corner, below a legend there; outside upper left: left of the frame, at the left edge of the vertical axis's label and the height of the title's top; under the plot: centered under the horizontal axis's label). Form and place are the same in every panel of a figure. A figure has letters for 26 panels; one with more is skipped.
