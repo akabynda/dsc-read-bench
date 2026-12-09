@@ -86,6 +86,7 @@ class Event:
         self.sign = self.SIGN[self.kind]
         self.shape = generator_step if self.is_step else generator_peak  # f(T, event) -> shape of height 1
         self._reach, self._reach_shape = None, None  # a reach function, and the shape it belongs to
+        self._reach_wrappers = 0  # and the number of wrappers there were when it was set
         self.wrappers = []      # f(T, y, event) -> y, applied to the profile in order
         self.truth = None       # right answers, set at the curve stage
         self.plot_points = {}   # "peak", "onset", "tg" -> (x, y) in plot units, set when drawing
@@ -128,9 +129,10 @@ class Event:
         """A function (span, level) -> (left, right): how far the event reaches left and right of its center, K, where
         it is within `level` of its height of its levels before and after (gen_events.reach). It belongs to the shape the
         event has now: saved and called after the shape changes, it still gives that shape's reach. The generator's own
-        shapes use shapes.generator_reach; a shape set by wrap_shape uses what wrap_shape set; any other shape is
-        measured on a grid of ±span."""
-        if self._reach is not None and self.shape is self._reach_shape:
+        shapes use shapes.generator_reach; a shape set by wrap_shape, or a reach assigned, is used while the shape and
+        the number of wrappers stay as they were; any other profile is measured on a grid of ±span."""
+        if (self._reach is not None and self.shape is self._reach_shape
+                and len(self.wrappers) == self._reach_wrappers):
             return self._reach
         if not self.wrappers and self.shape in (generator_peak, generator_step):
             return lambda span, level: shapes.generator_reach(self, level)
@@ -140,7 +142,7 @@ class Event:
     @reach.setter
     def reach(self, fn):
         """Give the current shape its reach, a function (span, level) -> (left, right)."""
-        self._reach, self._reach_shape = fn, self.shape
+        self._reach, self._reach_shape, self._reach_wrappers = fn, self.shape, len(self.wrappers)
 
     def wrap_shape(self, new_shape, reach_map=None):
         """Replace the shape with new_shape(T, event), which may call the shape it replaces (save `old = ev.shape`
