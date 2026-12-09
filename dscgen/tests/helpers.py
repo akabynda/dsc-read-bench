@@ -353,6 +353,28 @@ def _strips(scene, m):
     scene.spec.lines[len(scene.curves) - 1].axes = "lower"
 
 
+def _inset(scene, m):
+    """An inset in the upper right with a copy of curve 0, a corner text in it, and the tick numbers styled; what a
+    test checks goes to scene.info."""
+    from dscgen.draw import LineSpec
+    from dscgen.texts import text_in_corner
+    scene.texts.style("tick numbers", fontsize=5)
+
+    def add(scene, fig, axes):
+        scene.add_inset("inset", (0.6, 0.6, 0.35, 0.35))
+        c = scene.curves[0]
+        scene.spec.lines.append(LineSpec(None, c.x, c.y, {"color": "gray"}, axes="inset"))
+
+    def note(scene, fig, axes):
+        text_in_corner(scene, "zoom", "upper left", axes="inset")
+
+    def keep(scene, fig, axes):
+        scene.info["inset_ticks"] = {t.get_fontsize() for t in axes["inset"].get_yticklabels() if t.get_text()}
+    scene.on("draw_axes", add)
+    scene.on("draw_labels", note)
+    scene.on("draw_final", keep)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -400,6 +422,7 @@ TEST_MUTATORS = [
     Mutator(9035, "test-branch", "events", {}, _branch),
     Mutator(9036, "test-right-axis", "layout", {}, _right_axis),
     Mutator(9037, "test-strips", "draw", {}, _strips),
+    Mutator(9038, "test-inset", "draw", {}, _inset),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},

@@ -53,3 +53,24 @@ def test_main_axes_rows_are_unchanged():
     (r,) = rows(s, "x.png", columns(MUTATORS))
     assert r["axis"] == "main" and r["panel"] == 0
     assert (r["xlim0"], r["ylim1"], r["ax_left"]) == (s.geometry["xlim"][0], s.geometry["ylim"][1], s.geometry["pos"][0])
+
+
+def test_an_inset_has_no_rows_and_keeps_the_main_columns():
+    from dscgen import MUTATORS
+    from dscgen.labels import columns, final_points, rows
+    with with_test_mutators() as cfg:
+        cfg = cfg.set("base", noise="low")
+        for seed in range(3):
+            base, s = make_plot(cfg, seed), make_plot(cfg.only(["test-inset"]), seed)
+            g = s.geometry["axes"]
+            assert g["inset"]["rows"] is False and len(s.line_handles) == 2
+            assert not any(len(n) == 2 and n[1] == "inset" for n in s.points["names"])  # no box of its own
+            (r,) = rows(s, "x.png", columns(MUTATORS))
+            (b,) = rows(base, "x.png", columns(MUTATORS))
+            assert {k: r[k] for k in ("axis", "panel", "peak_C", "tg_C")} == {k: b[k] for k in
+                                                                               ("axis", "panel", "peak_C", "tg_C")}
+            pts = final_points(s)  # the box columns are this plot's main box, its limits the main axes'
+            assert (r["box_tl_x"], r["box_br_y"]) == (pts[("box_tl",)][0], pts[("box_br",)][1])
+            assert (r["xlim0"], r["ylim1"]) == (s.geometry["xlim"][0], s.geometry["ylim"][1])
+            assert s.info["inset_ticks"] == {5.0}  # styles reach every axes
+            assert "upper left" in s.texts.corners["inset"] and "upper left" not in s.spec.corners_taken
