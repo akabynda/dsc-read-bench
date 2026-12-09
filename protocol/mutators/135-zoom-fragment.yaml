@@ -1,0 +1,11 @@
+zoom-fragment:   # item 135, draw stage
+  on: false
+  p: 1
+  # M: how many times taller. было: no piece. Pictures (zoom-fragment_1.png, zoom-fragment_2.png): 3.
+  magnification: [2, 4]
+  # Length of the piece in widths of its event. Pictures: about 3.5 (115 to 136 °C around a 6 K step).
+  length: [2, 4]
+  # Frame round the piece and arrow from it to the event: the item's lists. Pictures: without both
+  # (zoom-fragment_1.png), with both (zoom-fragment_2.png).
+  frame: [yes, no]
+  arrow: [yes, no]
