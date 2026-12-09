@@ -22,6 +22,7 @@ class Texts:
         self._stacks = {}                       # how many texts each anchor holds
         self._stacked = {}                      # the texts stacked at an anchor by their extent, in order
         self._apart = []                        # (group, text, +1 up or -1 down): kept off earlier texts of the group
+        self._corner_stacks = {}                # (axes, corner) -> its texts from the corner out: kept off legends
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
     def _check(self, group):
@@ -106,13 +107,31 @@ class Texts:
                    for a in self._stacked.get(key, []))
 
     def separate(self, fig):
-        """The renderer calls this after tight_layout, when the places on the screen are final: each text registered to
-        keep apart (text_at_curve's) moves away from its anchor, up or down as it was placed, until its box is at least
-        STACK_GAP_PT from the box of every text of its group placed before it, whatever curve that one belongs to."""
-        if not self._apart:
+        """The renderer calls this after tight_layout, when the places on the screen are final. A stack of texts in a
+        corner (text_in_corner's) whose box meets a legend's moves out of the corner, down from an upper corner and up
+        from a lower one, as a whole, to STACK_GAP_PT past the legend: placed before or after the legend, the texts
+        then start beyond it. Each text registered to keep apart (text_at_curve's) moves away from its anchor, up or
+        down as it was placed, until its box is at least STACK_GAP_PT from the box of every text of its group placed
+        before it, whatever curve that one belongs to."""
+        if not self._apart and not self._corner_stacks:
             return
         renderer = fig.canvas.get_renderer()
         gap = STACK_GAP_PT * fig.dpi / 72
+        legends = [a.get_legend() for a in self.scene.axes.values() if a.get_legend() is not None]
+        legends = [g.get_window_extent(renderer) for g in legends if g.get_visible()]
+        for (axes, corner), stack in self._corner_stacks.items():
+            down = corner.startswith("upper")
+            for _ in range(len(legends) + 1):
+                boxes = [a.get_window_extent(renderer) for a in stack if a.get_visible() and a.get_text()]
+                hit = [g for g in legends for b in boxes
+                       if b.x0 < g.x1 and g.x0 < b.x1 and b.y0 < g.y1 + gap and g.y0 < b.y1 + gap]
+                if not hit:
+                    break
+                shift = (max(b.y1 for b in boxes) - (min(g.y0 for g in hit) - gap) if down
+                         else max(g.y1 for g in hit) + gap - min(b.y0 for b in boxes))  # pixels
+                for artist in stack:
+                    dx, dy = artist.xyann
+                    artist.xyann = (dx, dy + (-shift if down else shift) * 72 / fig.dpi)
         for group, artist, sign in self._apart:
             if artist.axes is not None:
                 artist.axes.get_xlim()  # the view limits as drawn, before measuring
@@ -158,8 +177,9 @@ def free_corner(scene, rng, axes="main"):
 
 def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0.02, curve=None, event=None, **kw):
     """A text in a corner of the axes, inside it, stacked under (upper corners) or over (lower corners) the texts
-    already put there; the corner is marked taken. curve, event: what it belongs to, if anything. Other keywords go
-    to matplotlib's annotate."""
+    already put there; the corner is marked taken. Once the layout is final the corner's stack moves past a legend
+    in that corner (Texts.separate). curve, event: what it belongs to, if anything. Other keywords go to matplotlib's
+    annotate."""
     if corner not in CORNERS:
         raise ValueError(f"unknown corner {corner!r}; corners are {CORNERS}")
     ax = scene.axes[axes]
@@ -170,6 +190,7 @@ def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0
                          xytext=(0, offset), textcoords="offset points", ha="left" if left else "right",
                          va="top" if upper else "bottom", **kw)
     taken_corners(scene, axes).add(corner)
+    scene.texts._corner_stacks.setdefault((axes, corner), []).append(artist)
     return scene.texts.add(group, artist, curve, event)
 
 
