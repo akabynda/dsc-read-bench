@@ -183,11 +183,18 @@ def draw_names(scene, ax):
         raise ValueError(f"unknown place of curve names {spec.names!r}; places are {NAME_PLACES}")
     if spec.names == "legend":
         if spec.legend is not None:
-            ax.legend(**spec.legend)
+            ax.legend(*legend_entries(scene), **spec.legend)
     elif spec.names in ("start", "end"):
         for c in scene.curves:
             if c.name:
                 text_at_curve(scene, c, c.name, spec.names, color=c.color)
+
+
+def legend_entries(scene):
+    """(handles, labels) of every plotted line with a label, curve or decoration, on every axes, in the order of
+    spec.lines: the legend of the main axes lists the curves of a right axis or a strip too."""
+    handles = [h for h in scene.line_handles if not h.get_label().startswith("_")]
+    return handles, [h.get_label() for h in handles]
 
 
 @dataclass
