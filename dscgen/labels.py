@@ -12,7 +12,7 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
-                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel"])
+                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -114,7 +114,8 @@ def line_rows(scene, c, line, plot, pts, cols):
         top = ev.plot_points.get("tg" if ev.is_step else "peak")
         row = dict(plot, curve=c.index, branch=line.branch, event_number=j, n_events=len(drawn),
                    color=line.color or c.color, label=c.label, noise=line.noise, baseline=line.baseline,
-                   event=ev.kind, direction=line.direction, mass_mg=line.mass_mg, onset_C=t["onset_C"],
+                   event=ev.kind, direction=line.direction, mass_mg=line.mass_mg,
+                   rate_K_per_min=line.rate_K_per_min, onset_C=t["onset_C"],
                    peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"], event_y=top[1] if top else None,
                    T_start_C=float(line.T[0]), **line.extra, **ev.extra)
         for kind in POINTS:
@@ -159,11 +160,12 @@ def record(scene, path):
                 "extra": c.extra, "info": c.info, "events": events}
 
     curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
+    rates = [c.rate_K_per_min for c in scene.curves]
     points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i}
               for name, (x, y, b, i) in final_points(scene).items()]
     return _plain({
         "seed": scene.seed, "path": path, "knobs": scene.knobs, "mass_mg": scene.mass_mg,
-        "rate_K_per_min": scene.rate_K_per_min,
+        "rate_K_per_min": rates[0] if len(set(rates)) == 1 else rates,  # from the curves, one value if all equal
         "window": {"mid_C": w.mid, "width_K": w.width, "start_C": w.start, "step_K": w.step},
         "mutators": {key: {"applied": run.applied, **run.values} for key, run in scene.runs.items()},
         "n_curves": len(scene.curves), "curves": curves, "layout": scene.layout,
