@@ -150,11 +150,14 @@ def wrap_title(title, width_of, max_width):
 class AxisLimits:
     """The limits of one axis of the main axes, as data. margins: shares of the drawn data's range added below and
     above it (matplotlib's 0.05 each); limits: explicit (low, high) in plot units, None for "from the data and the
-    margin"; cut: the sides, "low" and "high", whose limit cuts into the drawn data, kept in the per-plot record.
-    Left as they are, matplotlib scales the axis itself; changed, the renderer sets resolve() of the drawn data."""
+    margin"; cut: the sides, "low" and "high", whose limit cuts into the drawn data, kept in the per-plot record;
+    inverted: the axis runs the other way (numbers growing down or to the left), for a sign change of the printed
+    numbers through y_map that keeps the drawing's look. Left as they are, matplotlib scales the axis itself; changed,
+    the renderer sets resolve() of the drawn data."""
     margins: tuple = (0.05, 0.05)
     limits: tuple = (None, None)
     cut: tuple = ()
+    inverted: bool = False
 
     def is_default(self):
         return tuple(self.margins) == (0.05, 0.05) and tuple(self.limits) == (None, None)
@@ -321,6 +324,8 @@ def apply_limits(ax, limits):
         lim = limits.get(name)
         if lim is not None and not lim.is_default():
             setter(*lim.resolve(*interval))
+        if lim is not None and lim.inverted:
+            (ax.invert_xaxis if name == "x" else ax.invert_yaxis)()
 
 
 def capture(fig, ax, size):

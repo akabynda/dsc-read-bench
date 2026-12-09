@@ -1,10 +1,11 @@
 """Numbers on the plot, formatted in one place: the tick numbers of each axis and the numbers mutators write in texts.
 
 spec.numbers holds the style of every number (decimal comma, minus sign). spec.ticks["x"] and spec.ticks["y"] hold a
-chain for the tick numbers of the main axes: value steps change the number before it is formatted (an offset, a sign),
-text steps change its text after (a unit after the last number). With an empty chain and no decimal comma matplotlib's
-own formatter is left in place, so the base plot keeps its bytes; otherwise TickFormatter, matplotlib's
-ScalarFormatter with the chain, formats the numbers (and its offset text, "1e3").
+chain of text steps for the tick numbers of the main axes, which change a number's text once it is formatted (a unit
+after the last number). The numbers themselves are those of the drawn data: an offset or a sign change of the printed
+numbers goes through the curves' y_map, so the axis limits and every label in plot units follow. With an empty chain
+and no decimal comma matplotlib's own formatter is left in place, so the base plot keeps its bytes; otherwise
+TickFormatter, matplotlib's ScalarFormatter with the chain, formats the numbers (and its offset text, "1e3").
 """
 from dataclasses import dataclass, field
 
@@ -28,23 +29,12 @@ class NumberStyle:
 
 @dataclass
 class TickChain:
-    """values: f(value) -> value, before formatting, in order; texts: f(text, value, last) -> text, after, in order,
-    where last tells the highest number inside the axis's limits."""
-    values: list = field(default_factory=list)
+    """texts: f(text, value, last) -> text, applied in order to each formatted tick number, where last tells the
+    highest number inside the axis's limits."""
     texts: list = field(default_factory=list)
 
     def __bool__(self):
-        return bool(self.values or self.texts)
-
-
-def add_offset(c):
-    """A value step: every number plus c."""
-    return lambda v: v + c
-
-
-def negate():
-    """A value step: every number with the other sign (0 stays 0)."""
-    return lambda v: -v + 0.0
+        return bool(self.texts)
 
 
 def unit_after_last(unit, separator=" "):
@@ -59,19 +49,11 @@ class TickFormatter(ScalarFormatter):
         super().__init__()
         self.chain, self.style = chain, style
 
-    def _value(self, v):
-        for step in self.chain.values:
-            v = step(v)
-        return v
-
     def _comma(self, text):
         return text.replace(".", ",") if self.style.decimal_comma else text
 
-    def set_locs(self, locs):
-        super().set_locs([self._value(v) for v in locs])
-
     def __call__(self, x, pos=None):
-        return self._comma(super().__call__(self._value(x), pos))
+        return self._comma(super().__call__(x, pos))
 
     def format_ticks(self, values):
         self.set_locs(values)
