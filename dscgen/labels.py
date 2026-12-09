@@ -124,7 +124,7 @@ def line_rows(scene, c, line, plot, pts, cols):
                    event=ev.kind, direction=line.direction, mass_mg=line.mass_mg,
                    rate_K_per_min=line.rate_K_per_min, noise_sigma=noise_sigma(line), onset_C=t["onset_C"],
                    peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"], event_y=top[1] if top else None,
-                   T_start_C=float(line.T[0]), **line.extra, **ev.extra)
+                   T_start_C=float(scene.window.start), **line.extra, **ev.extra)  # the window's cold end
         for kind in POINTS:
             name = (kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch)
             row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], pts.get(name, (None,) * 4)))
