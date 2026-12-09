@@ -115,7 +115,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
-| `noise_sigma` | the curve's noise sd as the curve stage set it (`curve.noise_sd`), as a share of its highest event's height, both in W/g: 0.005, 0.02 or 0.05 for the `noise` levels; changes of plot units (`y_map`) do not change it |
+| `noise_sigma` | the curve's noise sd as the curve stage set it (`curve.noise_sd`), as a share of its highest event's height, both in W/g, rounded to 12 significant digits: 0.005, 0.02 or 0.05 for the `noise` levels; changes of plot units (`y_map`) do not change it |
 | `axis`, `panel` | the axes the row's curve is drawn on (`main` by default) and its panel (0); the limit, position, tick and box columns are that axes' |
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
