@@ -162,18 +162,21 @@ def event_side(scene, curve, event):
 
 def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts", **kw):
     """A text beside a drawn event, on the side it faces (event_side): above or below a peak's top, centered; beside a
-    step's Tg point, after it, above when the curve falls and below when it rises. Several texts at one event stack
-    outward, each beyond the measured box of those before it (a vertical text by its length); the group's style is
-    set on the text first, so it is measured as drawn. Other keywords go to matplotlib's annotate."""
+    step's Tg point, after it, above when the curve falls and below when it rises. The sides are those on the screen:
+    with an inverted y axis (spec.limits) above and below swap, with an inverted x axis "after" is to the left.
+    Several texts at one event stack outward, each beyond the measured box of those before it (a vertical text by its
+    length); the group's style is set on the text first, so it is measured as drawn. Other keywords go to matplotlib's
+    annotate."""
     from .draw import event_plot_points
     ax = scene.axes[curve.axes_name]
     points = event_plot_points(scene, curve, event)
-    up = event_side(scene, curve, event) == "up"
+    up = (event_side(scene, curve, event) == "up") != _inverted(scene, curve.axes_name, "y")  # on the screen
     key = ("event", curve.index, event.index)
     scene.texts.next_in_stack(key)
     dy = (gap_pt + scene.texts.stacked_height(key, ax.figure)) * (1 if up else -1)
     if event.is_step:
-        xy, dx, ha = points["tg"], gap_pt, "left"
+        left = _inverted(scene, curve.axes_name, "x")  # after the step is to the left on the screen
+        xy, dx, ha = points["tg"], -gap_pt if left else gap_pt, "right" if left else "left"
     else:
         xy, dx, ha = points["peak"], 0.0, "center"
     artist = ax.annotate(text, xy=xy, xycoords="data", xytext=(dx, dy), textcoords="offset points", ha=ha,
