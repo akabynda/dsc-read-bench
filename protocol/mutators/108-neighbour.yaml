@@ -1,0 +1,11 @@
+neighbour:   # item 108, image stage (step neighbour)
+  on: false
+  p: 1
+  # Kind of picture: the item's three. было: nothing beside the plot; pictures: a spectrum on the right
+  # (neighbour_1.png) and below (neighbour_2.png).
+  picture: [spectrum, grainy field, scheme]
+  # Side of the plot: the item's four; pictures: right and bottom.
+  side: [left, right, top, bottom]
+  # Size in shares of the plot's width (left, right) or height (top, bottom). Pictures: 0.71 (a 500 px picture beside
+  # a 700 px plot) and 0.76 (340 of 450 px).
+  size: [0.4, 0.8]
