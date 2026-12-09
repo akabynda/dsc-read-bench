@@ -1,0 +1,5 @@
+x-unit:   # item 46, layout stage
+  on: false
+  p: 1
+  # Unit of temperature: the item's list. было: °C with mW, K with W/g (the base knob `units`).
+  unit: [°C, K]
