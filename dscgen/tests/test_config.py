@@ -201,3 +201,14 @@ def test_shared_word_lists(tmp_path):
         cfg.update({"words": ["PET"]})
     cfg.save(tmp_path / "saved.yaml")
     assert Config.from_dict(read_yaml(tmp_path / "saved.yaml")).words == cfg.words
+
+
+def test_check_with_a_dry_run():
+    with with_test_mutators() as cfg:
+        text = cfg.only(["test-fail"]).check(sample=4, first_seed=5)  # seed 7 fails
+        assert "dry run: 4 plots from seed 5: 1 skipped by PlotFailed (25%)" in text and "ms per plot" in text
+        assert "for example seed 7: this plot cannot be made" in text
+        assert "0 skipped by PlotFailed (0%)" in cfg.check(sample=2)
+        assert "dry run" not in cfg.check()
+        with pytest.raises(ZeroDivisionError):  # other errors stop the dry run
+            cfg.only(["test-bug"]).check(sample=3, first_seed=5)
