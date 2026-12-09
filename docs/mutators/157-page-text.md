@@ -1,0 +1,3 @@
+# 157 `page-text`: page text round the picture
+
+Lines of plain English text, in serif type, are set beside the picture on several of its sides. The number of sides is drawn from the integer interval `sides` = [A, B], with 1 ≤ A ≤ B ≤ 4, which sides from the four at random, and the number of lines of each from `lines` = [A, B], with 1 ≤ A ≤ B; `cut` says whether the lines are whole (`whole`) or run past the picture's edge and are cut by it (`cut`). Left and right get a column a third of the picture's width, top and bottom a strip across the picture; the text is a running paragraph from a small fixed list of neutral sentences. The image grows by the text, and the recorded points move with the plot.
