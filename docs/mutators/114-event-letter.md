@@ -1,0 +1,3 @@
+# 114 `event-letter`: letter or number beside an event
+
+Beside every drawn event, on the side it faces (above or below a peak's top, after a step's Tg point, as seen on the screen), stands a sign of the kind `kind` drawn for the plot: `capital letters` A–Z, `small letters` a–z, `numbers` 1–20, `roman numbers` I–XX or `greek letters` α–ω (the 24 small letters). The events of one curve take different signs of that kind, drawn at random. The events of a curve's branches get none. The axes' margins widen to make room for the signs (on a right axis, its y limits); a plot where one still leaves the frame of its axes after the final layout is skipped (`PlotFailed`).
