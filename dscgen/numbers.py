@@ -21,10 +21,20 @@ class NumberStyle:
 
     def text(self, value, decimals):
         """value with `decimals` digits after the point, in this style; a value that rounds to zero has no sign."""
-        text = f"{abs(value):.{decimals}f}"
+        return self.format(value, f".{decimals}f")
+
+    def format(self, value, spec=""):
+        """value written with a Python format spec ("" as str() writes it, "g", ".2f"), in this style; a value that
+        rounds to zero has no sign."""
+        text = format(abs(value), spec)
         if float(text) != 0 and value < 0:
             text = self.minus + text
         return text.replace(".", ",") if self.decimal_comma else text
+
+    @property
+    def list_separator(self):
+        """Between the numbers of a list: ", ", or "; " with a decimal comma."""
+        return "; " if self.decimal_comma else ", "
 
 
 @dataclass

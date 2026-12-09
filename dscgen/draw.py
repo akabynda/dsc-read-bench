@@ -6,6 +6,7 @@ Pixel coordinates are continuous, origin at the top-left corner of the image, x 
 column c and row r covers [c, c + 1) × [r, r + 1).
 """
 import io
+import re
 from dataclasses import dataclass, field
 
 import matplotlib.pyplot as plt
@@ -113,7 +114,9 @@ class Title:
     """The default title, from fields: sample masses and heating rates of the curves, in curve order, and their
     directions of recording. One curve gives the base title, "Sample mass 5.2 mg, heating rate 10 K/min"; several
     give all masses ("Sample mass 5.2, 7.1 mg, ..."), one rate if all are equal or all rates in order, and "heating",
-    "cooling" or "heating/cooling"."""
+    "cooling" or "heating/cooling". The numbers are written in the plot's number style (text(numbers), from
+    spec.numbers): masses as str() writes them, rates with "g"; with a decimal comma the lists are separated by "; "
+    ("Sample mass 5,2; 7,1 mg")."""
     masses: list               # mg, per curve
     rates: list                # K/min, per curve
     directions: list           # "heating" or "cooling", per curve
@@ -121,26 +124,31 @@ class Title:
     wrap: bool = False         # break into lines that fit the figure's width; set when the plot has several curves
     override: str | None = None  # the whole text, if set
 
-    def fields(self):
+    def fields(self, numbers=None):
+        from .numbers import NumberStyle
+        style = numbers if numbers is not None else NumberStyle()
         rates = self.rates if len(set(self.rates)) > 1 else self.rates[:1]
         kinds = [d for d in ("heating", "cooling") if d in self.directions]
-        return {"masses": ", ".join(f"{m}" for m in self.masses), "rates": ", ".join(f"{r:g}" for r in rates),
-                "direction": "/".join(kinds)}
+        sep = style.list_separator
+        return {"masses": sep.join(style.format(m) for m in self.masses),
+                "rates": sep.join(style.format(r, "g") for r in rates), "direction": "/".join(kinds)}
 
-    def text(self):
-        return self.override if self.override is not None else self.template.format(**self.fields())
+    def text(self, numbers=None):
+        """The title, its numbers in the style numbers (a NumberStyle; the default style if None)."""
+        return self.override if self.override is not None else self.template.format(**self.fields(numbers))
 
 
 WRAP_WIDTH = 0.85  # share of the figure's width a wrapped title may take: it is centered on the axes, not the figure
 
 
 def wrap_title(title, width_of, max_width):
-    """Break a title after commas into lines no wider than max_width; width_of(text) measures a candidate line."""
+    """Break a title after a comma or a semicolon followed by a space into lines no wider than max_width;
+    width_of(text) measures a candidate line, without the separator it would end on."""
     lines, line = [], None
-    for part in title.split(", "):
-        candidate = part if line is None else f"{line}, {part}"
-        if line is not None and width_of(candidate) > max_width:
-            lines.append(line + ",")
+    for part in re.split(r"(?<=[,;]) ", title):
+        candidate = part if line is None else f"{line} {part}"
+        if line is not None and width_of(candidate.rstrip(",;")) > max_width:
+            lines.append(line)
             candidate = part
         line = candidate
     return "\n".join(lines + [line])
@@ -301,7 +309,7 @@ def _draw(scene, spec, fig, ax, made):
             setter(label.text(), rotation=label.rotation)
     draw_exo_note(scene, fig, ax)
     if spec.title is not None:
-        title = ax.set_title(spec.title.text(), **spec.title_kw)
+        title = ax.set_title(spec.title.text(spec.numbers), **spec.title_kw)
         if spec.title.wrap:
             renderer = fig.canvas.get_renderer()
 
@@ -309,7 +317,7 @@ def _draw(scene, spec, fig, ax, made):
                 title.set_text(text)
                 return title.get_window_extent(renderer).width
 
-            title.set_text(wrap_title(spec.title.text(), width_of, WRAP_WIDTH * fig.bbox.width))
+            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width))
         scene.title_text = title.get_text()
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")
