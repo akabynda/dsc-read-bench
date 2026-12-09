@@ -1,0 +1,8 @@
+peak-foot-left:   # item 12, events stage
+  on: false
+  p: 1
+  # Share u of the height given to the stretched slope. было: 0 (the slope as the generator draws it); pictures: 0.12
+  # (peak-foot-left_1.png, peak-foot-right_1.png) and 0.22 (peak-foot-left_2.png, peak-foot-right_2.png).
+  share: [0.12, 0.22]
+  # How many times the stretched slope is stretched, k. было: none; pictures: 3 (the _1 files) and 3.5 (the _2 files).
+  stretch: [3, 3.5]
