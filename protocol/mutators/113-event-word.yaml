@@ -1,0 +1,13 @@
+event-word:   # item 113, draw stage
+  on: false
+  p: 1
+  # The word at a melting peak. было: no words; pictures: melting (event-word_1.png) and Tm (event-word_2.png).
+  melting: [melting, Tm]
+  # The word at a crystallization peak (every peak on cooling). было: none; pictures: crystallization and Tc.
+  crystallization: [crystallization, Tc]
+  # The word at a step. было: none; pictures: glass transition and Tg.
+  step: [glass transition, Tg]
+  # Every event, or one at random on each curve. было: none; pictures: every event.
+  events: [all, one per curve]
+  # Horizontal or along the vertical. было: none; pictures: horizontal. Both options of the item.
+  rotation: [horizontal, vertical]
