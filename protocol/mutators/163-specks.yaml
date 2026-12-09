@@ -1,0 +1,7 @@
+specks:   # item 163, image stage (step specks)
+  on: false
+  p: 1
+  # Number of specks. было: none; pictures: about 20 (specks_1.png) and about 80 (specks_2.png) on a 700 × 450 picture.
+  count: [5, 100]
+  # Size in pixels. Pictures: 1 to 2 pixels on a picture 2/3 of the generator's size, so up to 3 here.
+  size: [1, 3]
