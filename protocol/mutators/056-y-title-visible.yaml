@@ -1,0 +1,5 @@
+y-title-visible:   # item 56, draw stage
+  on: false
+  p: 1
+  # What the vertical label holds: the item's list. было: name and unit.
+  shown: [name and unit, name only, nothing]
