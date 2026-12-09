@@ -1,0 +1,5 @@
+title-along:   # item 61, draw stage
+  on: false
+  p: 1
+  # Place of a label along its axis, drawn for each axis: the item's list. было: middle.
+  place: [start, middle, end]
