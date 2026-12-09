@@ -1,0 +1,6 @@
+minor-ticks:   # item 72, draw stage
+  on: false
+  p: 1
+  # Minor ticks between major ones, [A, B]. было: none, or 3 to 4 by matplotlib's rule in the printout style;
+  # the item's picture minor-ticks_2 has 1 on x and 3 on y.
+  minor: [1, 4]
