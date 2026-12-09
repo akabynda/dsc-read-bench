@@ -1,0 +1,5 @@
+italic:   # item 148, draw stage
+  on: false
+  p: 1
+  # Groups printed italic, one or more: the item's list. было: none.
+  groups: [symbols, axis labels, curve names]

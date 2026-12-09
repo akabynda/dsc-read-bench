@@ -1,0 +1,68 @@
+"""Item 148, italic: a non-empty subset of symbols, axis labels and curve names is printed italic. Whole axis labels and
+curve names get the group's font style. "Symbols" are the quantity symbols T, Tg, Tm, Tc, Cp, ΔH in any text except tick
+numbers and, in axis labels, the letters of dq/dt; each is rewritten as mathtext (\\mathit, or \\mathbfit in bold text),
+so the rest of the text stays upright. The rewrite runs at draw_labels, before tight_layout, and again at draw_final for
+texts added after it; a text that already holds mathtext is left alone. Mathtext takes the font chosen by font-family
+(item 144) through the drawing's rc."""
+import re
+
+from matplotlib.font_manager import weight_dict
+
+from ..mutator import Mutator
+from ..params import Subset
+from ..texts import GROUPS
+
+WHOLE = {"axis labels": "axis labels", "curve names": "curve names"}
+SYMBOL = r"(?<!\w)(?P<symbol>ΔH|Tg|Tm|Tc|Cp|T)(?!\w)"
+RATE = r"(?<!\w)d(?P<q>[A-Za-z])/d(?P<t>[A-Za-z])(?!\w)"  # dq/dt: d upright, the two quantities italic
+PATTERNS = {False: re.compile(SYMBOL), True: re.compile(f"{RATE}|{SYMBOL}")}
+
+
+def symbolize(text, bold, axis_label):
+    """text with its quantity symbols as mathtext in italic (bold italic for bold text)."""
+    command = r"\mathbfit" if bold else r"\mathit"
+
+    def italic(s):
+        return f"${command}{{{s}}}$"
+
+    def sub(found):
+        if found["symbol"] is not None:
+            return italic(found["symbol"])
+        return f"d{italic(found['q'])}/d{italic(found['t'])}"
+    return PATTERNS[axis_label].sub(sub, text)
+
+
+def is_bold(scene, group, artist):
+    weight = scene.texts.styles[group].get("fontweight", artist.get_fontweight())
+    return weight_dict.get(weight, weight) >= 600
+
+
+def apply(scene, m):
+    groups = m.draw("groups")
+    for group in groups:
+        if group in WHOLE:
+            scene.texts.style(WHOLE[group], fontstyle="italic")
+    if "symbols" not in groups:
+        return
+    family = scene.texts.styles["axis labels"].get("fontfamily")
+    if family and family[0] != "DejaVu Sans":  # \mathit in the chosen font; DejaVu Sans is mathtext's own
+        name = family[0]
+        scene.spec.rc.update({"mathtext.fontset": "custom", "mathtext.rm": name, "mathtext.it": f"{name}:italic",
+                              "mathtext.bf": f"{name}:bold", "mathtext.bfit": f"{name}:bold:italic"})
+
+    def rewrite(scene, fig, axes):
+        for group in GROUPS:
+            if group == "tick numbers":
+                continue
+            for artist in scene.texts.artists(group):
+                text = artist.get_text()
+                if text and "$" not in text:
+                    artist.set_text(symbolize(text, is_bold(scene, group, artist), group == "axis labels"))
+    scene.on("draw_labels", rewrite)
+    scene.on("draw_final", rewrite)
+
+
+MUTATOR = Mutator(
+    number=148, key="italic", stage="draw", title="Italic", apply=apply,
+    params={"groups": Subset(("symbols", "axis labels", "curve names"))},
+)
