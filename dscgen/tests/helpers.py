@@ -285,6 +285,16 @@ def _numbers(scene, m):
     scene.on("draw_final", keep)
 
 
+def _limits(scene, m):
+    """No margin left, 0.2 right; the top cut at the middle of the data, bottom margin 0.1."""
+    lim = scene.spec.limits
+    lim["x"].margins = (0.0, 0.2)
+    ys = np.concatenate([c.y for c in scene.curves])
+    middle = (np.nanmin(ys) + np.nanmax(ys)) / 2
+    lim["y"].margins, lim["y"].limits, lim["y"].cut = (0.1, 0.0), (None, middle), ("high",)
+    scene.info["middle"] = float(middle)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -324,6 +334,7 @@ TEST_MUTATORS = [
     Mutator(9027, "test-texts", "draw", {}, _texts),
     Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
     Mutator(9029, "test-numbers", "draw", {}, _numbers),
+    Mutator(9030, "test-limits", "draw", {}, _limits),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
