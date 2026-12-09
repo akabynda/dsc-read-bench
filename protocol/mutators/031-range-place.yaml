@@ -1,0 +1,8 @@
+range-place:   # item 31, events stage
+  on: false
+  p: 1
+  # Window middle, °C. было: 50 to 310 °C (the base event at 60-300 °C, the middle within 10 K of it); pictures:
+  # -60 °C (range-place_1.png) and 900 °C (range-place_2.png). In 18 real panels of the survey set the middles were
+  # about 0 to 1250 °C. A is -50 °C, not the picture's -60 °C: a window up to 400 K wide (range-width's B) then starts
+  # at -250 °C and its axis, 5 % wider, at -270 °C, above 0 K.
+  middle: [-50, 900]
