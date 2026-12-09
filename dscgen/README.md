@@ -103,6 +103,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
 | `img_W`, `img_H` | final image size |
+| `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
 Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
 
