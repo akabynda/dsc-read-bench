@@ -1,0 +1,15 @@
+# dscgen protocol, base part: the knobs of the base plot. Each mutator's section, off, is in protocol/mutators/,
+# one file per mutator (NNN-key.yaml), read in item order after this one. A dataset config overrides any of them:
+# dscgen.load("my_set.yaml"). `python -X utf8 -m dscgen protocol` prints the whole protocol as one file.
+# Each mutator: on (true/false), p (share of the plots it is applied to, 0..1) and its parameters.
+# An interval [A, B] is drawn uniformly; a list of options is drawn from equally. Limits are checked on loading.
+# The numbers are proposals from each item's "было" value and its before/after pictures; the author reviews them.
+
+base:
+  # Knob levels of the base plot, drawn as cnn_reader/gen_data.factors draws them. Narrow a list to restrict a knob.
+  noise: [low, medium, high]
+  baseline: [flat, sloped, curved]
+  event: [melting, crystallization, glass_transition]
+  convention: [exo_up, exo_down]
+  units: [C_mW, K_Wg]
+  style: [plain, printout, report]

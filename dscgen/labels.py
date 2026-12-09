@@ -1,0 +1,138 @@
+"""labels.csv rows (one per drawn event) and the per-plot record (plots.jsonl, one line per plot)."""
+import numpy as np
+
+# cnn_reader/gen_events.COLUMNS (which holds gen_data.COLUMNS) with the curve's direction of recording, then the event
+# points and axes corners in pixels of the final image, each with its two flags, and the image size.
+POINTS = ("onset", "peak", "tg")
+CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
+FLAGS = ("inside_box", "inside_image")
+CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events", "layout", "colors", "legend",
+                 "color", "label", "noise", "baseline", "event", "direction", "convention", "units", "style",
+                 "mass_mg", "onset_C", "peak_C", "dH", "tg_C", "event_y", "T_start_C",
+                 "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
+                 "y_offset_text", "x_step", "y_step"]
+                + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
+                + ["img_W", "img_H"])
+TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
+
+
+def columns(mutators):
+    """The core columns and every registered mutator's own, in item order: the same header for every config.
+    discover() has made sure no column is declared twice."""
+    return CORE_COLUMNS + [col for m in mutators.values() for col in m.columns]
+
+
+def inside_box(xy, box):
+    """Whether pixel points (N, 2) lie in the quadrilateral box (tl, tr, br, bl), as the image stage left it: on the
+    inner side of all four edges (the box stays convex under the image changes: crops, pads, rotations, stretches)."""
+    xy, box = np.asarray(xy, float).reshape(-1, 2), np.asarray(box, float)
+    a, b = box, np.roll(box, -1, axis=0)
+    cross = ((b[:, 0] - a[:, 0])[None] * (xy[:, 1:2] - a[:, 1][None])
+             - (b[:, 1] - a[:, 1])[None] * (xy[:, 0:1] - a[:, 0][None]))
+    lengths = np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1])[None]
+    dist = cross / lengths  # signed distance from each edge; tl -> tr -> br -> bl runs clockwise on screen (y down)
+    return np.all(dist >= -TOLERANCE_PX, axis=1) | np.all(dist <= TOLERANCE_PX, axis=1)
+
+
+def inside_image(xy, size):
+    """Whether pixel points (N, 2) fall on a pixel of the image: 0 ≤ x < W and 0 ≤ y < H."""
+    xy = np.asarray(xy, float).reshape(-1, 2)
+    return (xy[:, 0] >= 0) & (xy[:, 0] < size[0]) & (xy[:, 1] >= 0) & (xy[:, 1] < size[1])
+
+
+def final_points(scene):
+    """Pixel points after the image stage, by name: ("box_tl",) or (kind, curve, event_number) ->
+    (x, y, inside_box, inside_image)."""
+    xy = scene.image.xy
+    names = scene.points["names"]
+    box = [xy[names.index((corner,))] for corner in CORNERS]
+    in_box, in_image = inside_box(xy, box), inside_image(xy, scene.image.size)
+    return {name: (float(p[0]), float(p[1]), bool(b), bool(i)) for name, p, b, i in zip(names, xy, in_box, in_image)}
+
+
+def rows(scene, path, cols):
+    """One row per drawn event, the rows of a plot together. A plot without drawn events has no row; a row stays when
+    its points fall outside the box or the image (see the flags)."""
+    g, k, lay = scene.geometry, scene.knobs, scene.layout
+    pts = final_points(scene)
+    W_img, H_img = scene.image.size
+    plot = dict(seed=scene.seed, path=path, n_curves=len(scene.curves), layout=lay.get("layout", ""),
+                colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
+                convention=k["convention"], units=k["units"], style=k["style"],
+                xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
+                ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
+                W=g["size"][0], H=g["size"][1], y_offset_text=g["y_offset_text"], x_step=g["x_step"],
+                y_step=g["y_step"], img_W=W_img, img_H=H_img, **scene.extra)
+    for corner in CORNERS:
+        plot.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[(corner,)]))
+    out = []
+    for c in scene.curves:
+        drawn = c.drawn_events
+        for j, ev in enumerate(drawn):
+            for a, b, names in ((scene.extra, c.extra, "the plot and the curve"), (scene.extra, ev.extra,
+                                "the plot and the event"), (c.extra, ev.extra, "the curve and the event")):
+                both = sorted(set(a) & set(b))
+                if both:
+                    raise KeyError(f"label column {both[0]!r} is filled by both {names} (curve {c.index})")
+            t = ev.truth
+            top = ev.plot_points.get("tg" if ev.is_step else "peak")
+            row = dict(plot, curve=c.index, event_number=j, n_events=len(drawn), color=c.color, label=c.label,
+                       noise=c.noise, baseline=c.baseline, event=ev.kind, direction=c.direction,
+                       mass_mg=c.mass_mg, onset_C=t["onset_C"], peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"],
+                       event_y=top[1] if top else None, T_start_C=float(c.T[0]), **c.extra, **ev.extra)
+            for kind in POINTS:
+                values = pts.get((kind, c.index, j), (None,) * 4)
+                row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], values))
+            unknown = set(row) - set(cols)
+            if unknown:
+                raise KeyError(f"label values without a declared column: {sorted(unknown)}")
+            out.append({col: row.get(col) for col in cols})
+    return out
+
+
+def _plain(x):
+    """JSON-ready values: numpy scalars and arrays as Python numbers and lists."""
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return _plain(x.tolist())
+    if isinstance(x, np.generic):
+        return x.item()
+    return x
+
+
+def record(scene, path):
+    """Everything drawn for one plot: knobs, window, each mutator's drawn values, curves and events (with their info
+    dicts), layout, units, geometry and image."""
+    w = scene.window
+    curves = []
+    for c in scene.curves:
+        events = [{"index": ev.index, "type": ev.kind, "drawn": ev.drawn, "direction": ev.direction, "sign": ev.sign,
+                   **{q: ev.p[q] for q in ("event_C", "height", "width_K", "skew", "offset", "slope", "bow",
+                                           "noise_sd")},
+                   "truth": ev.truth, "plot_points": ev.plot_points, "extra": ev.extra, "info": ev.info}
+                  for ev in c.events]
+        curves.append({"index": c.index, "noise": c.noise, "baseline": c.baseline, "direction": c.direction,
+                       "rate_K_per_min": c.rate_K_per_min, "mass_mg": c.mass_mg, "count": c.count,
+                       "n_events": len(c.drawn_events),
+                       "noise_sd": c.noise_sd, "shift_W_per_g": c.shift, "color": c.color, "name": c.name,
+                       "label": c.label, "T_start_C": c.T[0], "T_end_C": c.T[-1], "n_points": c.T.size,
+                       "extra": c.extra, "info": c.info, "events": events})
+    points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i}
+              for name, (x, y, b, i) in final_points(scene).items()]
+    return _plain({
+        "seed": scene.seed, "path": path, "knobs": scene.knobs, "mass_mg": scene.mass_mg,
+        "rate_K_per_min": scene.rate_K_per_min,
+        "window": {"mid_C": w.mid, "width_K": w.width, "start_C": w.start, "step_K": w.step},
+        "mutators": {key: {"applied": run.applied, **run.values} for key, run in scene.runs.items()},
+        "n_curves": len(scene.curves), "curves": curves, "layout": scene.layout,
+        "units": {"x": scene.units.x_unit, "y": scene.units.y_unit, "per_mass": scene.units.per_mass,
+                  "y_factor": scene.units.y_factor, "exo_up": scene.units.exo_up},
+        "title": scene.title_text,
+        "geometry": scene.geometry, "points": points,
+        "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "W": scene.image.size[0],
+                  "H": scene.image.size[1]},
+        "extra": scene.extra, "info": scene.info,
+    })

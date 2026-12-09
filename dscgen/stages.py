@@ -1,0 +1,345 @@
+"""The core of each stage: `prepare` sets the stage's defaults, then the stage's mutators run, then `execute` carries the
+defaults out. With every mutator off this is the benchmark's own plot (gen_data.make_one); with several curves or events
+the rules of cnn_reader/gen_multi.py and gen_events.py apply.
+"""
+import colorsys
+
+import numpy as np
+from matplotlib.colors import to_hex, to_rgb
+
+from . import streams
+from ._bench import generator, render
+from .config import KNOBS
+from .draw import DrawSpec, Label, Title
+from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
+
+
+# ---------------------------------------------------------------- plot: knob levels, mass, number of curves
+
+def plot_prepare(scene):
+    scene.knobs = draw_knobs(scene.seed, scene.cfg.base)
+    scene.mass_mg = render.sample_mass_mg(scene.seed)
+    scene.rate_K_per_min = render.HEATING_RATE_K_PER_S * 60
+    scene.n_curves = 1
+    scene.base_rng = streams.base(scene.seed)
+
+
+def draw_knobs(seed, allowed):
+    """Knob levels as gen_data.factors draws them. A knob whose list the config narrows is drawn again, from the allowed
+    levels, on a stream of its own, so the other knobs keep their draws."""
+    rng = streams.knobs(seed)
+    knobs = {name: str(rng.choice(levels)) for name, levels in KNOBS.items()}
+    for k, (name, levels) in enumerate(KNOBS.items()):
+        if list(allowed[name]) != list(levels):
+            knobs[name] = str(streams.narrowed_knob(seed, k).choice(allowed[name]))
+    return knobs
+
+
+def sample_mass(rng):
+    """render.sample_mass_mg's draw: 3-15 mg, two decimals."""
+    return round(float(rng.uniform(3, 15)), 2)
+
+
+def plot_execute(scene):
+    """The curves. Curve 0 has the base knobs and mass; every other curve draws its noise and baseline knobs, from the
+    allowed levels, and its own sample mass, each on its own stream."""
+    if scene.n_curves < 1:
+        raise ValueError(f"a plot needs at least one curve, got {scene.n_curves}")
+    scene.curves = [Curve(0, scene.knobs["noise"], scene.knobs["baseline"], rate_K_per_min=scene.rate_K_per_min,
+                          mass_mg=scene.mass_mg)]
+    for i in range(1, scene.n_curves):
+        rng = streams.curve_knobs(scene.seed, i)
+        scene.curves.append(Curve(i, str(rng.choice(scene.cfg.base["noise"])),
+                                  str(rng.choice(scene.cfg.base["baseline"])), rate_K_per_min=scene.rate_K_per_min,
+                                  mass_mg=sample_mass(streams.curve_mass(scene.seed, i))))
+
+
+# ---------------------------------------------------------------- events: draw, place, lift
+
+MARGIN_K = 5          # gen_events.MARGIN_K: no event reaches closer than this to the window edge
+REACH = 0.02          # gen_events.REACH: an event ends where it is within this share of its height of its levels
+LIFT_RATIO = 1 / 5    # gen_multi.MAX_HEIGHT_RATIO: events lower than this share of the highest are lifted to it
+SCALED = ("height", "offset", "slope", "bow", "noise_sd")  # gen_multi.SCALED: set relative to the event height
+MAX_TRIES = 10_000    # draws of a curve's events before the plot fails: 8 base peaks fit about 1 draw in 1000
+
+
+def events_prepare(scene):
+    for c in scene.curves:
+        c.count = 1
+    r = scene.rules
+    r.margin_K, r.reach_level, r.lift_ratio, r.max_tries = MARGIN_K, REACH, LIFT_RATIO, MAX_TRIES
+    r.place = place_side_by_side
+    r.lift = lift_low_events
+    r.place_lone_event = False  # True: a plot's only event is placed as several are (margin, fit); for mutators that
+    #                             change event widths or the window, so the event lies whole inside the window
+
+
+def new_event(scene, curve, j, kind, draw_rng, redraw_rng):
+    """Event j of the curve: params from draw_rng; drawn again later from redraw_rng. The event_drawn callbacks run once
+    the event is complete."""
+    ev = Event(generator.draw_params(curve.noise, curve.baseline, kind, draw_rng), drawn=curve.count > 0, index=j)
+    ev.rng = redraw_rng
+    scene.fire("event_drawn", curve, ev, j)
+    return ev
+
+
+def draw_events(scene, curve):
+    """max(count, 1) events. Event 0 of curve 0 is the base event: its type is the base knob and its params the first
+    draw of the base stream. Every other event draws its type, from the allowed list, and params on its own stream."""
+    curve.events = []
+    for j in range(max(curve.count, 1)):
+        if curve.index == 0 and j == 0:
+            # redraws of the base event take a stream of their own, so the base noise keeps its draws
+            ev = new_event(scene, curve, 0, scene.knobs["event"], scene.base_rng, streams.event(scene.seed, 0, 0))
+        else:
+            rng = streams.event(scene.seed, curve.index, j)
+            ev = new_event(scene, curve, j, str(rng.choice(scene.cfg.base["event"])), rng, rng)
+        curve.events.append(ev)
+
+
+def redraw_events(scene, curve):
+    """Draw the params of every event of the curve again, each on its own stream; types stay."""
+    curve.events = [new_event(scene, curve, j, ev.kind, ev.rng, ev.rng) for j, ev in enumerate(curve.events)]
+
+
+def place_side_by_side(scene, curve):
+    """gen_events.draw_events: the events, left to right, do not overlap and keep the margin from the window edges.
+    Their params are drawn again until they fit; the room left is split at random."""
+    w, r = scene.window, scene.rules
+    room = w.width - 2 * r.margin_K
+    for _ in range(r.max_tries):
+        reaches, used = [], 0.0
+        for ev in curve.events:  # stop measuring as soon as the room is used up
+            left, right = ev.reach(w.width, r.reach_level)
+            reaches.append((left, right))
+            used += left + right
+            if used > room:
+                break
+        if used <= room:
+            free = room - used
+            break
+        redraw_events(scene, curve)
+    else:
+        raise PlotFailed(f"curve {curve.index}: {len(curve.events)} events did not fit side by side in the "
+                         f"{w.width:g} K window in {r.max_tries} draws")
+    x = w.mid - w.width / 2 + r.margin_K
+    gaps = streams.placement(scene.seed, curve.index).dirichlet(np.ones(len(curve.events) + 1)) * free
+    for ev, (left, right), gap in zip(curve.events, reaches, gaps):
+        ev.p["event_C"] = x + gap + left
+        x = ev.p["event_C"] + right
+
+
+def lift_low_events(scene):
+    """gen_events.lift_low_events: events lower than lift_ratio of the highest drawn event of the plot are scaled up to
+    it, with the baseline and noise settings drawn with them. Events drawn only for the sizes (item 1, n = 0) are lifted
+    too but are not the reference; with no drawn event nothing is lifted."""
+    drawn = [ev.height for c in scene.curves for ev in c.drawn_events]
+    if not drawn:
+        return
+    lowest = max(drawn) * scene.rules.lift_ratio
+    for ev in (ev for c in scene.curves for ev in c.events):
+        scale = max(1.0, lowest / ev.height)
+        if scale > 1:
+            for q in SCALED:
+                ev.p[q] *= scale
+
+
+def events_execute(scene):
+    several = scene.several
+    for c in scene.curves:
+        draw_events(scene, c)
+    base_event = scene.curves[0].events[0]
+    drawn_mid = base_event.p["window_mid_C"]
+    if several or scene.rules.place_lone_event:
+        if scene.window.mid is None:
+            scene.window.mid = drawn_mid
+        for c in scene.curves:
+            scene.rules.place(scene, c)
+        if several:
+            scene.rules.lift(scene)
+    elif scene.window.mid is None:
+        scene.window.mid = drawn_mid
+    else:  # a mutator moved the window: the base event keeps its place in it
+        base_event.p["event_C"] += scene.window.mid - drawn_mid
+    for c in scene.curves:
+        for ev in c.events:
+            ev.p["window_mid_C"] = scene.window.mid
+    scene.fire("events_placed")
+    scene.close("event_drawn", "events_placed")
+
+
+# ---------------------------------------------------------------- curve: grid, baseline, noise, truth
+
+def curve_prepare(scene):
+    """Each curve: the window's grid, the baseline and noise settings of its highest event (gen_events.build_curve),
+    and the generator's Gaussian noise. Curve 0 takes its noise from the base stream, after the base event."""
+    w = scene.window
+    for c in scene.curves:
+        c.T, c.fine = w.grid(), w.fine()
+        owner = c.highest.p
+        c.baseline_parts = [QuadraticBaseline(owner["offset"], owner["slope"], owner["bow"], w.mid, w.width / 2)]
+        c.noise_sd = owner["noise_sd"]
+        c.noise_rng = scene.base_rng if c.index == 0 else streams.noise(scene.seed, c.index)
+
+
+def truth_of(ev, fine, rate_K_per_min, direction="heating"):
+    """gen_events.truth_of: the generator's constructions on one event alone, on the fine grid (ascending). ΔH is the
+    area over the heating rate, as generator.peak_answers computes it at 10 K/min.
+
+    On cooling the recording runs from hot to cold, so the constructions run that way: on the temperatures mirrored,
+    -T, ascending in the order of recording. The onset is then on the edge the recording meets first, the hot one; a
+    step is measured from its level at the hot end, where the recording starts."""
+    deviation = ev.profile(fine)
+    if direction == "cooling":
+        T, dev = -fine[::-1], deviation[::-1]
+        if ev.is_step:
+            dev = dev - dev[0]
+    elif direction == "heating":
+        T, dev = fine, deviation
+    else:
+        raise ValueError(f"unknown direction of recording {direction!r}")
+    back = (lambda t: -t) if direction == "cooling" else (lambda t: t)
+    if ev.is_step:
+        return {"onset_C": None, "peak_C": None, "dH": None, "tg_C": back(generator.tg_midpoint(T, dev))}
+    t = generator.peak_answers(T, dev)
+    area = np.trapezoid(np.abs(dev), T)  # W/g × K, as in generator.peak_answers
+    return {"onset_C": back(t["onset_C"]), "peak_C": back(t["peak_C"]), "dH": float(area / (rate_K_per_min / 60)),
+            "tg_C": None}
+
+
+def curve_execute(scene):
+    for c in scene.curves:
+        if c.T.ndim != 1 or c.T.size < 2 or not np.all(np.diff(c.T) > 0):
+            raise ValueError(f"seed {scene.seed}, curve {c.index}: recorded temperatures must be strictly ascending")
+        base = c.baseline_at(c.T)
+        events = c.events_at(c.T)
+        c.clean = base if events is None else base + events
+        c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
+        c.noisy = c.clean + c.noise_values
+        for ev in c.drawn_events:
+            ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
+            scene.fire("truth", c, ev, ev.truth)
+        scene.fire("curve_built", c)
+    scene.close("truth", "curve_built")
+
+
+# ---------------------------------------------------------------- layout: units, look, vertical places
+
+# render.draw's three looks: figure size, line and decoration (gen_multi.LOOKS: size and line width with several curves)
+LOOKS = {
+    "plain": dict(figsize=(7, 4.5), line={"lw": 1.2}, grid={"alpha": 0.3}),
+    "printout": dict(figsize=(8, 5), line={"color": "black", "lw": 0.8}, minorticks=True,
+                     tick_params={"which": "both", "direction": "in", "top": True, "right": True}),
+    "report": dict(figsize=(9, 4), line={"color": "tab:red", "lw": 1.6}, grid={"ls": "--", "alpha": 0.5},
+                   facecolor="#f7f7f7"),
+}
+LAYOUTS = {"overlaid": 0.0, "shifted": 0.4, "stacked": 1.05}  # gen_multi: steps in units of the widest curve's range
+COLOR_MODES = ("distinct", "close", "same")
+PALETTE = ("tab:blue", "tab:orange", "tab:green", "tab:red", "tab:purple", "tab:brown", "black")
+NAME_FORMATS = ("Curve {}", "Sample {}", "{}")
+CORNERS = ("upper left", "upper right", "lower left", "lower right")
+
+
+def curve_colors(mode, n, rng):
+    """gen_multi.curve_colors. With more curves than the palette, the first ones take each palette color once and each
+    curve beyond the palette a random color from it (item 87)."""
+    if mode == "distinct":
+        first = list(rng.choice(PALETTE, min(n, len(PALETTE)), replace=False))
+        extra = list(rng.choice(PALETTE, n - len(first))) if n > len(PALETTE) else []
+        return [to_hex(c) for c in first + extra]
+    base = to_rgb(str(rng.choice(PALETTE)))
+    if mode == "same":
+        return [to_hex(base)] * n
+    h, s, v = colorsys.rgb_to_hsv(*base)
+    return [to_hex(colorsys.hsv_to_rgb((h + rng.uniform(-0.02, 0.02)) % 1, np.clip(s + rng.uniform(-0.12, 0.12), 0, 1),
+                                       np.clip(v + rng.uniform(-0.12, 0.12), 0, 1))) for _ in range(n)]
+
+
+def letters(i):
+    """0 -> A, 25 -> Z, 26 -> AA: names continue in order past Z."""
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(ord("A") + r) + s
+    return s
+
+
+def curve_names(fmt, n):
+    """gen_multi.curve_labels: Curve 1, Sample A or 1, continued in order (Sample D, Sample E, ...)."""
+    return [fmt.format(letters(i) if fmt.startswith("Sample") else i + 1) for i in range(n)]
+
+
+def place_by_steps(scene):
+    """gen_multi.place_vertically: curves move apart by the layout's step, in a random order, each centered between its
+    top and bottom; the overlaid layout leaves them where the generator put them. Sets each curve's shift, W/g, and
+    returns the layout's name for the label column."""
+    name = scene.layout["drawn_layout"]
+    step = LAYOUTS[name]
+    if step != 0:
+        widest = max(np.nanmax(c.noisy) - np.nanmin(c.noisy) for c in scene.curves)
+        for c, level in zip(scene.curves, scene.layout["levels"]):
+            c.shift = -(np.nanmax(c.noisy) + np.nanmin(c.noisy)) / 2 + level * step * widest
+    return name
+
+
+def default_y_map(scene, c):
+    """W/g -> plot units for curve c: its vertical shift, then the plot's units and sign with its own sample mass
+    (render.convert)."""
+    return lambda v: scene.units.y(v + c.shift if c.shift else v, c.mass_mg)
+
+
+def layout_prepare(scene):
+    k = scene.knobs
+    scene.units = Units(x_unit="K" if k["units"] == "K_Wg" else "°C", y_unit="W/g" if k["units"] == "K_Wg" else "mW",
+                        per_mass=k["units"] == "C_mW", exo_up=k["convention"] == "exo_up")
+    look = LOOKS[k["style"]]
+    spec = DrawSpec(figsize=look["figsize"], grid=look.get("grid"), minorticks=look.get("minorticks", False),
+                    tick_params=look.get("tick_params"), facecolor=look.get("facecolor"),
+                    xlabel=Label("Temperature", scene.units.x_unit),
+                    ylabel=Label("Heat flow", scene.units.y_unit,
+                                 exo="exo up" if scene.units.exo_up else "exo down"),
+                    title=Title(masses=[c.mass_mg for c in scene.curves],
+                                rates=[c.rate_K_per_min for c in scene.curves],
+                                directions=[c.direction for c in scene.curves], wrap=len(scene.curves) > 1),
+                    title_kw={"fontsize": 10})
+    scene.spec = spec
+    scene.rules.place_vertically = place_by_steps
+    for c in scene.curves:
+        c.y_map = default_y_map(scene, c)
+    n = len(scene.curves)
+    if n == 1:
+        scene.curves[0].line_kw = dict(look["line"])
+        scene.layout = {}
+        return
+    # Several curves: gen_multi's rules, drawn on the layout stream in a fixed order whatever is used later.
+    rng = streams.layout(scene.seed)
+    layout = str(rng.choice(tuple(LAYOUTS)))
+    mode = str(rng.choice(COLOR_MODES))
+    legend = bool(rng.random() < 0.5)
+    levels = rng.permutation(n)
+    colors = curve_colors(mode, n, rng)
+    names = curve_names(NAME_FORMATS[int(rng.integers(len(NAME_FORMATS)))], n)
+    corner = str(rng.choice(CORNERS))
+    scene.layout = {"layout": layout, "drawn_layout": layout, "colors": mode, "legend": legend,
+                    "levels": [int(v) for v in levels], "corner": corner if legend else ""}
+    for c, color, name in zip(scene.curves, colors, names):
+        c.name = name
+        c.label = name if legend else ""
+        c.line_kw = {"color": color, "lw": look["line"]["lw"], "label": name if legend else None}
+    if legend:
+        spec.legend = {"loc": corner, "fontsize": 8}
+        spec.corners_taken.add(corner)
+
+
+def layout_execute(scene):
+    """Vertical places (several curves), then every curve through its y_map into plot units. The layout column takes
+    the name the placement rule returns ("" for None)."""
+    from .draw import LineSpec
+    if len(scene.curves) > 1:
+        scene.layout["layout"] = scene.rules.place_vertically(scene) or ""
+    for c in scene.curves:
+        c.x, c.y, c.y_clean = scene.units.x(c.T), c.y_map(c.noisy), c.y_map(c.clean)
+    scene.spec.lines = [LineSpec(c.index, c.x, c.y, c.line_kw) for c in scene.curves]
+    scene.fire("layout_done")
+    scene.close("layout_done")

@@ -1,0 +1,317 @@
+"""What a plot is made of, as the stages build it: the window, curves, events, units, the drawing spec and the image.
+
+Mutators read and change these objects. Any attribute may be replaced, including methods of one Event or Curve
+(for example `ev.reach = ...`), and callbacks may be registered at named points with `scene.on(point, fn)`.
+"""
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+
+import numpy as np
+
+from . import shapes
+from ._bench import generator
+
+# Named points where callbacks run: stage, and the arguments after the scene.
+HOOKS = {
+    "event_drawn": ("events", "(curve, event, j): event j of the curve was just drawn, or drawn again"),
+    "events_placed": ("events", "(): every event is placed and lifted"),
+    "truth": ("curve", "(curve, event, truth): the right answers of an event, a dict that may be changed"),
+    "curve_built": ("curve", "(curve): clean, noise and noisy are computed"),
+    "layout_done": ("layout", "(): curves are in plot units and in their vertical places"),
+    "draw_axes": ("draw", "(fig, axes): the figure and its axes exist, no curve is drawn yet"),
+    "draw_curves": ("draw", "(fig, axes): curves, grid, ticks, background and legend are drawn"),
+    "draw_labels": ("draw", "(fig, axes): axis labels and title are set; tight_layout comes next"),
+    "draw_final": ("draw", "(fig, axes): after tight_layout, just before saving"),
+}
+
+BASE_STEP = 0.1    # K between recorded points in generator.make_curve
+FINE_STEP = 0.01   # K between points of the truth grid in generator.make_curve
+
+
+class PlotFailed(Exception):
+    """A plot that cannot be made with the drawn values, for example events that do not fit the window. generate()
+    skips such a plot and lists it in failed.csv; any other exception stops the run."""
+
+
+@dataclass
+class Window:
+    """The shared temperature window: all curves of a plot are recorded within it."""
+    mid: float | None = None              # °C; None until the events stage takes it from the base event
+    width: float = generator.WINDOW_K     # K
+    step: float = BASE_STEP               # K between recorded points of the default grid
+
+    @property
+    def start(self):
+        return round(self.mid - self.width / 2, 1)  # start on a round 0.1 °C, as generator.make_curve does
+
+    def grid(self):
+        """Default recorded temperatures: from start to start + width, about `step` apart. When the points fall on
+        0.1 K multiples they are rounded to them, as generator.make_curve does: 1001 points for 100 K."""
+        n = int(round(self.width / self.step)) + 1
+        T = np.linspace(self.start, self.start + self.width, n)
+        on_tenths = self.step == BASE_STEP and abs(self.width - (n - 1) * BASE_STEP) < 1e-9
+        return np.round(T, 1) if on_tenths else T
+
+    def fine(self):
+        """The truth grid, 0.01 K apart whatever the recording step: 10001 points for 100 K, as generator.make_curve."""
+        n = int(round(self.width / FINE_STEP)) + 1
+        return np.linspace(self.start, self.start + self.width, n)
+
+
+def generator_peak(T, ev):
+    """generator.peak_shape for the event's current params, height 1 at event_C, computed by shapes.peak_shape (the
+    same floats, measured once per skew)."""
+    return shapes.peak_shape(T, ev.p["event_C"], ev.p["width_K"], ev.p["skew"])
+
+
+def generator_step(T, ev):
+    """generator.step_shape for the event's current params: 0 to 1, halfway at event_C."""
+    return generator.step_shape(T, ev.p["event_C"], ev.p["width_K"])
+
+
+class Event:
+    """One peak or step. `p` is the dict of generator.draw_params: event (type), event_C (top or midpoint), height,
+    width_K, skew, and the baseline and noise settings drawn with it. profile(T) is its heat flow in W/g, exo up:
+    (sign · height) · shape(T, event), then each wrapper in order.
+
+    kind, is_step, direction, center and height read `p`: change `p` to change them. sign and shape are set from the
+    type when the event is made and may be replaced. To reshape an event use wrap_shape, which keeps the reach right:
+    the reach of the shape it replaces, mapped by reach_map, or the new profile measured on a grid."""
+    SIGN = {"melting": -1, "crystallization": 1, "glass_transition": -1}  # as generator.baseline_and_event
+
+    def __init__(self, params, drawn=True, index=0):
+        self.p = params
+        self.index = index      # place among the events of its curve, from the left once placed
+        self.drawn = drawn      # False: drawn for the sizes of baseline and noise only, not on the curve (item 1, n = 0)
+        self.sign = self.SIGN[self.kind]
+        self.shape = generator_step if self.is_step else generator_peak  # f(T, event) -> shape of height 1
+        self._reach, self._reach_shape = None, None  # a reach function, and the shape it belongs to
+        self.wrappers = []      # f(T, y, event) -> y, applied to the profile in order
+        self.truth = None       # right answers, set at the curve stage
+        self.plot_points = {}   # "peak", "onset", "tg" -> (x, y) in plot units, set when drawing
+        self.rng = None         # stream its params are drawn again from, if they must be
+        self.extra = {}         # values of label columns that mutators declare
+        self.info = {}          # values for the per-plot record only
+
+    @property
+    def kind(self):
+        return self.p["event"]
+
+    @property
+    def is_step(self):
+        return self.kind == "glass_transition"
+
+    @property
+    def direction(self):
+        return "exo" if self.kind == "crystallization" else "endo"
+
+    @property
+    def center(self):
+        return self.p["event_C"]
+
+    @property
+    def height(self):
+        return self.p["height"]
+
+    def unit_shape(self, T):
+        return self.shape(T, self)
+
+    def profile(self, T):
+        """Heat flow of this event alone, W/g, exo up. Same floats as generator.baseline_and_event for the default."""
+        y = (self.sign * self.height) * self.shape(T, self)
+        for wrap in self.wrappers:
+            y = wrap(T, y, self)
+        return y
+
+    @property
+    def reach(self):
+        """A function (span, level) -> (left, right): how far the event reaches left and right of its center, K, where
+        it is within `level` of its height of its levels before and after (gen_events.reach). It belongs to the shape the
+        event has now: saved and called after the shape changes, it still gives that shape's reach. The generator's own
+        shapes use shapes.generator_reach; a shape set by wrap_shape uses what wrap_shape set; any other shape is
+        measured on a grid of ±span."""
+        if self._reach is not None and self.shape is self._reach_shape:
+            return self._reach
+        if not self.wrappers and self.shape in (generator_peak, generator_step):
+            return lambda span, level: shapes.generator_reach(self, level)
+        shape = self.shape
+        return lambda span, level: self.measure_reach(span, level, shape)
+
+    @reach.setter
+    def reach(self, fn):
+        """Give the current shape its reach, a function (span, level) -> (left, right)."""
+        self._reach, self._reach_shape = fn, self.shape
+
+    def wrap_shape(self, new_shape, reach_map=None):
+        """Replace the shape with new_shape(T, event), which may call the shape it replaces (save `old = ev.shape`
+        first). The reach of the replaced shape is kept; with reach_map((left, right)) -> (left, right) the new reach is
+        that map of it (a mirror swaps the sides, a stretch scales them); without, the new profile is measured."""
+        old = self.reach
+        if reach_map is None:
+            new = lambda span, level: self.measure_reach(span, level, new_shape)  # noqa: E731
+        else:
+            new = lambda span, level: tuple(float(v) for v in reach_map(old(span, level)))  # noqa: E731
+        self.shape = new_shape
+        self.reach = new
+
+    def measure_reach(self, span, level, shape=None):
+        """The reach measured on the profile, with `shape` (default: the current one), on a grid of ±span, 0.05 K for
+        a 100 K span."""
+        shape = self.shape if shape is None else shape
+        x = np.arange(-span, span, span / 2000)
+        T = self.center + x
+        y = (self.sign * self.height) * shape(T, self)
+        for wrap in self.wrappers:
+            y = wrap(T, y, self)
+        size = np.abs(y) / self.height
+        moving = (size > level) & (size < 1 - level) if self.is_step else size > level
+        if not moving.any():
+            return 0.0, 0.0
+        return float(-x[moving][0]), float(x[moving][-1])
+
+
+class QuadraticBaseline:
+    """offset + slope·u + bow·u², u = -1 at the left window edge, +1 at the right (generator.baseline_and_event)."""
+
+    def __init__(self, offset, slope, bow, mid, half_width):
+        self.offset, self.slope, self.bow, self.mid, self.half_width = offset, slope, bow, mid, half_width
+
+    def __call__(self, T):
+        u = (T - self.mid) / self.half_width
+        return self.offset + self.slope * u + self.bow * u**2
+
+
+def gaussian_noise(T, sd, rng):
+    """generator.make_curve's noise: independent normal numbers with standard deviation sd."""
+    return rng.normal(0, sd, T.size)
+
+
+@dataclass
+class Curve:
+    index: int
+    noise: str                # knob level
+    baseline: str             # knob level
+    count: int = 1            # events wanted on it; 0 means one event drawn but not drawn on the curve
+    direction: str = "heating"            # direction of recording; T stays ascending either way
+    rate_K_per_min: float | None = None   # heating rate; ΔH = area / rate
+    mass_mg: float | None = None          # sample mass; plots in mW multiply the curve by it
+    events: list = field(default_factory=list)
+    # curve stage
+    T: np.ndarray | None = None           # recorded temperatures, strictly ascending; may be set per curve
+    fine: np.ndarray | None = None        # truth grid
+    baseline_parts: list = field(default_factory=list)  # callables T -> W/g, summed in order
+    noise_sd: float | None = None
+    noise_model: object = gaussian_noise                # f(T, sd, rng) -> noise, W/g
+    noise_rng: object = None
+    clean: np.ndarray | None = None
+    noise_values: np.ndarray | None = None
+    noisy: np.ndarray | None = None
+    # layout stage
+    shift: float = 0.0        # vertical shift, W/g, set by the vertical placement
+    y_map: object = None      # f(W/g array) -> plot units: the only way from W/g to plot units, for lines and points
+    line_kw: dict = field(default_factory=dict)
+    name: str = ""            # the curve's name, kept when no legend shows it
+    label: str = ""           # the name in the legend, "" if none
+    x: np.ndarray | None = None        # drawn line, plot units
+    y: np.ndarray | None = None
+    y_clean: np.ndarray | None = None  # noise-free curve, plot units
+    # draw stage, known right after the curves are plotted
+    color: str = ""           # hex color of its first line
+    handle: object = None     # its first matplotlib line
+    axes_name: str = "main"   # axes of its first line
+    extra: dict = field(default_factory=dict)  # values of label columns that mutators declare
+    info: dict = field(default_factory=dict)   # values for the per-plot record only
+
+    @property
+    def drawn_events(self):
+        return [ev for ev in self.events if ev.drawn]
+
+    @property
+    def highest(self):
+        return max(self.events, key=lambda ev: ev.height)
+
+    def baseline_at(self, T):
+        out = self.baseline_parts[0](T)
+        for part in self.baseline_parts[1:]:
+            out = out + part(T)
+        return out
+
+    def events_at(self, T):
+        """Sum of the drawn events, or None if there are none."""
+        total = None
+        for ev in self.drawn_events:
+            y = ev.profile(T)
+            total = y if total is None else total + y
+        return total
+
+
+@dataclass
+class Units:
+    """Plot units and sign, as render.convert applies them."""
+    x_unit: str = "°C"        # "°C" or "K"
+    y_unit: str = "mW"
+    per_mass: bool = True     # W/g × the curve's sample mass in mg = mW
+    y_factor: float = 1.0     # any further factor of the plot's numbers
+    exo_up: bool = True
+
+    def x(self, T_C):
+        return T_C + 273.15 if self.x_unit == "K" else T_C
+
+    def y(self, W_per_g, mass_mg):
+        y = W_per_g * mass_mg if self.per_mass else W_per_g
+        if self.y_factor != 1:
+            y = y * self.y_factor
+        return y if self.exo_up else -y
+
+
+class Scene:
+    """One plot while it is being made."""
+
+    def __init__(self, cfg, seed):
+        self.cfg = cfg
+        self.seed = seed
+        self.knobs = {}
+        self.mass_mg = None             # sample mass of curve 0 (render.sample_mass_mg); every curve has its own
+        self.rate_K_per_min = None      # default heating rate of the curves
+        self.n_curves = 1
+        self.window = Window()
+        self.curves = []
+        self.rules = SimpleNamespace()  # core defaults that mutators may change; set by each stage
+        self.layout = {}                # what the layout stage chose for plots with several curves
+        self.units = None
+        self.spec = None                # draw.DrawSpec
+        self.axes = {}                  # name -> matplotlib axes, while drawing
+        self.line_handles = []          # matplotlib lines of spec.lines, in order, once plotted
+        self.title_text = None          # the title as drawn, with its line breaks
+        self.png = None                 # bytes matplotlib saved
+        self.geometry = None            # axes geometry captured after saving
+        self.points = None              # {"names": [...], "xy": (N, 2) pixels} recorded after saving
+        self.image = None               # image.ImageState
+        self.output = None              # bytes of the output file
+        self.runs = {}                  # key -> MutatorRun
+        self.extra = {}                 # values of label columns that mutators declare, the same on every row
+        self.info = {}                  # values for the per-plot record only
+        self.base_rng = None
+        self._hooks = {name: [] for name in HOOKS}
+        self._closed = set()
+
+    @property
+    def several(self):
+        """True when the plot has several curves or a curve with several events: the rules of gen_multi.py and
+        gen_events.py then place and lift events."""
+        return len(self.curves) > 1 or any(c.count > 1 for c in self.curves)
+
+    def on(self, point, fn):
+        if point not in self._hooks:
+            raise KeyError(f"unknown hook point {point!r}; points are {list(HOOKS)}")
+        if point in self._closed:
+            raise RuntimeError(f"hook point {point!r} has already passed; register it from an earlier stage")
+        self._hooks[point].append(fn)
+
+    def fire(self, point, *args):
+        for fn in list(self._hooks[point]):
+            fn(self, *args)
+
+    def close(self, *points):
+        """The core marks points it will not reach again."""
+        self._closed.update(points)
