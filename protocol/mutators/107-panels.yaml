@@ -1,0 +1,7 @@
+panels:   # item 107, plot stage
+  on: false
+  p: 1
+  # Rows and columns of panels, at least two panels. было: one plot; pictures: 1 by 2 (panels_1.png) and 2 by 2
+  # (panels_2.png). The real survey's figures, cut into 198 panels, hold up to about 6 DSC panels each; 2 by 3 is 6.
+  rows: [1, 2]
+  cols: [1, 3]
