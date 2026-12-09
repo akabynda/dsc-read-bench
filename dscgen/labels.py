@@ -162,7 +162,8 @@ def record(scene, path):
         return {"index": c.index, "branch": c.branch, "noise": c.noise, "baseline": c.baseline,
                 "direction": c.direction, "rate_K_per_min": c.rate_K_per_min, "mass_mg": c.mass_mg, "count": c.count,
                 "n_events": len(c.drawn_events),
-                "noise_sd": c.noise_sd, "noise_sigma": noise_sigma(c), "shift_W_per_g": c.shift, "color": c.color, "name": c.name,
+                "noise_sd": c.noise_sd, "noise_sigma": noise_sigma(c), "shift_W_per_g": c.shift, "color": c.color,
+                "name": c.name,
                 "label": c.label, "T_start_C": c.T[0], "T_end_C": c.T[-1], "n_points": c.T.size,
                 "extra": c.extra, "info": c.info, "events": events}
 
