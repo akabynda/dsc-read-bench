@@ -1,0 +1,8 @@
+base-wander:   # item 17, curve stage
+  on: false
+  p: 1
+  # Range of the wandering line from lowest to highest point, in shares of the highest event's height, and the
+  # smoothing length in shares of the window's width. было: no wander; pictures: about 0.2 and 0.1 (base-wander_1.png),
+  # 0.3 and 0.2 (base-wander_2.png).
+  span: [0.05, 0.5]
+  length: [0.05, 0.4]
