@@ -1,0 +1,6 @@
+axis-color:   # item 140, draw stage
+  on: false
+  p: 1
+  # Color of the lines of the axes, the frame and the tick marks, and what is colored: the item's lists. было: black, whole frame.
+  color: [black, dark gray, light gray, blue]
+  part: [whole frame, top and right only]
