@@ -1,0 +1,7 @@
+noise-level:   # item 23, curve stage
+  on: false
+  p: 1
+  # Noise sd as a share of the height of the curve's highest event. было: 0.005, 0.02 or 0.05 (generator.NOISE_LEVELS);
+  # pictures: no noise (noise-level_1.png) and about 0.08 (noise-level_2.png). Upper end 0.1: a noisier line hides
+  # a peak of the same height.
+  sigma: [0, 0.1]
