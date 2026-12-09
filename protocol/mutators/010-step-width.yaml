@@ -1,0 +1,9 @@
+step-width:   # item 10, events stage
+  on: false
+  p: 1
+  # Width of the sloped part (the tangent at the midpoint), share of the window's width. было: 3 to 10 K, 0.03 to
+  # 0.1 of the 100 K window; pictures: 0.015 (step-width_1.png) and 0.3 (step-width_2.png). B is 0.2, twice the
+  # base's 0.1, not the picture's 0.3, so that redraws leave the interval reachable. Measured with items 9 to 14 on and
+  # event-number [0, 5] (600 plots, 487 steps): kept mean 0.074 against 0.108 drawn; 0.110 for a lone step, 0.096
+  # with 2 events on the curve, 0.053 with 5, since redraws keep the narrower steps when several must fit.
+  width: [0.015, 0.2]
