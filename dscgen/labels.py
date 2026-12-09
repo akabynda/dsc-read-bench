@@ -2,7 +2,7 @@
 import numpy as np
 
 # cnn_reader/gen_events.COLUMNS (which holds gen_data.COLUMNS) with the curve's direction of recording, then the event
-# points and axes corners in pixels of the final image, each with its two flags, and the image size.
+# points and axes corners in pixels of the final image, each with its two flags, the image size, and the units drawn.
 POINTS = ("onset", "peak", "tg")
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
 FLAGS = ("inside_box", "inside_image")
@@ -12,7 +12,8 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
-                + ["img_W", "img_H"])
+                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min",
+                   "noise_sigma"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -42,12 +43,41 @@ def inside_image(xy, size):
 
 def final_points(scene):
     """Pixel points after the image stage, by name: ("box_tl",) or (kind, curve, event_number) ->
-    (x, y, inside_box, inside_image)."""
+    (x, y, inside_box, inside_image). inside_box is judged against the box of the point's axes: the main box, or the
+    box of an axes with rows, named ("box_tl", axes)."""
     xy = scene.image.xy
     names = scene.points["names"]
-    box = [xy[names.index((corner,))] for corner in CORNERS]
-    in_box, in_image = inside_box(xy, box), inside_image(xy, scene.image.size)
+    of_axes = scene.points.get("axes", ["main"] * len(names))
+    boxes = {}
+    for a in set(of_axes):
+        key = (lambda corner: (corner,)) if a == "main" else (lambda corner, a=a: (corner, a))
+        if all(key(corner) in names for corner in CORNERS):
+            boxes[a] = [xy[names.index(key(corner))] for corner in CORNERS]
+    in_box = np.array([inside_box(p, boxes.get(a, boxes["main"]))[0] for p, a in zip(xy, of_axes)], bool)
+    in_image = inside_image(xy, scene.image.size)
     return {name: (float(p[0]), float(p[1]), bool(b), bool(i)) for name, p, b, i in zip(names, xy, in_box, in_image)}
+
+
+def axes_columns(scene, name, pts):
+    """The columns that describe the axes a row's curve is drawn on: limits, position, offset text, tick steps, box
+    corners with their flags, axis name and panel. For the main axes the limits and position are those captured as
+    gen_data captures them."""
+    g = scene.geometry
+    a = g["axes"].get(name, g["axes"]["main"]) if "axes" in g else None
+    if name == "main" or a is None:
+        cols = dict(xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
+                    ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
+                    y_offset_text=g["y_offset_text"], x_step=g["x_step"], y_step=g["y_step"])
+        key = lambda corner: (corner,)  # noqa: E731
+    else:
+        cols = dict(xlim0=a["xlim"][0], xlim1=a["xlim"][1], ylim0=a["ylim"][0], ylim1=a["ylim"][1],
+                    ax_left=a["pos"][0], ax_bottom=a["pos"][1], ax_w=a["pos"][2], ax_h=a["pos"][3],
+                    y_offset_text=a["y_offset_text"], x_step=a["x_step"], y_step=a["y_step"])
+        key = lambda corner: (corner, name)  # noqa: E731
+    for corner in CORNERS:
+        cols.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[key(corner)]))
+    meta = scene.axes_meta.get(name, {"panel": 0})
+    return dict(cols, axis=name, panel=meta["panel"])
 
 
 def rows(scene, path, cols):
@@ -59,34 +89,50 @@ def rows(scene, path, cols):
     plot = dict(seed=scene.seed, path=path, n_curves=len(scene.curves), layout=lay.get("layout", ""),
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
                 convention=k["convention"], units=k["units"], style=k["style"],
-                xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
-                ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
-                W=g["size"][0], H=g["size"][1], y_offset_text=g["y_offset_text"], x_step=g["x_step"],
-                y_step=g["y_step"], img_W=W_img, img_H=H_img, **scene.extra)
-    for corner in CORNERS:
-        plot.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[(corner,)]))
+                W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
+                y_unit=scene.units.y_unit, **scene.extra)
     out = []
     for c in scene.curves:
-        drawn = c.drawn_events
-        for j, ev in enumerate(drawn):
-            for a, b, names in ((scene.extra, c.extra, "the plot and the curve"), (scene.extra, ev.extra,
-                                "the plot and the event"), (c.extra, ev.extra, "the curve and the event")):
-                both = sorted(set(a) & set(b))
-                if both:
-                    raise KeyError(f"label column {both[0]!r} is filled by both {names} (curve {c.index})")
-            t = ev.truth
-            top = ev.plot_points.get("tg" if ev.is_step else "peak")
-            row = dict(plot, curve=c.index, event_number=j, n_events=len(drawn), color=c.color, label=c.label,
-                       noise=c.noise, baseline=c.baseline, event=ev.kind, direction=c.direction,
-                       mass_mg=c.mass_mg, onset_C=t["onset_C"], peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"],
-                       event_y=top[1] if top else None, T_start_C=float(c.T[0]), **c.extra, **ev.extra)
-            for kind in POINTS:
-                values = pts.get((kind, c.index, j), (None,) * 4)
-                row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], values))
-            unknown = set(row) - set(cols)
-            if unknown:
-                raise KeyError(f"label values without a declared column: {sorted(unknown)}")
-            out.append({col: row.get(col) for col in cols})
+        for line in c.lines:  # the curve, then its branches
+            axes = line.axes_name if line.branch else c.axes_name
+            if not scene.axes_meta.get(axes, {"rows": True})["rows"]:
+                continue  # a line on an axes without rows
+            out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols)
+    return out
+
+
+def noise_sigma(line):
+    """The noise sd of a curve (or branch) as the curve stage set it, as a share of the height of its curve's highest
+    event: 0.005, 0.02 or 0.05 for the base knob levels. Rounded to 12 significant digits: the sd is the share times
+    the height, and dividing back loses the last bit (0.05000000000000001)."""
+    return float(f"{line.noise_sd / (line.parent or line).highest.height:.12g}")
+
+
+def line_rows(scene, c, line, plot, pts, cols):
+    """Rows of the drawn events of one line of curve c: the curve itself or one of its branches."""
+    out = []
+    drawn = line.drawn_events
+    for j, ev in enumerate(drawn):
+        for a, b, names in ((scene.extra, line.extra, "the plot and the curve"), (scene.extra, ev.extra,
+                            "the plot and the event"), (line.extra, ev.extra, "the curve and the event")):
+            both = sorted(set(a) & set(b))
+            if both:
+                raise KeyError(f"label column {both[0]!r} is filled by both {names} (curve {c.index})")
+        t = ev.truth
+        top = ev.plot_points.get("tg" if ev.is_step else "peak")
+        row = dict(plot, curve=c.index, branch=line.branch, event_number=j, n_events=len(drawn),
+                   color=line.color or c.color, label=c.label, noise=line.noise, baseline=line.baseline,
+                   event=ev.kind, direction=line.direction, mass_mg=line.mass_mg,
+                   rate_K_per_min=line.rate_K_per_min, noise_sigma=noise_sigma(line), onset_C=t["onset_C"],
+                   peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"], event_y=top[1] if top else None,
+                   T_start_C=float(scene.window.start), **line.extra, **ev.extra)  # the window's cold end
+        for kind in POINTS:
+            name = (kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch)
+            row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], pts.get(name, (None,) * 4)))
+        unknown = set(row) - set(cols)
+        if unknown:
+            raise KeyError(f"label values without a declared column: {sorted(unknown)}")
+        out.append({col: row.get(col) for col in cols})
     return out
 
 
@@ -107,30 +153,36 @@ def record(scene, path):
     """Everything drawn for one plot: knobs, window, each mutator's drawn values, curves and events (with their info
     dicts), layout, units, geometry and image."""
     w = scene.window
-    curves = []
-    for c in scene.curves:
+
+    def line_record(c):
         events = [{"index": ev.index, "type": ev.kind, "drawn": ev.drawn, "direction": ev.direction, "sign": ev.sign,
-                   **{q: ev.p[q] for q in ("event_C", "height", "width_K", "skew", "offset", "slope", "bow",
-                                           "noise_sd")},
+                   **{q: ev.p.get(q) for q in ("event_C", "height", "width_K", "skew", "offset", "slope", "bow",
+                                               "noise_sd")},
                    "truth": ev.truth, "plot_points": ev.plot_points, "extra": ev.extra, "info": ev.info}
                   for ev in c.events]
-        curves.append({"index": c.index, "noise": c.noise, "baseline": c.baseline, "direction": c.direction,
-                       "rate_K_per_min": c.rate_K_per_min, "mass_mg": c.mass_mg, "count": c.count,
-                       "n_events": len(c.drawn_events),
-                       "noise_sd": c.noise_sd, "shift_W_per_g": c.shift, "color": c.color, "name": c.name,
-                       "label": c.label, "T_start_C": c.T[0], "T_end_C": c.T[-1], "n_points": c.T.size,
-                       "extra": c.extra, "info": c.info, "events": events})
+        return {"index": c.index, "branch": c.branch, "noise": c.noise, "baseline": c.baseline,
+                "direction": c.direction, "rate_K_per_min": c.rate_K_per_min, "mass_mg": c.mass_mg, "count": c.count,
+                "n_events": len(c.drawn_events),
+                "noise_sd": c.noise_sd, "noise_sigma": noise_sigma(c), "shift_W_per_g": c.shift, "color": c.color,
+                "name": c.name,
+                "label": c.label, "T_start_C": c.T[0], "T_end_C": c.T[-1], "n_points": c.T.size,
+                "extra": c.extra, "info": c.info, "events": events}
+
+    curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
+    rates = [c.rate_K_per_min for c in scene.curves]
     points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i}
               for name, (x, y, b, i) in final_points(scene).items()]
     return _plain({
         "seed": scene.seed, "path": path, "knobs": scene.knobs, "mass_mg": scene.mass_mg,
-        "rate_K_per_min": scene.rate_K_per_min,
+        "rate_K_per_min": rates[0] if len(set(rates)) == 1 else rates,  # from the curves, one value if all equal
         "window": {"mid_C": w.mid, "width_K": w.width, "start_C": w.start, "step_K": w.step},
         "mutators": {key: {"applied": run.applied, **run.values} for key, run in scene.runs.items()},
         "n_curves": len(scene.curves), "curves": curves, "layout": scene.layout,
         "units": {"x": scene.units.x_unit, "y": scene.units.y_unit, "per_mass": scene.units.per_mass,
                   "y_factor": scene.units.y_factor, "exo_up": scene.units.exo_up},
-        "title": scene.title_text,
+        "title": scene.title_text, "names": scene.spec.names,
+        "limits": {name: {"margins": lim.margins, "limits": lim.limits, "cut": lim.cut, "inverted": lim.inverted}
+                   for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,
         "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "W": scene.image.size[0],
                   "H": scene.image.size[1]},

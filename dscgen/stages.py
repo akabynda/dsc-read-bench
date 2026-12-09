@@ -10,7 +10,7 @@ from matplotlib.colors import to_hex, to_rgb
 from . import streams
 from ._bench import generator, render
 from .config import KNOBS
-from .draw import DrawSpec, Label, Title
+from .draw import DrawSpec, ExoNote, Label, Title
 from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
 
 
@@ -180,6 +180,7 @@ def curve_prepare(scene):
         c.baseline_parts = [QuadraticBaseline(owner["offset"], owner["slope"], owner["bow"], w.mid, w.width / 2)]
         c.noise_sd = owner["noise_sd"]
         c.noise_rng = scene.base_rng if c.index == 0 else streams.noise(scene.seed, c.index)
+        scene.fire("curve_prepared", c)  # a curve part tied to an event (drawn at the events stage) joins here
 
 
 def truth_of(ev, fine, rate_K_per_min, direction="heating"):
@@ -207,20 +208,48 @@ def truth_of(ev, fine, rate_K_per_min, direction="heating"):
             "tg_C": None}
 
 
+def branch_defaults(scene, b):
+    """What a branch takes from its curve when no mutator set it: grids, baseline parts, noise size and model; its own
+    noise stream."""
+    c = b.parent
+    if b.T is None:
+        b.T = c.T
+    if b.fine is None:
+        b.fine = c.fine
+    if not b.baseline_parts:
+        b.baseline_parts = list(c.baseline_parts)
+    if b.noise_sd is None:
+        b.noise_sd = c.noise_sd
+    if b.noise_model is None:
+        b.noise_model = c.noise_model
+    if b.noise_rng is None:
+        b.noise_rng = streams.branch_noise(scene.seed, c.index, b.branch)
+
+
+def build_curve(scene, c):
+    if c.T.ndim != 1 or c.T.size < 2 or not np.all(np.diff(c.T) > 0):
+        raise ValueError(f"seed {scene.seed}, curve {c.index}: recorded temperatures must be strictly ascending")
+    base = c.baseline_at(c.T)
+    events = c.events_at(c.T)
+    c.clean = base if events is None else base + events
+    c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
+    c.noisy = c.clean + c.noise_values
+    for ev in c.drawn_events:
+        ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
+        scene.fire("truth", c, ev, ev.truth)
+    scene.fire("curve_built", c)
+
+
 def curve_execute(scene):
+    """Each curve, then its branches: clean, noise, noisy, right answers; the truth and curve_built callbacks run for
+    branches too (curve.branch > 0)."""
     for c in scene.curves:
-        if c.T.ndim != 1 or c.T.size < 2 or not np.all(np.diff(c.T) > 0):
-            raise ValueError(f"seed {scene.seed}, curve {c.index}: recorded temperatures must be strictly ascending")
-        base = c.baseline_at(c.T)
-        events = c.events_at(c.T)
-        c.clean = base if events is None else base + events
-        c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
-        c.noisy = c.clean + c.noise_values
-        for ev in c.drawn_events:
-            ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
-            scene.fire("truth", c, ev, ev.truth)
-        scene.fire("curve_built", c)
-    scene.close("truth", "curve_built")
+        build_curve(scene, c)
+        for b in c.branches:
+            branch_defaults(scene, b)
+            scene.fire("curve_prepared", b)
+            build_curve(scene, b)
+    scene.close("curve_prepared", "truth", "curve_built")
 
 
 # ---------------------------------------------------------------- layout: units, look, vertical places
@@ -297,12 +326,13 @@ def layout_prepare(scene):
     spec = DrawSpec(figsize=look["figsize"], grid=look.get("grid"), minorticks=look.get("minorticks", False),
                     tick_params=look.get("tick_params"), facecolor=look.get("facecolor"),
                     xlabel=Label("Temperature", scene.units.x_unit),
-                    ylabel=Label("Heat flow", scene.units.y_unit,
-                                 exo="exo up" if scene.units.exo_up else "exo down"),
+                    ylabel=Label("Heat flow", scene.units.y_unit),
                     title=Title(masses=[c.mass_mg for c in scene.curves],
                                 rates=[c.rate_K_per_min for c in scene.curves],
                                 directions=[c.direction for c in scene.curves], wrap=len(scene.curves) > 1),
                     title_kw={"fontsize": 10})
+    spec.exo = ExoNote(exo_up=scene.units.exo_up)
+    spec.ylabel.exo = spec.exo.label_text = spec.exo.text(90)  # "exo up" or "exo down", as render.draw writes it
     scene.spec = spec
     scene.rules.place_vertically = place_by_steps
     for c in scene.curves:
@@ -339,7 +369,13 @@ def layout_execute(scene):
     if len(scene.curves) > 1:
         scene.layout["layout"] = scene.rules.place_vertically(scene) or ""
     for c in scene.curves:
-        c.x, c.y, c.y_clean = scene.units.x(c.T), c.y_map(c.noisy), c.y_map(c.clean)
+        for line in c.lines:
+            if line.y_map is None:
+                line.y_map = c.y_map  # a branch: its curve's map, so it moves with it
+            line.x, line.y, line.y_clean = scene.units.x(line.T), line.y_map(line.noisy), line.y_map(line.clean)
     scene.spec.lines = [LineSpec(c.index, c.x, c.y, c.line_kw) for c in scene.curves]
+    branch_kw = {c.index: {k: v for k, v in c.line_kw.items() if k not in ("color", "label")} for c in scene.curves}
+    scene.spec.lines += [LineSpec(c.index, b.x, b.y, branch_kw[c.index], color_of=c.index, branch=b.branch)
+                         for c in scene.curves for b in c.branches]
     scene.fire("layout_done")
     scene.close("layout_done")

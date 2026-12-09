@@ -78,3 +78,58 @@ def test_workers_give_the_same_files(tmp_path):
         assert (one / name).read_bytes() == (two / name).read_bytes(), name
     for seed in range(3000, 3006):
         assert (one / "3" / f"{seed}.png").read_bytes() == (two / "3" / f"{seed}.png").read_bytes()
+
+
+def test_unit_columns_name_the_units_drawn(tmp_path):
+    with with_test_mutators() as cfg:
+        rows = read_csv(generate(cfg, 6, 40, tmp_path / "a") / "labels.csv")
+        for r in rows:
+            assert (r["x_unit"], r["y_unit"]) == (("K", "W/g") if r["units"] == "K_Wg" else ("°C", "mW"))
+        rows = read_csv(generate(cfg.only(["test-units"]), 3, 40, tmp_path / "b") / "labels.csv")
+        assert {r["y_unit"] for r in rows} == {"a.u."}
+
+
+def test_rate_column_and_record_come_from_the_curves(tmp_path):
+    with with_test_mutators() as cfg:
+        out = generate(cfg, 3, 50, tmp_path / "base")
+        assert {r["rate_K_per_min"] for r in read_csv(out / "labels.csv")} == {"10.0"}
+        assert {json.loads(line)["rate_K_per_min"] for line in open(out / "plots.jsonl", encoding="utf-8")} == {10.0}
+        cfg = cfg.only(["test-curves", "test-rates"]).set("test-curves", k=[2, 2])
+        out = generate(cfg, 3, 50, tmp_path / "rates")
+        rows = read_csv(out / "labels.csv")
+        assert all(float(r["rate_K_per_min"]) == 5.0 * (int(r["curve"]) + 1) for r in rows)
+        records = [json.loads(line) for line in open(out / "plots.jsonl", encoding="utf-8")]
+        assert all(rec["rate_K_per_min"] == [5.0, 10.0] for rec in records)
+        out = generate(cfg.only(["test-rate"]), 2, 50, tmp_path / "one")  # every curve at 20 K/min: one value
+        assert {json.loads(line)["rate_K_per_min"] for line in open(out / "plots.jsonl", encoding="utf-8")} == {20.0}
+
+
+def test_noise_sigma_is_the_noise_as_a_share_of_the_highest_event(tmp_path):
+    levels = {"low": 0.005, "medium": 0.02, "high": 0.05}
+    with with_test_mutators() as cfg:
+        rows = read_csv(generate(cfg, 12, 60, tmp_path / "base") / "labels.csv")
+        assert all(r["noise_sigma"] == str(levels[r["noise"]]) for r in rows)  # exactly the level, as written
+        rows = read_csv(generate(cfg.only(["test-noise-sd"]), 3, 60, tmp_path / "set") / "labels.csv")
+        assert all(r["noise_sigma"] == "0.1" for r in rows)
+
+
+def test_noise_sigma_keeps_the_share_it_was_set_from():
+    from types import SimpleNamespace
+    from dscgen.labels import noise_sigma
+    h = 3.0725153012591817
+    assert (0.05 * h) / h == 0.05000000000000001  # the last bit lost by dividing back
+    assert noise_sigma(SimpleNamespace(noise_sd=0.05 * h, parent=None, highest=SimpleNamespace(height=h))) == 0.05
+
+
+def test_t_start_is_the_window_start_and_noise_sigma_ignores_plot_units(tmp_path):
+    with with_test_mutators() as cfg:
+        cfg = cfg.set("base", event=["melting", "crystallization"])
+        base = read_csv(generate(cfg, 4, 80, tmp_path / "base") / "labels.csv")
+        records = [json.loads(line) for line in open(tmp_path / "base" / "plots.jsonl", encoding="utf-8")]
+        starts = {rec["seed"]: rec["window"]["start_C"] for rec in records}
+        assert all(float(r["T_start_C"]) == starts[int(r["seed"])] for r in base)
+        for mutators in (["test-late-start"], ["test-branch"]):  # a curve starting later; a branch on cooling
+            rows = read_csv(generate(cfg.only(mutators), 4, 80, tmp_path / mutators[0]) / "labels.csv")
+            assert all(float(r["T_start_C"]) == starts[int(r["seed"])] for r in rows), mutators
+        scaled = read_csv(generate(cfg.only(["test-y-map"]), 4, 80, tmp_path / "y-map") / "labels.csv")
+        assert [r["noise_sigma"] for r in scaled] == [r["noise_sigma"] for r in base]  # plot units do not count

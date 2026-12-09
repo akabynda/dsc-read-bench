@@ -27,6 +27,23 @@ def test_title_fields():
     assert wrap_title("a, bb, ccc, dd", len, 5) == "a, bb,\nccc,\ndd"
 
 
+def test_title_numbers_in_the_number_style():
+    from dscgen.numbers import NumberStyle
+    comma = NumberStyle(decimal_comma=True)
+    title = Title([5.2, 7.15], [2.5, 20.0], ["heating", "heating"])
+    assert title.text(NumberStyle()) == title.text() == "Sample mass 5.2, 7.15 mg, heating rate 2.5, 20 K/min"
+    assert title.text(comma) == "Sample mass 5,2; 7,15 mg, heating rate 2,5; 20 K/min"
+    assert Title([12.0], [10.0], ["cooling"]).text(comma) == "Sample mass 12,0 mg, cooling rate 10 K/min"
+    assert wrap_title("m 5,2; 7,15; 9,1 mg, r 10", len, 10) == "m 5,2;\n7,15;\n9,1 mg,\nr 10"
+    with with_test_mutators() as cfg:  # on the plot: through spec.numbers
+        cfg = cfg.only(["test-curves", "test-numbers"]).set("test-curves", k=[3, 3])
+        for seed in range(3):
+            s = make_plot(cfg, seed)
+            assert s.title_text.replace("\n", " ") == s.spec.title.text(s.spec.numbers)
+            masses = "; ".join(f"{c.mass_mg}".replace(".", ",") for c in s.curves)
+            assert s.title_text.replace("\n", " ").startswith(f"Sample mass {masses} mg")
+
+
 def test_the_title_stays_inside_the_figure_with_15_curves():
     with with_test_mutators() as cfg:
         cfg = cfg.only(["test-curves", "test-title-box"]).set("test-curves", k=[15, 15])

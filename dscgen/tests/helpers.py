@@ -205,6 +205,234 @@ def _mirror(scene, m):
     scene.on("event_drawn", drawn)
 
 
+def _units(scene, m):
+    """Plots in arbitrary units, as a later mutator could draw them."""
+    scene.units.y_unit = "a.u."
+
+
+def _texts(scene, m):
+    """Places texts with the core helpers and styles two groups; what a test checks goes to scene.info."""
+    from dscgen.draw import event_plot_points
+    from dscgen.texts import event_side, free_corner, text_at_curve, text_beside_event, text_in_corner
+    scene.texts.style("axis labels", fontsize=13, fontweight="bold")
+    scene.texts.style("tick numbers", fontsize=6)
+
+    def place(scene, fig, axes):
+        corner = free_corner(scene, m.rng)
+        scene.info["corner"] = corner
+        text_in_corner(scene, "first", corner)
+        text_in_corner(scene, "second", corner)
+        c = scene.curves[0]
+        rotation = m.draw("rotation")
+        for ev in c.drawn_events:
+            text_beside_event(scene, c, ev, "a" if rotation == 0 else "first text", rotation=rotation)
+            text_beside_event(scene, c, ev, "b" if rotation == 0 else "second", rotation=rotation)
+        text_at_curve(scene, c, "name", "start")
+
+    def measure(scene, fig, axes):
+        to_frac = fig.transFigure.inverted().transform
+        c = scene.curves[0]
+        ax = axes[c.axes_name]
+        scene.info["corner_boxes"] = {a.get_text(): box for a, box in scene.texts.boxes("corner texts", fig)}
+        scene.info["event_boxes"] = [box for _, box in scene.texts.boxes("event texts", fig)]
+        anchors = []
+        for ev in c.drawn_events:
+            kind = "tg" if ev.is_step else "peak"
+            xy = to_frac(ax.transData.transform(event_plot_points(scene, c, ev)[kind])).tolist()
+            anchors.append((xy, event_side(scene, c, ev), ev.is_step))
+        scene.info["anchors"] = anchors
+        scene.info["start"] = to_frac(ax.transData.transform((c.x[0], c.y[0]))).tolist()
+        scene.info["name_box"] = scene.texts.boxes("curve names", fig)[-1][1]
+        scene.info["axes_box"] = tuple(float(v) for v in ax.get_position().extents)
+        scene.info["labels"] = [(t.get_fontsize(), t.get_fontweight()) for t in scene.texts.artists("axis labels")]
+        scene.info["ticks"] = sorted({t.get_fontsize() for t in scene.texts.artists("tick numbers") if t.get_text()})
+        texts = scene.texts
+        scene.info["owners"] = {
+            "events": [texts.owner(a) for a in texts.artists("event texts")],
+            "per_event": [[a.get_text() for a in texts.artists("event texts", curve=c, event=ev)] for ev in c.drawn_events],
+            "name": [texts.owner(a) for a in texts.artists("curve names", curve=0)],
+            "corner": [texts.owner(a) for a in texts.artists("corner texts")]}
+    scene.on("draw_curves", place)
+    scene.on("draw_final", measure)
+
+
+EXO_VARIANTS = ("label-arrow", "under", "inside", "along", "above", "nowhere", "direct")
+
+
+def _exo(scene, m):
+    """Sets the exo note's fields as the option says; "direct" writes the label's exo text itself."""
+    variant = m.draw("variant")
+    note = scene.spec.exo
+    if variant == "label-arrow":
+        note.form, note.side = "thin arrow", "both"
+    elif variant == "direct":
+        scene.spec.ylabel.exo = "EXO ->"
+    else:
+        note.place = variant
+
+    def keep(scene, fig, axes):
+        scene.info["ylabel"] = axes["main"].get_ylabel()
+        scene.info["other"] = [(t.get_text(), t.get_rotation()) for t in scene.texts.artists("other")]
+    scene.on("draw_final", keep)
+
+
+def _numbers(scene, m):
+    """Ticks: the unit after the last x number, decimal comma; the tick texts go to scene.info."""
+    from dscgen.numbers import unit_after_last
+    scene.spec.ticks["x"].texts.append(unit_after_last("K"))
+    scene.spec.numbers.decimal_comma = True
+
+    def keep(scene, fig, axes):
+        ax = axes["main"]
+        lo, hi = sorted(ax.get_xlim())
+        scene.info["x"] = [(t.get_text(), t.get_position()[0]) for t in ax.get_xticklabels()]
+        scene.info["x_view"] = (lo, hi)
+        scene.info["y"] = [(t.get_text(), t.get_position()[1]) for t in ax.get_yticklabels()]
+        scene.info["number"] = scene.number(-2.345, 2)
+    scene.on("draw_final", keep)
+
+
+def _limits(scene, m):
+    """No margin left, 0.2 right; the top cut at the middle of the data, bottom margin 0.1."""
+    lim = scene.spec.limits
+    lim["x"].margins = (0.0, 0.2)
+    ys = np.concatenate([c.y for c in scene.curves])
+    middle = (np.nanmin(ys) + np.nanmax(ys)) / 2
+    lim["y"].margins, lim["y"].limits, lim["y"].cut = (0.1, 0.0), (None, middle), ("high",)
+    scene.info["middle"] = float(middle)
+
+
+def _names(scene, m):
+    """Moves the curve names to the place the option says; what was drawn goes to scene.info."""
+    scene.spec.names = m.draw("place")
+
+    def keep(scene, fig, axes):
+        legend = axes["main"].get_legend()
+        scene.info["legend"] = legend is not None
+        scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
+        scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
+        scene.info["owners"] = [scene.texts.owner(t)[0] for t in scene.texts.artists("curve names")]
+        scene.info["name_boxes"] = [box for _, box in scene.texts.boxes("curve names", fig)] if legend is None else []
+        scene.info["axes_box"] = tuple(float(v) for v in axes["main"].get_position().extents)
+    scene.on("draw_final", keep)
+
+
+def _rotate(scene, m):
+    """Turns the image 3 degrees and adds a caption band under it."""
+    from dscgen.image import rotation
+    matrix, size = rotation(scene.image.size, 3)
+    scene.image.affine(matrix, size)
+    scene.image.text_band("bottom", 40, "Figure 1. A DSC curve.")
+
+
+def _step(name):
+    def apply(scene, m):
+        scene.info.setdefault("steps", []).append(name)
+    return apply
+
+
+def _branch(scene, m):
+    """A cooling branch on every curve, with copies of its drawn events, lifted by half the curve's highest event."""
+    from dscgen.scene import Event
+
+    def add(scene):
+        for c in scene.curves:
+            events = [Event(dict(ev.p)) for ev in c.drawn_events]
+            b = c.add_branch("cooling", events)
+            lift = c.highest.height / 2
+            b.y_map = (lambda c, lift: lambda v: c.y_map(v + lift))(c, lift)
+    scene.on("events_placed", add)
+
+
+def _right_axis(scene, m):
+    """The last curve on a right axis (twinx of the main axes), its numbers times 10 so its own limits differ."""
+    c = scene.curves[-1]
+    c.y_map = (lambda old: lambda v: old(v) * 10)(c.y_map)
+    scene.on("layout_done", lambda scene: setattr(scene.spec.lines[c.index], "axes", "right"))
+    scene.on("draw_axes", lambda scene, fig, axes: scene.register_axes("right", axes["main"].twinx()))
+
+
+def _strips(scene, m):
+    """Two strips one under the other, the second a panel of its own; the last curve in the lower strip."""
+    import matplotlib.pyplot as plt
+
+    def make(spec):
+        fig, (top, bottom) = plt.subplots(2, 1, figsize=spec.figsize, sharex=True)
+        return fig, {"main": top, "lower": bottom}
+    scene.spec.make_figure = make
+    scene.spec.axes_meta["lower"] = {"panel": 1, "rows": True}
+    scene.spec.lines[len(scene.curves) - 1].axes = "lower"
+
+
+def _inset(scene, m):
+    """An inset in the upper right with a copy of curve 0, a corner text in it, and the tick numbers styled; what a
+    test checks goes to scene.info."""
+    from dscgen.draw import LineSpec
+    from dscgen.texts import text_in_corner
+    scene.texts.style("tick numbers", fontsize=5)
+
+    def add(scene, fig, axes):
+        scene.add_inset("inset", (0.6, 0.6, 0.35, 0.35))
+        c = scene.curves[0]
+        scene.spec.lines.append(LineSpec(None, c.x, c.y, {"color": "gray"}, axes="inset"))
+
+    def note(scene, fig, axes):
+        text_in_corner(scene, "zoom", "upper left", axes="inset")
+
+    def keep(scene, fig, axes):
+        scene.info["inset_ticks"] = {t.get_fontsize() for t in axes["inset"].get_yticklabels() if t.get_text()}
+    scene.on("draw_axes", add)
+    scene.on("draw_labels", note)
+    scene.on("draw_final", keep)
+
+
+def _rates(scene, m):
+    """A heating rate of its own for each curve: 5, 10, 15, ... K/min."""
+    for c in scene.curves:
+        c.rate_K_per_min = 5.0 * (c.index + 1)
+
+
+def _noise_sd(scene, m):
+    """Noise 0.1 of each curve's highest event, set at the curve stage as a noise item would."""
+    for c in scene.curves:
+        c.noise_sd = 0.1 * c.highest.height
+
+
+def _bump(scene, m):
+    """A curve part tied to each step, as item 14 makes one: its size drawn with the step, the step's reach extended
+    to the right by the part, and the part added to the baseline once the curve is prepared."""
+    def drawn(scene, curve, ev, j):
+        if not ev.is_step:
+            return
+        size = m.draw("size", into=ev)
+        old = ev.reach
+        ev.reach = lambda span, level: (old(span, level)[0], old(span, level)[1] + 3 * ev.p["width_K"])
+        ev.info["bump"] = size
+
+    def prepared(scene, c):
+        for ev in c.drawn_events:
+            if ev.is_step:
+                h, w, at = ev.info["bump"] * ev.height, ev.p["width_K"], lambda e=ev: e.center + 1.5 * e.p["width_K"]
+                c.baseline_parts.append(lambda T, h=h, w=w, at=at: h * np.exp(-0.5 * ((T - at()) / (w / 2)) ** 2))
+    scene.on("event_drawn", drawn)
+    scene.on("curve_prepared", prepared)
+
+
+def _late_start(scene, m):
+    """Each curve recorded from 10 K after the window's start, at the curve stage."""
+    for c in scene.curves:
+        c.T = c.T[c.T >= c.T[0] + 10]
+
+
+def _printed(scene, m):
+    """Printed numbers changed through y_map, as the option says: plus 100, or the other sign with the axis inverted."""
+    how = m.draw("how")
+    for c in scene.curves:
+        c.y_map = (lambda old: (lambda v: old(v) + 100) if how == "offset" else (lambda v: -old(v)))(c.y_map)
+    if how == "sign":
+        scene.spec.limits["y"].inverted = True
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -240,10 +468,31 @@ TEST_MUTATORS = [
     Mutator(9023, "test-collide", "curve", {}, _collide, columns=("t_both",)),
     Mutator(9024, "test-title-box", "draw", {}, _title_box),
     Mutator(9025, "test-mirror", "events", {}, _mirror),
+    Mutator(9026, "test-units", "layout", {}, _units),
+    Mutator(9027, "test-texts", "draw", {"rotation": Choice((0, 90))}, _texts),
+    Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
+    Mutator(9029, "test-numbers", "draw", {}, _numbers),
+    Mutator(9030, "test-limits", "draw", {}, _limits),
+    Mutator(9031, "test-names", "layout", {"place": Choice(("legend", "none", "start", "end", "custom"))}, _names),
+    Mutator(9032, "test-rotate", "image", {}, _rotate, image_step="geometry"),
+    Mutator(9033, "test-step-specks", "image", {}, _step("specks"), image_step="specks"),
+    Mutator(9034, "test-step-page", "image", {}, _step("margins"), image_step="margins"),
+    Mutator(9044, "test-step-caption", "image", {}, _step("caption"), image_step="caption"),
+    Mutator(9035, "test-branch", "events", {}, _branch),
+    Mutator(9036, "test-right-axis", "layout", {}, _right_axis),
+    Mutator(9037, "test-strips", "draw", {}, _strips),
+    Mutator(9038, "test-inset", "draw", {}, _inset),
+    Mutator(9039, "test-rates", "curve", {}, _rates),
+    Mutator(9040, "test-noise-sd", "curve", {}, _noise_sd),
+    Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
+    Mutator(9042, "test-late-start", "curve", {}, _late_start),
+    Mutator(9043, "test-printed", "layout", {"how": Choice(("offset", "sign"))}, _printed),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
-                 "test-words": {"word": ["no", "off", "on", "010"]}}
+                 "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
+                 "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]},
+                 "test-printed": {"how": ["offset"]}, "test-texts": {"rotation": [0]}}
 
 
 @contextlib.contextmanager

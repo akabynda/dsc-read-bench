@@ -15,6 +15,7 @@ from ._bench import generator
 HOOKS = {
     "event_drawn": ("events", "(curve, event, j): event j of the curve was just drawn, or drawn again"),
     "events_placed": ("events", "(): every event is placed and lifted"),
+    "curve_prepared": ("curve", "(curve): grid, baseline parts and noise settings are set, nothing is computed yet"),
     "truth": ("curve", "(curve, event, truth): the right answers of an event, a dict that may be changed"),
     "curve_built": ("curve", "(curve): clean, noise and noisy are computed"),
     "layout_done": ("layout", "(): curves are in plot units and in their vertical places"),
@@ -86,6 +87,7 @@ class Event:
         self.sign = self.SIGN[self.kind]
         self.shape = generator_step if self.is_step else generator_peak  # f(T, event) -> shape of height 1
         self._reach, self._reach_shape = None, None  # a reach function, and the shape it belongs to
+        self._reach_wrappers = 0  # and the number of wrappers there were when it was set
         self.wrappers = []      # f(T, y, event) -> y, applied to the profile in order
         self.truth = None       # right answers, set at the curve stage
         self.plot_points = {}   # "peak", "onset", "tg" -> (x, y) in plot units, set when drawing
@@ -128,9 +130,10 @@ class Event:
         """A function (span, level) -> (left, right): how far the event reaches left and right of its center, K, where
         it is within `level` of its height of its levels before and after (gen_events.reach). It belongs to the shape the
         event has now: saved and called after the shape changes, it still gives that shape's reach. The generator's own
-        shapes use shapes.generator_reach; a shape set by wrap_shape uses what wrap_shape set; any other shape is
-        measured on a grid of ±span."""
-        if self._reach is not None and self.shape is self._reach_shape:
+        shapes use shapes.generator_reach; a shape set by wrap_shape, or a reach assigned, is used while the shape and
+        the number of wrappers stay as they were; any other profile is measured on a grid of ±span."""
+        if (self._reach is not None and self.shape is self._reach_shape
+                and len(self.wrappers) == self._reach_wrappers):
             return self._reach
         if not self.wrappers and self.shape in (generator_peak, generator_step):
             return lambda span, level: shapes.generator_reach(self, level)
@@ -140,7 +143,7 @@ class Event:
     @reach.setter
     def reach(self, fn):
         """Give the current shape its reach, a function (span, level) -> (left, right)."""
-        self._reach, self._reach_shape = fn, self.shape
+        self._reach, self._reach_shape, self._reach_wrappers = fn, self.shape, len(self.wrappers)
 
     def wrap_shape(self, new_shape, reach_map=None):
         """Replace the shape with new_shape(T, event), which may call the shape it replaces (save `old = ev.shape`
@@ -221,6 +224,29 @@ class Curve:
     axes_name: str = "main"   # axes of its first line
     extra: dict = field(default_factory=dict)  # values of label columns that mutators declare
     info: dict = field(default_factory=dict)   # values for the per-plot record only
+    # branches: second lines of this curve (a return loop), each a Curve with branch = 1, 2, ... and parent = this
+    branch: int = 0
+    branches: list = field(default_factory=list)
+    parent: object = None
+
+    def add_branch(self, direction, events=()):
+        """A second line of this curve, with its own events (Event objects, drawn or not), direction of recording and
+        noise, and the curve's index, name, color, mass and rate. Unless a mutator sets them, it takes the curve's grid,
+        truth grid, baseline parts, noise size and noise model at the curve stage, and the curve's y_map at the layout
+        stage. Its drawn events get label rows with its branch number. Returns the branch."""
+        b = Curve(self.index, self.noise, self.baseline, count=len(events), direction=direction,
+                  rate_K_per_min=self.rate_K_per_min, mass_mg=self.mass_mg, events=list(events))
+        for j, ev in enumerate(b.events):
+            ev.index = j
+        b.branch, b.parent, b.name = len(self.branches) + 1, self, self.name
+        b.noise_model = None
+        self.branches.append(b)
+        return b
+
+    @property
+    def lines(self):
+        """This curve and its branches, the curve first."""
+        return [self, *self.branches]
 
     @property
     def drawn_events(self):
@@ -281,8 +307,11 @@ class Scene:
         self.units = None
         self.spec = None                # draw.DrawSpec
         self.axes = {}                  # name -> matplotlib axes, while drawing
+        self.axes_meta = {}             # name -> {"panel": int, "rows": bool}, while drawing
         self.line_handles = []          # matplotlib lines of spec.lines, in order, once plotted
         self.title_text = None          # the title as drawn, with its line breaks
+        from .texts import Texts
+        self.texts = Texts(self)        # the drawing's texts by group: styles, placed texts, boxes
         self.png = None                 # bytes matplotlib saved
         self.geometry = None            # axes geometry captured after saving
         self.points = None              # {"names": [...], "xy": (N, 2) pixels} recorded after saving
@@ -300,6 +329,26 @@ class Scene:
         """True when the plot has several curves or a curve with several events: the rules of gen_multi.py and
         gen_events.py then place and lift events."""
         return len(self.curves) > 1 or any(c.count > 1 for c in self.curves)
+
+    def register_axes(self, name, ax, panel=0, rows=True):
+        """Add an axes to the drawing (from a draw hook or spec.make_figure): curves whose first line is on it get
+        label rows with its name, panel, limits and box when rows is True; with rows False it carries no rows (its
+        curves are not plots of their own) and the rows keep the main axes' columns."""
+        if name in self.axes and self.axes[name] is not ax:
+            raise KeyError(f"an axes named {name!r} is already registered")
+        self.axes[name], self.axes_meta[name] = ax, {"panel": int(panel), "rows": bool(rows)}
+        return ax
+
+    def add_inset(self, name, bounds, axes="main"):
+        """An axes inside another, at bounds (x0, y0, width, height) in fractions of that axes,
+        registered without rows: the rows and their box columns stay the main axes'. From a draw hook."""
+        return self.register_axes(name, self.axes[axes].inset_axes(bounds), rows=False)
+
+    def number(self, value, decimals):
+        """A number for a text on the plot, in the plot's number style (spec.numbers): decimal comma, minus sign."""
+        from .numbers import NumberStyle
+        style = self.spec.numbers if self.spec is not None else NumberStyle()
+        return style.text(value, decimals)
 
     def on(self, point, fn):
         if point not in self._hooks:

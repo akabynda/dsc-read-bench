@@ -1,6 +1,7 @@
 event-number:   # item 1, events stage
   on: false
   p: 1
-  # Events per curve, at most 8 (the author's survey of 198 panels). было: 1 to 3 (cnn_reader/gen_events.py,
+  # Events per curve, 0 to 5: in the author's survey of 198 panels 99 % of curves have at most 5 events (8 at most),
+  # and with the feet of item 12 six events made a third of plots fail. было: 1 to 3 (cnn_reader/gen_events.py,
   # MAX_EVENTS = 3); pictures: 0 (event-none_1.png) and 6 (event-number_2.png).
-  count: [0, 6]
+  count: [0, 5]

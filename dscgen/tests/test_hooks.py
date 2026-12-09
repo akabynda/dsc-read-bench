@@ -142,3 +142,19 @@ def test_a_failed_drawing_closes_its_figure():
         with pytest.raises(RuntimeError, match="drawing failed"):
             make_plot(cfg.only(["test-draw-error"]), 1)
     assert plt.get_fignums() == before
+
+
+def test_a_curve_part_tied_to_an_event():
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-bump", "test-events"]).set("test-events", k=[3, 3]).set("base", event="glass_transition")
+        for seed in range(4):
+            s = make_plot(cfg, seed)
+            for c in s.curves:
+                assert len(c.baseline_parts) == 1 + len(c.drawn_events)  # one part per step
+                w, r = s.window, s.rules
+                for left, right in zip(c.events, c.events[1:]):  # placement counted each part's reach
+                    assert left.center + left.reach(w.width, r.reach_level)[1] <= right.center + 1e-9
+                for ev in c.drawn_events:  # the truth is the step's alone
+                    from dscgen.stages import truth_of
+                    assert ev.truth == truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
+            assert all(len(ev.info["test-bump"]["size"]) == 1 for c in s.curves for ev in c.events)

@@ -6,12 +6,15 @@ Pixel coordinates are continuous, origin at the top-left corner of the image, x 
 column c and row r covers [c, c + 1) × [r, r + 1).
 """
 import io
+import re
 from dataclasses import dataclass, field
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_hex
 from PIL import Image
+
+from . import numbers
 
 
 @dataclass
@@ -23,6 +26,7 @@ class Label:
     template: str = "{name} ({unit})"     # name with unit
     exo_template: str = "{text}, {exo}"   # what goes before the exo note
     override: str | None = None           # the whole text, if set
+    rotation: float | None = None         # degrees; None: matplotlib's (0 for x, 90 for y)
 
     def text(self):
         if self.override is not None:
@@ -36,12 +40,83 @@ class Label:
         return text
 
 
+EXO_SIDES = ("exo", "endo", "both")
+EXO_FORMS = ("word", "thin arrow", "hollow arrow", "sign")
+EXO_PLACES = ("label", "inside", "along", "under", "above", "nowhere")
+# Marks for "up" and "down" on the plot, by form and by the way the text runs: 0 horizontal, 90 bottom to top (a
+# rotated y label), 270 top to bottom. A glyph turns with its text, so in a label read bottom to top up is "→".
+EXO_GLYPHS = {"thin arrow": {0: ("↑", "↓"), 90: ("→", "←"), 270: ("←", "→")},
+              "hollow arrow": {0: ("⇧", "⇩"), 90: ("⇨", "⇦"), 270: ("⇦", "⇨")},
+              "sign": {0: ("^", "v"), 90: (">", "<"), 270: ("<", ">")}}
+
+
+def text_turn(rotation):
+    """0, 90 or 270: the way a text at this rotation runs, to the nearest quarter turn (180 counts as 0)."""
+    q = int(round((rotation or 0) / 90)) % 4
+    return {0: 0, 1: 90, 2: 0, 3: 270}[q]
+
+
+@dataclass
+class ExoNote:
+    """Which way heat goes on the plot, from fields. The default, side "exo", form "word", place "label", gives the base
+    label's ", exo up" (or "exo down").
+    side: "exo", "endo" or "both" ("exo up, endo down": the same meaning); words: spelling of each side's word; form:
+    "word" (up/down), "thin arrow", "hollow arrow" or "sign"; with_word: arrow forms keep the word, else one mark
+    pointing where heat is given off; place: "label" (in the y label), "inside" (a corner of the axes, `corner` or the
+    first free one), "along" (inside the axes along the y axis, from its top), "under" (under the x axis, at its right),
+    "above" (above the top of the y axis) or "nowhere"."""
+    exo_up: bool
+    side: str = "exo"
+    words: dict = field(default_factory=lambda: {"exo": "exo", "endo": "endo"})
+    form: str = "word"
+    with_word: bool = True
+    place: str = "label"
+    corner: str | None = None
+    separator: str = ", "
+    label_text: str | None = None  # the y label's exo text as the core set it: a different one there is kept
+
+    def text(self, rotation=0):
+        """The note for a text at this rotation (degrees)."""
+        for value, allowed in ((self.side, EXO_SIDES), (self.form, EXO_FORMS), (self.place, EXO_PLACES)):
+            if value not in allowed:
+                raise ValueError(f"exo note: {value!r} is not one of {allowed}")
+
+        def mark(up):
+            if self.form == "word":
+                return "up" if up else "down"
+            return EXO_GLYPHS[self.form][text_turn(rotation)][0 if up else 1]
+
+        if self.form != "word" and not self.with_word:
+            return mark(self.exo_up)
+        sides = ("exo", "endo") if self.side == "both" else (self.side,)
+        return self.separator.join(f"{self.words[side]} {mark(self.exo_up == (side == 'exo'))}" for side in sides)
+
+
+def draw_exo_note(scene, fig, ax):
+    """The exo note where its place says, when it is not in the label: a text in the group "other"."""
+    from .texts import CORNERS, taken_corners, text_in_corner
+    note = scene.spec.exo
+    if note is None or note.place in ("label", "nowhere"):
+        return None
+    if note.place == "inside":
+        corner = note.corner or next((c for c in CORNERS if c not in taken_corners(scene)), CORNERS[0])
+        return text_in_corner(scene, note.text(0), corner, group="other")
+    where = {"along": dict(xy=(0, 1), xytext=(4, -4), ha="left", va="top", rotation=90),
+             "under": dict(xy=(1, 0), xytext=(0, -30), ha="right", va="top", rotation=0),
+             "above": dict(xy=(0, 1), xytext=(0, 4), ha="center", va="bottom", rotation=0)}[note.place]
+    artist = ax.annotate(note.text(where["rotation"]), xycoords="axes fraction", textcoords="offset points",
+                         annotation_clip=False, **where)
+    return scene.texts.add("other", artist)
+
+
 @dataclass
 class Title:
     """The default title, from fields: sample masses and heating rates of the curves, in curve order, and their
     directions of recording. One curve gives the base title, "Sample mass 5.2 mg, heating rate 10 K/min"; several
     give all masses ("Sample mass 5.2, 7.1 mg, ..."), one rate if all are equal or all rates in order, and "heating",
-    "cooling" or "heating/cooling"."""
+    "cooling" or "heating/cooling". The numbers are written in the plot's number style (text(numbers), from
+    spec.numbers): masses as str() writes them, rates with "g"; with a decimal comma the lists are separated by "; "
+    ("Sample mass 5,2; 7,1 mg")."""
     masses: list               # mg, per curve
     rates: list                # K/min, per curve
     directions: list           # "heating" or "cooling", per curve
@@ -49,29 +124,89 @@ class Title:
     wrap: bool = False         # break into lines that fit the figure's width; set when the plot has several curves
     override: str | None = None  # the whole text, if set
 
-    def fields(self):
+    def fields(self, numbers=None):
+        from .numbers import NumberStyle
+        style = numbers if numbers is not None else NumberStyle()
         rates = self.rates if len(set(self.rates)) > 1 else self.rates[:1]
         kinds = [d for d in ("heating", "cooling") if d in self.directions]
-        return {"masses": ", ".join(f"{m}" for m in self.masses), "rates": ", ".join(f"{r:g}" for r in rates),
-                "direction": "/".join(kinds)}
+        sep = style.list_separator
+        return {"masses": sep.join(style.format(m) for m in self.masses),
+                "rates": sep.join(style.format(r, "g") for r in rates), "direction": "/".join(kinds)}
 
-    def text(self):
-        return self.override if self.override is not None else self.template.format(**self.fields())
+    def text(self, numbers=None):
+        """The title, its numbers in the style numbers (a NumberStyle; the default style if None)."""
+        return self.override if self.override is not None else self.template.format(**self.fields(numbers))
 
 
 WRAP_WIDTH = 0.85  # share of the figure's width a wrapped title may take: it is centered on the axes, not the figure
 
 
 def wrap_title(title, width_of, max_width):
-    """Break a title after commas into lines no wider than max_width; width_of(text) measures a candidate line."""
+    """Break a title after a comma or a semicolon followed by a space into lines no wider than max_width;
+    width_of(text) measures a candidate line, without the separator it would end on."""
     lines, line = [], None
-    for part in title.split(", "):
-        candidate = part if line is None else f"{line}, {part}"
-        if line is not None and width_of(candidate) > max_width:
-            lines.append(line + ",")
+    for part in re.split(r"(?<=[,;]) ", title):
+        candidate = part if line is None else f"{line} {part}"
+        if line is not None and width_of(candidate.rstrip(",;")) > max_width:
+            lines.append(line)
             candidate = part
         line = candidate
     return "\n".join(lines + [line])
+
+
+@dataclass
+class AxisLimits:
+    """The limits of one axis of the main axes, as data. margins: shares of the drawn data's range added below and
+    above it (matplotlib's 0.05 each); limits: explicit (low, high) in plot units, None for "from the data and the
+    margin"; cut: the sides, "low" and "high", whose limit cuts into the drawn data, kept in the per-plot record;
+    inverted: the axis runs the other way (numbers growing down or to the left), for a sign change of the printed
+    numbers through y_map that keeps the drawing's look. Left as they are, matplotlib scales the axis itself; changed,
+    the renderer sets resolve() of the drawn data."""
+    margins: tuple = (0.05, 0.05)
+    limits: tuple = (None, None)
+    cut: tuple = ()
+    inverted: bool = False
+
+    def is_default(self):
+        return tuple(self.margins) == (0.05, 0.05) and tuple(self.limits) == (None, None)
+
+    def resolve(self, data_low, data_high):
+        """(low, high) for data from data_low to data_high, as matplotlib's margins compute them."""
+        span = data_high - data_low
+        low = data_low - self.margins[0] * span if self.limits[0] is None else self.limits[0]
+        high = data_high + self.margins[1] * span if self.limits[1] is None else self.limits[1]
+        return low, high
+
+
+NAME_PLACES = ("legend", "none", "start", "end", "custom")
+
+
+def draw_names(scene, ax):
+    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set; "none"; "start" or
+    "end", a text at each named curve's start or end of recording (group "curve names"); "custom", none drawn by the
+    core, for a mutator that draws them itself."""
+    from .texts import text_at_curve
+    spec = scene.spec
+    if spec.names not in NAME_PLACES:
+        raise ValueError(f"unknown place of curve names {spec.names!r}; places are {NAME_PLACES}")
+    if spec.names == "legend":
+        if spec.legend is not None:
+            handles, labels = legend_entries(scene)
+            legend = ax.legend(handles, labels, **spec.legend)
+            of = {id(h): line.curve for h, line in zip(scene.line_handles, spec.lines)}
+            for text, h in zip(legend.get_texts(), handles):  # each name belongs to its line's curve
+                scene.texts.own(text, of[id(h)])
+    elif spec.names in ("start", "end"):
+        for c in scene.curves:
+            if c.name:
+                text_at_curve(scene, c, c.name, spec.names, color=c.color)
+
+
+def legend_entries(scene):
+    """(handles, labels) of every plotted line with a label, curve or decoration, on every axes, in the order of
+    spec.lines: the legend of the main axes lists the curves drawn on other axes too."""
+    handles = [h for h in scene.line_handles if not h.get_label().startswith("_")]
+    return handles, [h.get_label() for h in handles]
 
 
 @dataclass
@@ -81,6 +216,8 @@ class LineSpec:
     y: np.ndarray
     kw: dict              # keyword arguments of ax.plot
     axes: str = "main"    # name of the axes it is drawn on (scene.axes)
+    color_of: int | None = None  # take the color of this curve's first line (a branch takes its curve's)
+    branch: int = 0       # the branch of the curve it draws, 0 for the curve itself
 
 
 @dataclass
@@ -99,6 +236,13 @@ class DrawSpec:
     dpi: int = 150
     rc: dict = field(default_factory=dict)  # matplotlib rcParams for the whole drawing
     corners_taken: set = field(default_factory=set)  # corners of the axes already holding a text block
+    exo: ExoNote | None = None        # the exo note from fields; the core sets it at the layout stage
+    numbers: numbers.NumberStyle = field(default_factory=numbers.NumberStyle)  # style of every number on the plot
+    ticks: dict = field(default_factory=lambda: {"x": numbers.TickChain(), "y": numbers.TickChain()})  # main axes
+    limits: dict = field(default_factory=lambda: {"x": AxisLimits(), "y": AxisLimits()})  # main axes
+    names: str = "legend"             # where curve names show: a place of NAME_PLACES
+    make_figure: object = None        # f(spec) -> (fig, {name: axes}) with "main"; None: plt.subplots(figsize=...)
+    axes_meta: dict = field(default_factory=dict)  # axes name -> {"panel": int, "rows": bool} for make_figure's axes
 
 
 def render(scene):
@@ -107,26 +251,40 @@ def render(scene):
     The figure is closed whatever happens."""
     spec = scene.spec
     with plt.rc_context(spec.rc):
-        fig, ax = plt.subplots(figsize=spec.figsize)
+        if spec.make_figure is None:
+            fig, ax = plt.subplots(figsize=spec.figsize)
+            made = {"main": ax}
+        else:
+            fig, made = spec.make_figure(spec)
+            ax = made["main"]
         try:
-            return _draw(scene, spec, fig, ax)
+            return _draw(scene, spec, fig, ax, made)
         finally:
             plt.close(fig)
             scene.axes = {}
 
 
-def _draw(scene, spec, fig, ax):
-    scene.axes = {"main": ax}
+def _draw(scene, spec, fig, ax, made):
+    scene.axes, scene.axes_meta = {}, {}
+    for name, axes in made.items():
+        meta = spec.axes_meta.get(name, {})
+        scene.register_axes(name, axes, panel=meta.get("panel", 0), rows=meta.get("rows", True))
     scene.fire("draw_axes", fig, scene.axes)
     scene.close("draw_axes")
-    handles = [scene.axes[line.axes].plot(line.x, line.y, **line.kw)[0] for line in spec.lines]
-    scene.line_handles = handles
+    handles = []
     seen = set()
-    for line, handle in zip(spec.lines, handles):
+    for line in spec.lines:
+        kw = line.kw if line.color_of is None else {**line.kw, "color": scene.curves[line.color_of].color}
+        handle = scene.axes[line.axes].plot(line.x, line.y, **kw)[0]
+        handles.append(handle)
         if line.curve is not None and line.curve not in seen:
             seen.add(line.curve)
             c = scene.curves[line.curve]
             c.color, c.handle, c.axes_name = to_hex(handle.get_color()), handle, line.axes
+        if line.curve is not None and line.branch:
+            b = scene.curves[line.curve].branches[line.branch - 1]
+            b.color, b.handle, b.axes_name = to_hex(handle.get_color()), handle, line.axes
+    scene.line_handles = handles
     if spec.grid is not None:
         ax.grid(**spec.grid)
     if spec.minorticks:
@@ -135,14 +293,23 @@ def _draw(scene, spec, fig, ax):
         ax.tick_params(**spec.tick_params)
     if spec.facecolor is not None:
         ax.set_facecolor(spec.facecolor)
-    if spec.legend is not None:
-        ax.legend(**spec.legend)
+    draw_names(scene, ax)
+    numbers.install(ax, spec.ticks, spec.numbers)
     scene.fire("draw_curves", fig, scene.axes)
     scene.close("draw_curves")
-    ax.set_xlabel(spec.xlabel.text())
-    ax.set_ylabel(spec.ylabel.text())
+    apply_limits(ax, spec.limits)
+    note = spec.exo
+    if note is not None and spec.ylabel.exo == note.label_text:  # not replaced by a text of its own
+        rotation = 90 if spec.ylabel.rotation is None else spec.ylabel.rotation
+        spec.ylabel.exo = note.text(rotation) if note.place == "label" else None
+    for label, setter in ((spec.xlabel, ax.set_xlabel), (spec.ylabel, ax.set_ylabel)):
+        if label.rotation is None:
+            setter(label.text())
+        else:
+            setter(label.text(), rotation=label.rotation)
+    draw_exo_note(scene, fig, ax)
     if spec.title is not None:
-        title = ax.set_title(spec.title.text(), **spec.title_kw)
+        title = ax.set_title(spec.title.text(spec.numbers), **spec.title_kw)
         if spec.title.wrap:
             renderer = fig.canvas.get_renderer()
 
@@ -150,20 +317,34 @@ def _draw(scene, spec, fig, ax):
                 title.set_text(text)
                 return title.get_window_extent(renderer).width
 
-            title.set_text(wrap_title(spec.title.text(), width_of, WRAP_WIDTH * fig.bbox.width))
+            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width))
         scene.title_text = title.get_text()
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")
+    scene.texts.apply_styles()
     fig.tight_layout()
     scene.fire("draw_final", fig, scene.axes)
     scene.close("draw_final")
+    scene.texts.apply_styles()
     buf = io.BytesIO()
     fig.savefig(buf, dpi=spec.dpi, format="png")
     png = buf.getvalue()
     size = Image.open(io.BytesIO(png)).size
     scene.geometry = capture(fig, ax, size)
+    scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]} for name, a in scene.axes.items()}
     scene.points = event_points(scene, fig, spec.dpi, size)
     return png
+
+
+def apply_limits(ax, limits):
+    """Set the limits of each axis of ax whose AxisLimits differ from matplotlib's defaults, from the data drawn on ax
+    so far (ax.dataLim)."""
+    for name, interval, setter in (("x", ax.dataLim.intervalx, ax.set_xlim), ("y", ax.dataLim.intervaly, ax.set_ylim)):
+        lim = limits.get(name)
+        if lim is not None and not lim.is_default():
+            setter(*lim.resolve(*interval))
+        if lim is not None and lim.inverted:
+            (ax.invert_xaxis if name == "x" else ax.invert_yaxis)()
 
 
 def capture(fig, ax, size):
@@ -173,6 +354,16 @@ def capture(fig, ax, size):
     return dict(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=(x0, y0, w, h), size=[int(size[0]), int(size[1])],
                 y_offset_text=ax.yaxis.get_offset_text().get_text(),
                 x_step=float(xt[1] - xt[0]), y_step=float(yt[1] - yt[0]))
+
+
+def axes_geometry(ax):
+    """Limits, position (figure fractions), offset text and tick steps of any axes (None when it has under two
+    ticks)."""
+    xt, yt = ax.get_xticks(), ax.get_yticks()
+    return dict(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=ax.get_position().bounds,
+                y_offset_text=ax.yaxis.get_offset_text().get_text(),
+                x_step=float(xt[1] - xt[0]) if len(xt) > 1 else None,
+                y_step=float(yt[1] - yt[0]) if len(yt) > 1 else None)
 
 
 def fraction_to_pixels(frac, fig, dpi, size):
@@ -194,29 +385,41 @@ def event_points(scene, fig, dpi, size):
     (peaks) or its Tg point (steps), on the axes of the curve's first line. Every y comes through the curve's y_map:
     peak top and Tg on the noise-free curve, the onset on the curve without this event (its extended baseline), where
     the tangent of the construction meets it. The plot-unit points are kept in event.plot_points."""
-    names = []
-    x0, y0, w, h = scene.axes["main"].get_position().bounds
-    corners = [("box_tl", (x0, y0 + h)), ("box_tr", (x0 + w, y0 + h)), ("box_br", (x0 + w, y0)), ("box_bl", (x0, y0))]
-    xy = list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
-    names += [(name,) for name, _ in corners]
+    names, xy, of_axes = [], [], []
+    for axes_name, a in scene.axes.items():  # the main box, named ("box_tl",); boxes of other axes with rows,
+        if axes_name != "main" and not scene.axes_meta[axes_name]["rows"]:  # named ("box_tl", axes)
+            continue
+        x0, y0, w, h = a.get_position().bounds
+        corners = [("box_tl", (x0, y0 + h)), ("box_tr", (x0 + w, y0 + h)), ("box_br", (x0 + w, y0)),
+                   ("box_bl", (x0, y0))]
+        xy += list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
+        names += [(name,) if axes_name == "main" else (name, axes_name) for name, _ in corners]
+        of_axes += [axes_name] * 4
     drawn = {line.curve for line in scene.spec.lines if line.curve is not None}
-    u = scene.units
     for c in scene.curves:
         if c.index not in drawn:
             continue
-        ax = scene.axes[c.axes_name]
-        on_curve = c.y_map(c.clean)
-        for j, ev in enumerate(c.drawn_events):
-            t = ev.truth
-            ev.plot_points = {}
-            if t.get("peak_C") is not None:
-                ev.plot_points["peak"] = (u.x(t["peak_C"]), float(np.interp(t["peak_C"], c.T, on_curve)))
-            if t.get("onset_C") is not None:
-                without = c.y_map(c.clean - ev.profile(c.T))
-                ev.plot_points["onset"] = (u.x(t["onset_C"]), float(np.interp(t["onset_C"], c.T, without)))
-            if t.get("tg_C") is not None:
-                ev.plot_points["tg"] = (u.x(t["tg_C"]), float(np.interp(t["tg_C"], c.T, on_curve)))
-            for kind, point in ev.plot_points.items():
-                names.append((kind, c.index, j))
-                xy.append(to_pixels(fig, ax, point, dpi, size)[0])
-    return {"names": names, "xy": np.array(xy, float).reshape(-1, 2)}
+        for line in c.lines:  # a branch's points are named (kind, curve, event, branch)
+            ax = scene.axes[line.axes_name if line.branch else c.axes_name]
+            for j, ev in enumerate(line.drawn_events):
+                ev.plot_points = event_plot_points(scene, line, ev)
+                for kind, point in ev.plot_points.items():
+                    names.append((kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch))
+                    xy.append(to_pixels(fig, ax, point, dpi, size)[0])
+                    of_axes.append(line.axes_name if line.branch else c.axes_name)
+    return {"names": names, "xy": np.array(xy, float).reshape(-1, 2), "axes": of_axes}
+
+
+def event_plot_points(scene, c, ev):
+    """The points of a drawn event in plot units, through the curve's y_map: "peak" and "onset" of a peak, "tg" of a
+    step. Usable from the layout stage on; the renderer keeps them in event.plot_points."""
+    t, u, points = ev.truth, scene.units, {}
+    on_curve = c.y_map(c.clean)
+    if t.get("peak_C") is not None:
+        points["peak"] = (u.x(t["peak_C"]), float(np.interp(t["peak_C"], c.T, on_curve)))
+    if t.get("onset_C") is not None:
+        without = c.y_map(c.clean - ev.profile(c.T))
+        points["onset"] = (u.x(t["onset_C"]), float(np.interp(t["onset_C"], c.T, without)))
+    if t.get("tg_C") is not None:
+        points["tg"] = (u.x(t["tg_C"]), float(np.interp(t["tg_C"], c.T, on_curve)))
+    return points

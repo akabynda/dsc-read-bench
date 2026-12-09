@@ -1,8 +1,9 @@
 """Configs: the protocol and dataset configs, which are the protocol with overrides.
 
 The protocol is protocol/default.yaml (the base knobs) and one file per mutator, protocol/mutators/NNN-key.yaml (its
-section, off), read in item order. A config has two sections:
+section, off), read in item order. A config has three sections:
   base       the allowed levels of each knob of the base plot (gen_data.factors draws them all)
+  words      word lists shared by mutators, by name (substances: names of measured materials)
   mutators   per mutator key: on (true/false), p (share of the plots it is applied to) and its parameters
 Configs are values: update(), only() and set() return a new config and leave the old one as it was.
 """
@@ -13,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from ._bench import PROTOCOL, generator, render
-from .params import ConfigError
+from .params import ConfigError, Words
 
 PROTOCOL_MUTATORS = PROTOCOL.parent / "mutators"
 KNOBS = {"noise": tuple(generator.NOISE_LEVELS), "baseline": tuple(generator.BASELINES),
@@ -75,15 +76,18 @@ class Config:
     def __init__(self):
         self.base = {k: list(v) for k, v in KNOBS.items()}
         self.mutators = {}
+        self.words = {}    # name -> list of words, shared by mutators
 
     def update(self, d, where="config"):
         """A new config: this one overlaid by a dict with the layout of a config file. A mutator new to the config must
         be given in full; a rejected value raises ConfigError."""
         new = self.copy()
         d = _mapping(d, where)
-        unknown = set(d) - {"base", "mutators"}
+        unknown = set(d) - {"base", "words", "mutators"}
         if unknown:
-            raise ConfigError(f"{where}: unknown sections {sorted(unknown)}; expected 'base' and 'mutators'")
+            raise ConfigError(f"{where}: unknown sections {sorted(unknown)}; expected 'base', 'words' and 'mutators'")
+        for name, value in _mapping(d.get("words"), f"{where}: words").items():
+            new.words[name] = Words().validate(value, f"{where}: words.{name}")
         for name, value in _mapping(d.get("base"), f"{where}: base").items():
             new.base[name] = _knob_levels(name, value)
         registry = _registry()
@@ -126,9 +130,11 @@ class Config:
         return {"number": m.number, "stage": m.stage, "on": s["on"], "p": s["p"],
                 "params": {name: {"value": s[name], "domain": param.describe()} for name, param in m.params.items()}}
 
-    def check(self):
+    def check(self, sample=0, first_seed=0):
         """A text, before a run: the base knobs, each mutator on with its configured values and domains, and what the
-        mutators know will not work with these values. Nothing is rejected here."""
+        mutators know will not work with these values. With sample > 0, a dry run: that many plots made in memory from
+        first_seed, with the share skipped by PlotFailed (and their first reasons) and the time per plot. Nothing is
+        rejected here; an error other than PlotFailed stops the dry run, as it would stop generate."""
         lines = ["base: " + ", ".join(f"{k}={v}" for k, v in self.base.items())]
         registry = _registry()
         for key in self.on_keys():
@@ -139,7 +145,30 @@ class Config:
                 lines += [f"  WARNING: {text}" for text in m.warn(s, self)]
         if not self.on_keys():
             lines.append("no mutator on: the base plot")
+        if sample > 0:
+            lines += self.dry_run(sample, first_seed)
         return "\n".join(lines)
+
+    def dry_run(self, sample, first_seed=0):
+        """Lines on `sample` plots made in memory from first_seed: how many PlotFailed skips, why, how long a plot
+        takes."""
+        import time
+        from .pipeline import make_plot
+        from .scene import PlotFailed
+        failed, start = [], time.perf_counter()
+        for seed in range(first_seed, first_seed + sample):
+            try:
+                make_plot(self, seed)
+            except PlotFailed as e:
+                failed.append((seed, str(e)))
+        ms = 1000 * (time.perf_counter() - start) / sample
+        lines = [f"dry run: {sample} plots from seed {first_seed}: {len(failed)} skipped by PlotFailed "
+                 f"({len(failed) / sample:.0%}), {ms:.0f} ms per plot"]
+        reasons = {}
+        for seed, reason in failed:
+            reasons.setdefault(reason, seed)
+        lines += [f"  skipped, for example seed {seed}: {reason}" for reason, seed in list(reasons.items())[:3]]
+        return lines
 
     def on_keys(self):
         return [k for k, s in self.mutators.items() if s["on"]]
@@ -148,7 +177,8 @@ class Config:
         return copy.deepcopy(self)
 
     def to_dict(self):
-        return {"base": copy.deepcopy(self.base), "mutators": copy.deepcopy(self.mutators)}
+        return {"base": copy.deepcopy(self.base), "words": copy.deepcopy(self.words),
+                "mutators": copy.deepcopy(self.mutators)}
 
     def to_yaml(self):
         """YAML that any reader reads back the same: words such as on, no and off are quoted."""

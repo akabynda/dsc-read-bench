@@ -22,7 +22,7 @@ def test_protocol_files_list_every_mutator_off():
         (key, section), = read_yaml(path).items()
         assert key == m.key and section["on"] is False and section["p"] == 1
         assert set(section) == {"on", "p", *m.params}
-    assert set(read_yaml(PROTOCOL)) == {"base"}
+    assert set(read_yaml(PROTOCOL)) == {"base", "words"}
     assert load().on_keys() == []
 
 
@@ -187,3 +187,28 @@ def test_every_mutator_has_its_doc_file():
         paragraphs = [p for p in body.split("\n\n") if p.strip()]
         assert 1 <= len(paragraphs) <= 2, m.key
         assert all(f"`{name}`" in paragraphs[0] for name in m.params), (m.key, "name every parameter")
+
+
+def test_shared_word_lists(tmp_path):
+    cfg = load()
+    substances = cfg.words["substances"]
+    assert len(substances) >= 20 and len(set(substances)) == len(substances)
+    (tmp_path / "set.yaml").write_text("words:\n  substances: [PET, PLA]\n", encoding="utf-8")
+    assert load(tmp_path / "set.yaml").words["substances"] == ["PET", "PLA"]
+    with pytest.raises(ConfigError, match="repeats a word"):
+        cfg.update({"words": {"substances": ["PET", "PET"]}})
+    with pytest.raises(ConfigError, match="expected a mapping"):
+        cfg.update({"words": ["PET"]})
+    cfg.save(tmp_path / "saved.yaml")
+    assert Config.from_dict(read_yaml(tmp_path / "saved.yaml")).words == cfg.words
+
+
+def test_check_with_a_dry_run():
+    with with_test_mutators() as cfg:
+        text = cfg.only(["test-fail"]).check(sample=4, first_seed=5)  # seed 7 fails
+        assert "dry run: 4 plots from seed 5: 1 skipped by PlotFailed (25%)" in text and "ms per plot" in text
+        assert "for example seed 7: this plot cannot be made" in text
+        assert "0 skipped by PlotFailed (0%)" in cfg.check(sample=2)
+        assert "dry run" not in cfg.check()
+        with pytest.raises(ZeroDivisionError):  # other errors stop the dry run
+            cfg.only(["test-bug"]).check(sample=3, first_seed=5)
