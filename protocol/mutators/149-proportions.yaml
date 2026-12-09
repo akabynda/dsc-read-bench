@@ -1,0 +1,6 @@
+proportions:   # item 149, draw stage
+  on: false
+  p: 1
+  # Width / height of the figure, area kept. было: 7x4.5, 8x5, 9x4 inch (1.56, 1.6, 2.25); the 198 real panels' images:
+  # 5th to 95th percentile 0.73 to 2.61 (median 1.32).
+  ratio: [0.75, 2.6]
