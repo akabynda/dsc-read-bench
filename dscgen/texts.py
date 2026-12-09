@@ -21,6 +21,7 @@ class Texts:
         self._owners = {}                       # text -> (curve index, event index), None where it has none
         self._stacks = {}                       # how many texts each anchor holds
         self._stacked = {}                      # the texts stacked at an anchor by their extent, in order
+        self._apart = []                        # (group, text, +1 up or -1 down): kept off earlier texts of the group
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
     def _check(self, group):
@@ -103,6 +104,30 @@ class Texts:
         renderer = fig.canvas.get_renderer()
         return sum(Text.get_window_extent(a, renderer).height * 72 / fig.dpi + STACK_GAP_PT
                    for a in self._stacked.get(key, []))
+
+    def separate(self, fig):
+        """The renderer calls this after tight_layout, when the places on the screen are final: each text registered to
+        keep apart (text_at_curve's) moves away from its anchor, up or down as it was placed, until its box is at least
+        STACK_GAP_PT from the box of every text of its group placed before it, whatever curve that one belongs to."""
+        if not self._apart:
+            return
+        renderer = fig.canvas.get_renderer()
+        gap = STACK_GAP_PT * fig.dpi / 72
+        for group, artist, sign in self._apart:
+            if artist.axes is not None:
+                artist.axes.get_xlim()  # the view limits as drawn, before measuring
+            placed = self._added[group]
+            earlier = [a for a in placed[:placed.index(artist)] if a.get_visible() and a.get_text()]
+            for _ in range(len(earlier) + 1):
+                box = artist.get_window_extent(renderer)
+                hit = [b for b in (a.get_window_extent(renderer) for a in earlier)
+                       if box.x0 < b.x1 and b.x0 < box.x1 and box.y0 < b.y1 + gap and b.y0 < box.y1 + gap]
+                if not hit:
+                    break
+                shift = (max(b.y1 for b in hit) + gap - box.y0 if sign > 0
+                         else box.y1 - (min(b.y0 for b in hit) - gap))  # pixels
+                dx, dy = artist.xyann
+                artist.xyann = (dx, dy + sign * shift * 72 / fig.dpi)
 
     def next_in_stack(self, key):
         """0 for the first text at an anchor, then 1, 2, ...: how many lines to move a new text off its anchor."""
@@ -196,7 +221,9 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     """A text at a curve's start or end of recording (start: the left end on heating, the right end on cooling),
     inside the frame: it starts at the end's x and runs inward, above the end when the end is in the lower half of
     the drawn data and below it when in the upper half. Several texts at one end stack away from it by their measured
-    boxes. Other keywords go to matplotlib's annotate."""
+    boxes; once the layout is final (Texts.separate) a text also moves on past texts of its group placed before it at
+    other curves' ends, so names of curves ending close together do not overlap. Other keywords go to matplotlib's
+    annotate."""
     from .marks import start_index
     if end not in ("start", "end"):
         raise ValueError(f"end is 'start' or 'end', not {end!r}")
@@ -216,4 +243,5 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     if scene.texts.styles[group]:
         artist.set(**scene.texts.styles[group])
     scene.texts._stacked.setdefault(key, []).append(artist)
+    scene.texts._apart.append((group, artist, -1 if upper else 1))
     return scene.texts.add(group, artist, curve)

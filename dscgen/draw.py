@@ -323,6 +323,7 @@ def _draw(scene, spec, fig, ax, made):
     scene.close("draw_labels")
     scene.texts.apply_styles()
     fig.tight_layout()
+    scene.texts.separate(fig)
     scene.fire("draw_final", fig, scene.axes)
     scene.close("draw_final")
     scene.texts.apply_styles()
