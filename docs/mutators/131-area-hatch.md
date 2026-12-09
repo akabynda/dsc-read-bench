@@ -1,0 +1,3 @@
+# 131 `area-hatch`: hatched area of a peak
+
+The area between a peak and the straight line under it is hatched with grey diagonal lines or filled with the curve's colour, 30 % opaque, as `look` says (`hatch`, `fill`); the line is drawn too. It joins two points of the drawn curve, at T1 = c − t1·w and T2 = c + t2·w, where c is the peak's top and w its full width at half height; t1 and t2 are drawn once per plot from `offset` = [A, B], 1 ≤ A ≤ B, and a point never goes past the end of the curve or half the way to a neighbouring event of the curve. The area follows the drawn curve between the two points. `events` chooses the peaks, `all` or `one per curve` (a random peak of each curve). The area and the line lie under the curves and leave the axis limits as they are.
