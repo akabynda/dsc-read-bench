@@ -1,0 +1,6 @@
+axis-text-color:   # item 66, draw stage
+  on: false
+  p: 1
+  # What of the vertical axis takes a curve's color: the item's list. было: black label and numbers; picture: label
+  # and numbers (axis-text-color_1.png).
+  what: [label, numbers, label and numbers]
