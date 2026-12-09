@@ -133,7 +133,7 @@ def test_the_ten_look_items_with_event_number_and_curve_count(tmp_path, caplog):
                 on_ink += hit
                 points += 1
     assert "dummy symbol" not in caplog.text and "does not have a glyph" not in caplog.text
-    assert on_ink >= 0.95 * points and made >= 6 and on_ink > 12 and rewritten >= 1, (made, failed, on_ink, rewritten)
+    assert on_ink >= 0.95 * points and made >= 13 and on_ink > 12 and rewritten >= 1, (made, failed, on_ink, rewritten)
     out = generate(cfg, 10, 100, tmp_path / "set")  # the whole run: files, labels and records
     assert (out / "labels.csv").exists() and (out / "plots.jsonl").exists()
     failed = (out / "failed.csv").read_text(encoding="utf-8").strip().splitlines() if (
