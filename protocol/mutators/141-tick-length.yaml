@@ -1,0 +1,8 @@
+tick-length:   # item 141, draw stage
+  on: false
+  p: 1
+  # Length of major ticks in points, [A, B]. было: 3.5; the item's picture tick-length_2 has about 6 (13 px at 150 dpi).
+  # No survey measurement: [2, 8] brackets those two values, the author may narrow it.
+  length: [2, 8]
+  # Minor ticks as a share of the major ones, [A, B]. было: 2 / 3.5 = 0.57. No survey measurement: it brackets that.
+  minor_share: [0.4, 0.8]
