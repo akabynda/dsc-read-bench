@@ -46,18 +46,20 @@ PROBE = Mutator(number=9100, key="t-probe", stage="draw", title="probe", apply=_
 
 @contextlib.contextmanager
 def probing():
-    """A config maker that adds the probe to every config it makes: use as `with probing() as cfg: cfg(keys)`."""
+    """A config maker that adds the probe to every config it makes: `with probing() as cfg: cfg(keys, key={...})`
+    (the keys of settings use "_" for "-" or the key itself)."""
+    base = load()
     MUTATORS[PROBE.key] = PROBE
     try:
-        yield lambda keys, **settings: _config(keys, settings)
+        yield lambda keys, **settings: _config(base, keys, settings)
     finally:
         MUTATORS.pop(PROBE.key, None)
 
 
-def _config(keys, settings):
-    cfg = load().only(list(keys)).update({"mutators": {PROBE.key: {"on": True, "p": 1}}})
+def _config(base, keys, settings):
+    cfg = base.only(list(keys)).update({"mutators": {PROBE.key: {"on": True, "p": 1}}})
     for key, values in settings.items():
-        cfg = cfg.set(key.replace("_", "-"), **values)
+        cfg = cfg.set(key, **values)
     return cfg
 
 
