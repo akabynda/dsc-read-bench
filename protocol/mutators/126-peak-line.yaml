@@ -1,0 +1,11 @@
+peak-line:   # item 126, draw stage
+  on: false
+  p: 1
+  # Which peaks: every peak, or one random peak of each curve. было: no line under a peak; pictures: every peak
+  # (peak-line_1.png, peak-line_2.png).
+  events: [all, one per curve]
+  # t1, t2: distances of the ends from the top, in peak widths (full width at half height). Pictures (peaks about 9
+  # and 6 K wide): 1.2 to 2.0 (peak-line_1.png, peak-line_2.png, and the same ends in peak-limits and area-hatch).
+  offset: [1.2, 2]
+  # Line style. Pictures: solid (peak-line_1.png), dashed (peak-line_2.png).
+  line: [solid, dashed]
