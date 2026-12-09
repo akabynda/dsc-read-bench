@@ -1,0 +1,5 @@
+font-weight:   # item 146, draw stage
+  on: false
+  p: 1
+  # Groups printed bold, one or more: the item's list. было: none.
+  groups: [axis labels, tick numbers, curve names]
