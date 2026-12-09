@@ -96,7 +96,7 @@ def rows(scene, path, cols):
         for line in c.lines:  # the curve, then its branches
             axes = line.axes_name if line.branch else c.axes_name
             if not scene.axes_meta.get(axes, {"rows": True})["rows"]:
-                continue  # a line on an axes without rows (an inset, a zoom)
+                continue  # a line on an axes without rows
             out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols)
     return out
 

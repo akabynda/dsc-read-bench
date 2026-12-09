@@ -332,15 +332,15 @@ class Scene:
 
     def register_axes(self, name, ax, panel=0, rows=True):
         """Add an axes to the drawing (from a draw hook or spec.make_figure): curves whose first line is on it get
-        label rows with its name, panel, limits and box when rows is True; with rows False it carries no rows (an
-        inset, a zoom, a neighbour picture) and the rows keep the main axes' columns."""
+        label rows with its name, panel, limits and box when rows is True; with rows False it carries no rows (its
+        curves are not plots of their own) and the rows keep the main axes' columns."""
         if name in self.axes and self.axes[name] is not ax:
             raise KeyError(f"an axes named {name!r} is already registered")
         self.axes[name], self.axes_meta[name] = ax, {"panel": int(panel), "rows": bool(rows)}
         return ax
 
     def add_inset(self, name, bounds, axes="main"):
-        """An axes inside another (an inset, a zoom), at bounds (x0, y0, width, height) in fractions of that axes,
+        """An axes inside another, at bounds (x0, y0, width, height) in fractions of that axes,
         registered without rows: the rows and their box columns stay the main axes'. From a draw hook."""
         return self.register_axes(name, self.axes[axes].inset_axes(bounds), rows=False)
 

@@ -204,7 +204,7 @@ def draw_names(scene, ax):
 
 def legend_entries(scene):
     """(handles, labels) of every plotted line with a label, curve or decoration, on every axes, in the order of
-    spec.lines: the legend of the main axes lists the curves of a right axis or a strip too."""
+    spec.lines: the legend of the main axes lists the curves drawn on other axes too."""
     handles = [h for h in scene.line_handles if not h.get_label().startswith("_")]
     return handles, [h.get_label() for h in handles]
 
