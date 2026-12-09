@@ -24,8 +24,9 @@ def probed(cfg):
                                   any(g.get_visible() for g in ax.yaxis.get_gridlines())) for n, ax in axes.items()}
         scene.info["ticks"] = (list(axes["main"].get_xticks()), list(axes["main"].get_yticks()))
         scene.info["lim"] = (axes["main"].get_xlim(), axes["main"].get_ylim())
-        line = axes["main"].yaxis.get_gridlines()[0]
-        scene.info["style"] = (line.get_linestyle(), line.get_alpha())
+        scene.info["style"] = {n: [(g.get_linestyle(), g.get_alpha()) for g in (ax.xaxis.get_gridlines()[0],
+                                                                                 ax.yaxis.get_gridlines()[0])]
+                               for n, ax in axes.items()}
     probe = Mutator(9142, "probe-142", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
@@ -57,7 +58,7 @@ def test_a_look_without_a_grid_gets_the_default_line_and_one_with_keeps_its_own(
         s = make_plot(cfg, 0)
         assert s.info["grid"]["main"] == (True, False)
     with probed(cfg_with("horizontal").set("base", style=["report"])) as cfg:  # the look's dash and opacity stay
-        assert make_plot(cfg, 0).info["style"] == ("--", 0.5)
+        assert make_plot(cfg, 0).info["style"]["main"][1] == ("--", 0.5)
 
 
 def grid_ink(s, kind):
@@ -91,14 +92,17 @@ def test_the_ink_of_the_lines(option):
             assert (0.03 < value < 0.2) if drawn else (value < 0.01), (option, kind, value)  # alpha 0.3 of the plain look
 
 
-def test_every_axes_of_the_figure_is_covered():
+def test_an_inset_has_its_grid_in_the_looks_style_and_a_right_axis_none():
     with with_test_mutators() as cfg:
-        for extra in ("test-right-axis", "test-inset"):
-            with probed(cfg.only([extra, "test-curves", "grid-lines"]).set("grid-lines", lines=["horizontal"])) as c:
+        for style, dash in (("report", "--"), ("plain", "-")):
+            with probed(cfg.only(["test-inset", "test-curves", "grid-lines"]).set("grid-lines", lines=["horizontal"]).set(
+                    "base", style=[style])) as c:
                 s = make_plot(c, 1)
-                assert len(s.info["grid"]) == 2
-                assert all(not x_lines for x_lines, _ in s.info["grid"].values()), extra  # no vertical lines anywhere
-                assert s.info["grid"]["main"][1]
+                assert s.info["grid"] == {"main": (False, True), "inset": (False, True)}
+                assert s.info["style"]["inset"][1] == s.info["style"]["main"][1] == (dash, 0.5 if style == "report" else 0.3)
+        with probed(cfg.only(["test-right-axis", "test-curves", "grid-lines"]).set("grid-lines", lines=["both"])) as c:
+            grid = make_plot(c, 1).info["grid"]
+            assert grid["main"] == (True, True) and grid["right"] == (False, False)  # shares the main box
 
 
 def test_limits():
