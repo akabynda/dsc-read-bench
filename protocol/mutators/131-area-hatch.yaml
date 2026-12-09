@@ -1,0 +1,11 @@
+area-hatch:   # item 131, draw stage
+  on: false
+  p: 1
+  # Which peaks: every peak, or one random peak of each curve. было: area not marked; pictures: every peak
+  # (area-hatch_1.png, area-hatch_2.png).
+  events: [all, one per curve]
+  # Hatched or filled. Pictures: hatch (area-hatch_1.png), fill (area-hatch_2.png).
+  look: [hatch, fill]
+  # t1, t2: distances of the line's ends from the top, in peak widths (full width at half height). Pictures (peaks
+  # about 9 and 6 K wide): 1.2 to 1.5 (area-hatch_1.png, area-hatch_2.png); 1.2 to 2.0 in peak-line_2.png.
+  offset: [1.2, 2]
