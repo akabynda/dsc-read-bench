@@ -1,0 +1,14 @@
+tangent:   # item 125, draw stage
+  on: false
+  p: 1
+  # Which peaks: every peak, or one random peak of each curve. было: no tangents; pictures: one peak of a curve with
+  # two (tangent_1.png, tangent_2.png).
+  events: [all, one per curve]
+  # Which edges, as the plot shows them. Pictures: left (tangent_1.png), both (tangent_2.png).
+  edge: [left, right, both]
+  # How far both lines go on past their intersection, in peak widths (full width at half height). Measured on the
+  # pictures (tangent_1.png, tangent_2.png): the tangent 0.25 to 0.32, the line along the curve 0.44 to 0.50; one
+  # number serves both lines, so the interval spans the two.
+  beyond: [0.25, 0.5]
+  # Line style. Pictures: solid (tangent_1.png), dashed (tangent_2.png).
+  line: [solid, dashed]
