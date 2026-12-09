@@ -25,6 +25,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=142, key="grid-lines", stage="draw", title="Grid lines", apply=apply,
+    shared=True, number=142, key="grid-lines", stage="draw", title="Grid lines", apply=apply,
     params={"lines": Choice(tuple(AXES))},
 )

@@ -15,6 +15,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=139, key="axis-thickness", stage="draw", title="Thickness of the axes and the frame", apply=apply,
+    shared=True, number=139, key="axis-thickness", stage="draw", title="Thickness of the axes and the frame", apply=apply,
     params={"width": FloatRange(lo=0, lo_open=True)},
 )

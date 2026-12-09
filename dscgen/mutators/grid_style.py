@@ -32,5 +32,5 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=143, key="grid-style", stage="draw", title="Look of the grid", apply=apply, params=PARAMS,
+    shared=True, number=143, key="grid-style", stage="draw", title="Look of the grid", apply=apply, params=PARAMS,
 )

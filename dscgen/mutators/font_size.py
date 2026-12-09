@@ -49,6 +49,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=145, key="font-size", stage="draw", title="Font size", apply=apply, warn=warn,
+    shared=True, number=145, key="font-size", stage="draw", title="Font size", apply=apply, warn=warn,
     params={"size": FloatRange(lo=0, lo_open=True)},
 )

@@ -27,6 +27,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=136, key="frame-sides", stage="draw", title="Sides of the frame", apply=apply,
+    shared=True, number=136, key="frame-sides", stage="draw", title="Sides of the frame", apply=apply,
     params={"sides": Choice(tuple(DRAWN))},
 )

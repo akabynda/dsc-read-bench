@@ -21,6 +21,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=149, key="proportions", stage="draw", title="Proportions of the plot", apply=apply, warn=warn,
+    shared=True, number=149, key="proportions", stage="draw", title="Proportions of the plot", apply=apply, warn=warn,
     params={"ratio": FloatRange(lo=0, lo_open=True)},
 )

@@ -30,6 +30,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=144, key="font-family", stage="draw", title="Font", apply=apply, check=check,
+    shared=True, number=144, key="font-family", stage="draw", title="Font", apply=apply, check=check,
     params={"family": Choice(FAMILIES)},
 )

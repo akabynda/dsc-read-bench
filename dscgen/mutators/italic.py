@@ -87,6 +87,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=148, key="italic", stage="draw", title="Italic", apply=apply,
+    shared=True, number=148, key="italic", stage="draw", title="Italic", apply=apply,
     params={"groups": Subset(("symbols", "axis labels", "curve names"))},
 )

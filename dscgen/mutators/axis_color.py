@@ -29,6 +29,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=140, key="axis-color", stage="draw", title="Color of the axes and the frame", apply=apply,
+    shared=True, number=140, key="axis-color", stage="draw", title="Color of the axes and the frame", apply=apply,
     params={"color": Choice(tuple(COLORS)), "part": Choice(tuple(PARTS))},
 )

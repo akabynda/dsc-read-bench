@@ -12,6 +12,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=146, key="font-weight", stage="draw", title="Bold font", apply=apply,
+    shared=True, number=146, key="font-weight", stage="draw", title="Bold font", apply=apply,
     params={"groups": Subset(GROUPS)},
 )
