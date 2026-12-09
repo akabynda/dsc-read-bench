@@ -1,0 +1,6 @@
+exo-visible:   # item 81, draw stage
+  on: false
+  p: 1
+  # Place of the exo note: the item's list (axis label, inside the plot, along the axis, under the plot, above the top
+  # of the axis, nowhere). было: in the axis label.
+  place: [label, inside, along, under, above, nowhere]
