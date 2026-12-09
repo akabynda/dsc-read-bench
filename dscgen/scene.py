@@ -296,6 +296,7 @@ class Scene:
     def __init__(self, cfg, seed):
         self.cfg = cfg
         self.seed = seed
+        self.key = seed                 # stream key (dscgen.streams): the seed, or a panel's [seed, 11, panel, try]
         self.knobs = {}
         self.mass_mg = None             # sample mass of curve 0 (render.sample_mass_mg); every curve has its own
         self.rate_K_per_min = None      # default heating rate of the curves

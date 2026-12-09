@@ -48,7 +48,7 @@ def make_plot(cfg, seed):
     scene = Scene(cfg, seed)
     on = [MUTATORS[k] for k in cfg.on_keys()]
     for m in sorted(on, key=lambda m: m.run_order):
-        scene.runs[m.key] = MutatorRun(m, cfg.mutators[m.key], seed)
+        scene.runs[m.key] = MutatorRun(m, cfg.mutators[m.key], scene.key)
     for stage, (prepare, execute) in STAGE_CORE.items():
         prepare(scene)
         for run in scene.runs.values():
