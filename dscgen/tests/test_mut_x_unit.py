@@ -42,6 +42,7 @@ def _probe(scene, m):
             xticks=union(shown(ax.get_xticklabels(), ax.get_xticks(), ax.get_xlim())),
             yticks=union(shown(ax.get_yticklabels(), ax.get_yticks(), ax.get_ylim())),
             other=[(t.get_text(), t.get_rotation()) for t in scene.texts.artists("other")],
+            other_boxes=[box(t) for t in scene.texts.artists("other")],
             texts=[t.get_text() for t in fig.findobj(Text) if t.get_text() and t.get_visible()],
             size=tuple(float(v) for v in fig.get_size_inches()), dpi=fig.dpi)
     scene.on("draw_final", keep)
