@@ -1,0 +1,7 @@
+name-results:   # item 100, layout stage
+  on: false
+  p: 1
+  # The number after each name. было: none; picture: peak temperatures (name-results_1.png); the item's list.
+  number: [mass, peak temperature, heat]
+  # Decimals of the number. Picture: 0 (Tm = 172 °C); 2 as the masses in the title.
+  decimals: [0, 2]
