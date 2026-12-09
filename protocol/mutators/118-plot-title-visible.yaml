@@ -1,0 +1,10 @@
+plot-title-visible:   # item 118, draw stage
+  on: false
+  p: 1
+  # Templates of the title; {substance} from words.substances, {mass} and {rate} the curves' numbers. было: always
+  # "Sample mass … mg, heating rate … K/min"; pictures: none (plot-title-visible_1.png) and a sample's name
+  # (plot-title-text_1.png). The item's six.
+  template: [none, DSC curve, "DSC thermogram of {substance}", "{substance}", "{substance}, {mass} mg",
+             "{substance}, {rate} K/min"]
+  # Lines of the title. было: one; pictures: one. The item's two.
+  lines: [one, two]
