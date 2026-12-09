@@ -207,19 +207,46 @@ def truth_of(ev, fine, rate_K_per_min, direction="heating"):
             "tg_C": None}
 
 
+def branch_defaults(scene, b):
+    """What a branch takes from its curve when no mutator set it: grids, baseline parts, noise size and model; its own
+    noise stream."""
+    c = b.parent
+    if b.T is None:
+        b.T = c.T
+    if b.fine is None:
+        b.fine = c.fine
+    if not b.baseline_parts:
+        b.baseline_parts = list(c.baseline_parts)
+    if b.noise_sd is None:
+        b.noise_sd = c.noise_sd
+    if b.noise_model is None:
+        b.noise_model = c.noise_model
+    if b.noise_rng is None:
+        b.noise_rng = streams.branch_noise(scene.seed, c.index, b.branch)
+
+
+def build_curve(scene, c):
+    if c.T.ndim != 1 or c.T.size < 2 or not np.all(np.diff(c.T) > 0):
+        raise ValueError(f"seed {scene.seed}, curve {c.index}: recorded temperatures must be strictly ascending")
+    base = c.baseline_at(c.T)
+    events = c.events_at(c.T)
+    c.clean = base if events is None else base + events
+    c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
+    c.noisy = c.clean + c.noise_values
+    for ev in c.drawn_events:
+        ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
+        scene.fire("truth", c, ev, ev.truth)
+    scene.fire("curve_built", c)
+
+
 def curve_execute(scene):
+    """Each curve, then its branches: clean, noise, noisy, right answers; the truth and curve_built callbacks run for
+    branches too (curve.branch > 0)."""
     for c in scene.curves:
-        if c.T.ndim != 1 or c.T.size < 2 or not np.all(np.diff(c.T) > 0):
-            raise ValueError(f"seed {scene.seed}, curve {c.index}: recorded temperatures must be strictly ascending")
-        base = c.baseline_at(c.T)
-        events = c.events_at(c.T)
-        c.clean = base if events is None else base + events
-        c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
-        c.noisy = c.clean + c.noise_values
-        for ev in c.drawn_events:
-            ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
-            scene.fire("truth", c, ev, ev.truth)
-        scene.fire("curve_built", c)
+        build_curve(scene, c)
+        for b in c.branches:
+            branch_defaults(scene, b)
+            build_curve(scene, b)
     scene.close("truth", "curve_built")
 
 
@@ -340,7 +367,13 @@ def layout_execute(scene):
     if len(scene.curves) > 1:
         scene.layout["layout"] = scene.rules.place_vertically(scene) or ""
     for c in scene.curves:
-        c.x, c.y, c.y_clean = scene.units.x(c.T), c.y_map(c.noisy), c.y_map(c.clean)
+        for line in c.lines:
+            if line.y_map is None:
+                line.y_map = c.y_map  # a branch: its curve's map, so it moves with it
+            line.x, line.y, line.y_clean = scene.units.x(line.T), line.y_map(line.noisy), line.y_map(line.clean)
     scene.spec.lines = [LineSpec(c.index, c.x, c.y, c.line_kw) for c in scene.curves]
+    branch_kw = {c.index: {k: v for k, v in c.line_kw.items() if k not in ("color", "label")} for c in scene.curves}
+    scene.spec.lines += [LineSpec(c.index, b.x, b.y, branch_kw[c.index], color_of=c.index, branch=b.branch)
+                         for c in scene.curves for b in c.branches]
     scene.fire("layout_done")
     scene.close("layout_done")

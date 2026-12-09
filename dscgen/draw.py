@@ -194,6 +194,8 @@ class LineSpec:
     y: np.ndarray
     kw: dict              # keyword arguments of ax.plot
     axes: str = "main"    # name of the axes it is drawn on (scene.axes)
+    color_of: int | None = None  # take the color of this curve's first line (a branch takes its curve's)
+    branch: int = 0       # the branch of the curve it draws, 0 for the curve itself
 
 
 @dataclass
@@ -237,14 +239,20 @@ def _draw(scene, spec, fig, ax):
     scene.axes = {"main": ax}
     scene.fire("draw_axes", fig, scene.axes)
     scene.close("draw_axes")
-    handles = [scene.axes[line.axes].plot(line.x, line.y, **line.kw)[0] for line in spec.lines]
-    scene.line_handles = handles
+    handles = []
     seen = set()
-    for line, handle in zip(spec.lines, handles):
+    for line in spec.lines:
+        kw = line.kw if line.color_of is None else {**line.kw, "color": scene.curves[line.color_of].color}
+        handle = scene.axes[line.axes].plot(line.x, line.y, **kw)[0]
+        handles.append(handle)
         if line.curve is not None and line.curve not in seen:
             seen.add(line.curve)
             c = scene.curves[line.curve]
             c.color, c.handle, c.axes_name = to_hex(handle.get_color()), handle, line.axes
+        if line.curve is not None and line.branch:
+            b = scene.curves[line.curve].branches[line.branch - 1]
+            b.color, b.handle, b.axes_name = to_hex(handle.get_color()), handle, line.axes
+    scene.line_handles = handles
     if spec.grid is not None:
         ax.grid(**spec.grid)
     if spec.minorticks:
@@ -341,12 +349,13 @@ def event_points(scene, fig, dpi, size):
     for c in scene.curves:
         if c.index not in drawn:
             continue
-        ax = scene.axes[c.axes_name]
-        for j, ev in enumerate(c.drawn_events):
-            ev.plot_points = event_plot_points(scene, c, ev)
-            for kind, point in ev.plot_points.items():
-                names.append((kind, c.index, j))
-                xy.append(to_pixels(fig, ax, point, dpi, size)[0])
+        for line in c.lines:  # a branch's points are named (kind, curve, event, branch)
+            ax = scene.axes[line.axes_name if line.branch else c.axes_name]
+            for j, ev in enumerate(line.drawn_events):
+                ev.plot_points = event_plot_points(scene, line, ev)
+                for kind, point in ev.plot_points.items():
+                    names.append((kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch))
+                    xy.append(to_pixels(fig, ax, point, dpi, size)[0])
     return {"names": names, "xy": np.array(xy, float).reshape(-1, 2)}
 
 

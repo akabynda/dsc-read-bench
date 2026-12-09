@@ -11,6 +11,7 @@ change what the others draw. A stream is numpy's default generator seeded with t
   [seed, 7, i]          places of the events of curve i on plots with several events or curves
   [seed, 8]             layout of plots with several curves: steps, colors, legend, names
   [seed, 9, i]          sample mass of curve i >= 1
+  [seed, 10, i, b]      noise of branch b of curve i
   [seed, 100, number]   values drawn by mutator `number`
   [seed, 101, number]   whether mutator `number` is applied to the plot (its p)
 """
@@ -51,6 +52,10 @@ def layout(seed):
 
 def curve_mass(seed, i):
     return np.random.default_rng([seed, 9, i])
+
+
+def branch_noise(seed, i, b):
+    return np.random.default_rng([seed, 10, i, b])
 
 
 def mutator_values(seed, number):

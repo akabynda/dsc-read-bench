@@ -223,6 +223,29 @@ class Curve:
     axes_name: str = "main"   # axes of its first line
     extra: dict = field(default_factory=dict)  # values of label columns that mutators declare
     info: dict = field(default_factory=dict)   # values for the per-plot record only
+    # branches: second lines of this curve (a return loop), each a Curve with branch = 1, 2, ... and parent = this
+    branch: int = 0
+    branches: list = field(default_factory=list)
+    parent: object = None
+
+    def add_branch(self, direction, events=()):
+        """A second line of this curve, with its own events (Event objects, drawn or not), direction of recording and
+        noise, and the curve's index, name, color, mass and rate. Unless a mutator sets them, it takes the curve's grid,
+        truth grid, baseline parts, noise size and noise model at the curve stage, and the curve's y_map at the layout
+        stage. Its drawn events get label rows with its branch number. Returns the branch."""
+        b = Curve(self.index, self.noise, self.baseline, count=len(events), direction=direction,
+                  rate_K_per_min=self.rate_K_per_min, mass_mg=self.mass_mg, events=list(events))
+        for j, ev in enumerate(b.events):
+            ev.index = j
+        b.branch, b.parent, b.name = len(self.branches) + 1, self, self.name
+        b.noise_model = None
+        self.branches.append(b)
+        return b
+
+    @property
+    def lines(self):
+        """This curve and its branches, the curve first."""
+        return [self, *self.branches]
 
     @property
     def drawn_events(self):
