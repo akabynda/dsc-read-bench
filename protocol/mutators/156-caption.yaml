@@ -1,0 +1,10 @@
+caption:   # item 156, image stage (step caption)
+  on: false
+  p: 1
+  # Template: the item's two. было: no caption; pictures: "Figure 2. DSC thermogram of …" (caption_2.png).
+  template: ["Figure {n}. DSC thermogram of {substance}.", "Fig. {n}. DSC curves of {substance} and {substance}."]
+  # Figure number. Picture: 2.
+  number: [1, 9]
+  # Lines the caption is set in: one (caption_1.png, 36 px more of 450) or two (caption_2.png, 80 px more). A caption
+  # of the templates has 5 to 9 words and is broken into lines of nearly equal length (never more lines than words).
+  lines: [1, 2]
