@@ -1,0 +1,8 @@
+noise-grain:   # item 25, curve stage
+  on: false
+  p: 1
+  # Full width at half maximum of the smoothing Gaussian in shares of the window width (100 K), the generator's
+  # convention for widths. было: independent points; pictures (dsc_review/demo_src/demos.py smooth() with sd 0.3 K and
+  # 1.25 K): a smoothing Gaussian of FWHM 0.7 K (noise-grain_1.png) and 2.9 K (noise-grain_2.png). Above 0.05
+  # the bumps are as wide as a peak.
+  length: [0.007, 0.03]
