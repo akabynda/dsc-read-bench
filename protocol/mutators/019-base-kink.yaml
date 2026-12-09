@@ -1,0 +1,6 @@
+base-kink:   # item 19, curve stage
+  on: false
+  p: 1
+  # Slope change after a peak: the added line reaches this share of the peak's height over the window's width.
+  # было: none; pictures: about 0.8 (base-kink_1.png) and 1.2 (base-kink_2.png).
+  kink: [0.1, 1.5]
