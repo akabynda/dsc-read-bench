@@ -1,0 +1,8 @@
+sample-name:   # item 122, draw stage
+  on: false
+  p: 1
+  # Where the name stands: a corner inside the axes or outside over them. было: no name; pictures: a corner
+  # (sample-name_1.png) and over the axes (sample-name_2.png). The name is a word of words.substances.
+  place: [corner inside, outside top]
+  # A frame round the name. было: none; pictures: framed (_1) and not (_2).
+  frame: [yes, no]
