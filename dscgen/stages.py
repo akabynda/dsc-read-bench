@@ -10,7 +10,7 @@ from matplotlib.colors import to_hex, to_rgb
 from . import streams
 from ._bench import generator, render
 from .config import KNOBS
-from .draw import DrawSpec, Label, Title
+from .draw import DrawSpec, ExoNote, Label, Title
 from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
 
 
@@ -297,12 +297,13 @@ def layout_prepare(scene):
     spec = DrawSpec(figsize=look["figsize"], grid=look.get("grid"), minorticks=look.get("minorticks", False),
                     tick_params=look.get("tick_params"), facecolor=look.get("facecolor"),
                     xlabel=Label("Temperature", scene.units.x_unit),
-                    ylabel=Label("Heat flow", scene.units.y_unit,
-                                 exo="exo up" if scene.units.exo_up else "exo down"),
+                    ylabel=Label("Heat flow", scene.units.y_unit),
                     title=Title(masses=[c.mass_mg for c in scene.curves],
                                 rates=[c.rate_K_per_min for c in scene.curves],
                                 directions=[c.direction for c in scene.curves], wrap=len(scene.curves) > 1),
                     title_kw={"fontsize": 10})
+    spec.exo = ExoNote(exo_up=scene.units.exo_up)
+    spec.ylabel.exo = spec.exo.label_text = spec.exo.text(90)  # "exo up" or "exo down", as render.draw writes it
     scene.spec = spec
     scene.rules.place_vertically = place_by_steps
     for c in scene.curves:

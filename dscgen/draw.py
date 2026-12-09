@@ -23,6 +23,7 @@ class Label:
     template: str = "{name} ({unit})"     # name with unit
     exo_template: str = "{text}, {exo}"   # what goes before the exo note
     override: str | None = None           # the whole text, if set
+    rotation: float | None = None         # degrees; None: matplotlib's (0 for x, 90 for y)
 
     def text(self):
         if self.override is not None:
@@ -34,6 +35,75 @@ class Label:
         if self.exo:
             text = self.exo_template.format(text=text, exo=self.exo) if text else self.exo
         return text
+
+
+EXO_SIDES = ("exo", "endo", "both")
+EXO_FORMS = ("word", "thin arrow", "hollow arrow", "sign")
+EXO_PLACES = ("label", "inside", "along", "under", "above", "nowhere")
+# Marks for "up" and "down" on the plot, by form and by the way the text runs: 0 horizontal, 90 bottom to top (a
+# rotated y label), 270 top to bottom. A glyph turns with its text, so in a label read bottom to top up is "→".
+EXO_GLYPHS = {"thin arrow": {0: ("↑", "↓"), 90: ("→", "←"), 270: ("←", "→")},
+              "hollow arrow": {0: ("⇧", "⇩"), 90: ("⇨", "⇦"), 270: ("⇦", "⇨")},
+              "sign": {0: ("^", "v"), 90: (">", "<"), 270: ("<", ">")}}
+
+
+def text_turn(rotation):
+    """0, 90 or 270: the way a text at this rotation runs, to the nearest quarter turn (180 counts as 0)."""
+    q = int(round((rotation or 0) / 90)) % 4
+    return {0: 0, 1: 90, 2: 0, 3: 270}[q]
+
+
+@dataclass
+class ExoNote:
+    """Which way heat goes on the plot, from fields. The default, side "exo", form "word", place "label", gives the base
+    label's ", exo up" (or "exo down").
+    side: "exo", "endo" or "both" ("exo up, endo down": the same meaning); words: spelling of each side's word; form:
+    "word" (up/down), "thin arrow", "hollow arrow" or "sign"; with_word: arrow forms keep the word, else one mark
+    pointing where heat is given off; place: "label" (in the y label), "inside" (a corner of the axes, `corner` or the
+    first free one), "along" (inside the axes along the y axis, from its top), "under" (under the x axis, at its right),
+    "above" (above the top of the y axis) or "nowhere"."""
+    exo_up: bool
+    side: str = "exo"
+    words: dict = field(default_factory=lambda: {"exo": "exo", "endo": "endo"})
+    form: str = "word"
+    with_word: bool = True
+    place: str = "label"
+    corner: str | None = None
+    separator: str = ", "
+    label_text: str | None = None  # the y label's exo text as the core set it: a different one there is kept
+
+    def text(self, rotation=0):
+        """The note for a text at this rotation (degrees)."""
+        for value, allowed in ((self.side, EXO_SIDES), (self.form, EXO_FORMS), (self.place, EXO_PLACES)):
+            if value not in allowed:
+                raise ValueError(f"exo note: {value!r} is not one of {allowed}")
+
+        def mark(up):
+            if self.form == "word":
+                return "up" if up else "down"
+            return EXO_GLYPHS[self.form][text_turn(rotation)][0 if up else 1]
+
+        if self.form != "word" and not self.with_word:
+            return mark(self.exo_up)
+        sides = ("exo", "endo") if self.side == "both" else (self.side,)
+        return self.separator.join(f"{self.words[side]} {mark(self.exo_up == (side == 'exo'))}" for side in sides)
+
+
+def draw_exo_note(scene, fig, ax):
+    """The exo note where its place says, when it is not in the label: a text in the group "other"."""
+    from .texts import CORNERS, taken_corners, text_in_corner
+    note = scene.spec.exo
+    if note is None or note.place in ("label", "nowhere"):
+        return None
+    if note.place == "inside":
+        corner = note.corner or next((c for c in CORNERS if c not in taken_corners(scene)), CORNERS[0])
+        return text_in_corner(scene, note.text(0), corner, group="other")
+    where = {"along": dict(xy=(0, 1), xytext=(4, -4), ha="left", va="top", rotation=90),
+             "under": dict(xy=(1, 0), xytext=(0, -30), ha="right", va="top", rotation=0),
+             "above": dict(xy=(0, 1), xytext=(0, 4), ha="center", va="bottom", rotation=0)}[note.place]
+    artist = ax.annotate(note.text(where["rotation"]), xycoords="axes fraction", textcoords="offset points",
+                         annotation_clip=False, **where)
+    return scene.texts.add("other", artist)
 
 
 @dataclass
@@ -99,6 +169,7 @@ class DrawSpec:
     dpi: int = 150
     rc: dict = field(default_factory=dict)  # matplotlib rcParams for the whole drawing
     corners_taken: set = field(default_factory=set)  # corners of the axes already holding a text block
+    exo: ExoNote | None = None        # the exo note from fields; the core sets it at the layout stage
 
 
 def render(scene):
@@ -139,8 +210,16 @@ def _draw(scene, spec, fig, ax):
         ax.legend(**spec.legend)
     scene.fire("draw_curves", fig, scene.axes)
     scene.close("draw_curves")
-    ax.set_xlabel(spec.xlabel.text())
-    ax.set_ylabel(spec.ylabel.text())
+    note = spec.exo
+    if note is not None and spec.ylabel.exo == note.label_text:  # not replaced by a text of its own
+        rotation = 90 if spec.ylabel.rotation is None else spec.ylabel.rotation
+        spec.ylabel.exo = note.text(rotation) if note.place == "label" else None
+    for label, setter in ((spec.xlabel, ax.set_xlabel), (spec.ylabel, ax.set_ylabel)):
+        if label.rotation is None:
+            setter(label.text())
+        else:
+            setter(label.text(), rotation=label.rotation)
+    draw_exo_note(scene, fig, ax)
     if spec.title is not None:
         title = ax.set_title(spec.title.text(), **spec.title_kw)
         if spec.title.wrap:
