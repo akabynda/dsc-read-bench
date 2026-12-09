@@ -12,7 +12,7 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
-                + ["img_W", "img_H", "x_unit", "y_unit", "branch"])
+                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -42,12 +42,41 @@ def inside_image(xy, size):
 
 def final_points(scene):
     """Pixel points after the image stage, by name: ("box_tl",) or (kind, curve, event_number) ->
-    (x, y, inside_box, inside_image)."""
+    (x, y, inside_box, inside_image). inside_box is judged against the box of the point's axes: the main box, or the
+    box of an axes with rows, named ("box_tl", axes)."""
     xy = scene.image.xy
     names = scene.points["names"]
-    box = [xy[names.index((corner,))] for corner in CORNERS]
-    in_box, in_image = inside_box(xy, box), inside_image(xy, scene.image.size)
+    of_axes = scene.points.get("axes", ["main"] * len(names))
+    boxes = {}
+    for a in set(of_axes):
+        key = (lambda corner: (corner,)) if a == "main" else (lambda corner, a=a: (corner, a))
+        if all(key(corner) in names for corner in CORNERS):
+            boxes[a] = [xy[names.index(key(corner))] for corner in CORNERS]
+    in_box = np.array([inside_box(p, boxes.get(a, boxes["main"]))[0] for p, a in zip(xy, of_axes)], bool)
+    in_image = inside_image(xy, scene.image.size)
     return {name: (float(p[0]), float(p[1]), bool(b), bool(i)) for name, p, b, i in zip(names, xy, in_box, in_image)}
+
+
+def axes_columns(scene, name, pts):
+    """The columns that describe the axes a row's curve is drawn on: limits, position, offset text, tick steps, box
+    corners with their flags, axis name and panel. For the main axes the limits and position are those captured as
+    gen_data captures them."""
+    g = scene.geometry
+    a = g["axes"].get(name, g["axes"]["main"]) if "axes" in g else None
+    if name == "main" or a is None:
+        cols = dict(xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
+                    ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
+                    y_offset_text=g["y_offset_text"], x_step=g["x_step"], y_step=g["y_step"])
+        key = lambda corner: (corner,)  # noqa: E731
+    else:
+        cols = dict(xlim0=a["xlim"][0], xlim1=a["xlim"][1], ylim0=a["ylim"][0], ylim1=a["ylim"][1],
+                    ax_left=a["pos"][0], ax_bottom=a["pos"][1], ax_w=a["pos"][2], ax_h=a["pos"][3],
+                    y_offset_text=a["y_offset_text"], x_step=a["x_step"], y_step=a["y_step"])
+        key = lambda corner: (corner, name)  # noqa: E731
+    for corner in CORNERS:
+        cols.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[key(corner)]))
+    meta = scene.axes_meta.get(name, {"panel": 0})
+    return dict(cols, axis=name, panel=meta["panel"])
 
 
 def rows(scene, path, cols):
@@ -59,17 +88,15 @@ def rows(scene, path, cols):
     plot = dict(seed=scene.seed, path=path, n_curves=len(scene.curves), layout=lay.get("layout", ""),
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
                 convention=k["convention"], units=k["units"], style=k["style"],
-                xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
-                ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
-                W=g["size"][0], H=g["size"][1], y_offset_text=g["y_offset_text"], x_step=g["x_step"],
-                y_step=g["y_step"], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
+                W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
                 y_unit=scene.units.y_unit, **scene.extra)
-    for corner in CORNERS:
-        plot.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[(corner,)]))
     out = []
     for c in scene.curves:
         for line in c.lines:  # the curve, then its branches
-            out += line_rows(scene, c, line, plot, pts, cols)
+            axes = line.axes_name if line.branch else c.axes_name
+            if not scene.axes_meta.get(axes, {"rows": True})["rows"]:
+                continue  # a line on an axes without rows (an inset, a zoom)
+            out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols)
     return out
 
 

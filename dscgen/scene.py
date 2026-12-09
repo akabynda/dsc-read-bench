@@ -306,6 +306,7 @@ class Scene:
         self.units = None
         self.spec = None                # draw.DrawSpec
         self.axes = {}                  # name -> matplotlib axes, while drawing
+        self.axes_meta = {}             # name -> {"panel": int, "rows": bool}, while drawing
         self.line_handles = []          # matplotlib lines of spec.lines, in order, once plotted
         self.title_text = None          # the title as drawn, with its line breaks
         from .texts import Texts
@@ -327,6 +328,15 @@ class Scene:
         """True when the plot has several curves or a curve with several events: the rules of gen_multi.py and
         gen_events.py then place and lift events."""
         return len(self.curves) > 1 or any(c.count > 1 for c in self.curves)
+
+    def register_axes(self, name, ax, panel=0, rows=True):
+        """Add an axes to the drawing (from a draw hook or spec.make_figure): curves whose first line is on it get
+        label rows with its name, panel, limits and box when rows is True; with rows False it carries no rows (an
+        inset, a zoom, a neighbour picture) and the rows keep the main axes' columns."""
+        if name in self.axes and self.axes[name] is not ax:
+            raise KeyError(f"an axes named {name!r} is already registered")
+        self.axes[name], self.axes_meta[name] = ax, {"panel": int(panel), "rows": bool(rows)}
+        return ax
 
     def number(self, value, decimals):
         """A number for a text on the plot, in the plot's number style (spec.numbers): decimal comma, minus sign."""

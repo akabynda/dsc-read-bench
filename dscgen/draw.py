@@ -219,6 +219,8 @@ class DrawSpec:
     ticks: dict = field(default_factory=lambda: {"x": numbers.TickChain(), "y": numbers.TickChain()})  # main axes
     limits: dict = field(default_factory=lambda: {"x": AxisLimits(), "y": AxisLimits()})  # main axes
     names: str = "legend"             # where curve names show: a place of NAME_PLACES
+    make_figure: object = None        # f(spec) -> (fig, {name: axes}) with "main"; None: plt.subplots(figsize=...)
+    axes_meta: dict = field(default_factory=dict)  # axes name -> {"panel": int, "rows": bool} for make_figure's axes
 
 
 def render(scene):
@@ -227,16 +229,24 @@ def render(scene):
     The figure is closed whatever happens."""
     spec = scene.spec
     with plt.rc_context(spec.rc):
-        fig, ax = plt.subplots(figsize=spec.figsize)
+        if spec.make_figure is None:
+            fig, ax = plt.subplots(figsize=spec.figsize)
+            made = {"main": ax}
+        else:
+            fig, made = spec.make_figure(spec)
+            ax = made["main"]
         try:
-            return _draw(scene, spec, fig, ax)
+            return _draw(scene, spec, fig, ax, made)
         finally:
             plt.close(fig)
             scene.axes = {}
 
 
-def _draw(scene, spec, fig, ax):
-    scene.axes = {"main": ax}
+def _draw(scene, spec, fig, ax, made):
+    scene.axes, scene.axes_meta = {}, {}
+    for name, axes in made.items():
+        meta = spec.axes_meta.get(name, {})
+        scene.register_axes(name, axes, panel=meta.get("panel", 0), rows=meta.get("rows", True))
     scene.fire("draw_axes", fig, scene.axes)
     scene.close("draw_axes")
     handles = []
@@ -299,6 +309,7 @@ def _draw(scene, spec, fig, ax):
     png = buf.getvalue()
     size = Image.open(io.BytesIO(png)).size
     scene.geometry = capture(fig, ax, size)
+    scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]} for name, a in scene.axes.items()}
     scene.points = event_points(scene, fig, spec.dpi, size)
     return png
 
@@ -321,6 +332,16 @@ def capture(fig, ax, size):
                 x_step=float(xt[1] - xt[0]), y_step=float(yt[1] - yt[0]))
 
 
+def axes_geometry(ax):
+    """Limits, position (figure fractions), offset text and tick steps of any axes (None when it has under two
+    ticks)."""
+    xt, yt = ax.get_xticks(), ax.get_yticks()
+    return dict(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=ax.get_position().bounds,
+                y_offset_text=ax.yaxis.get_offset_text().get_text(),
+                x_step=float(xt[1] - xt[0]) if len(xt) > 1 else None,
+                y_step=float(yt[1] - yt[0]) if len(yt) > 1 else None)
+
+
 def fraction_to_pixels(frac, fig, dpi, size):
     """Figure fractions -> pixels of the saved image. Agg draws the figure at figsize·dpi pixels (a float) on a canvas
     truncated to whole pixels, with the figure's bottom at the canvas's bottom row: x = fx·W_f, y = H_img − fy·H_f."""
@@ -340,11 +361,16 @@ def event_points(scene, fig, dpi, size):
     (peaks) or its Tg point (steps), on the axes of the curve's first line. Every y comes through the curve's y_map:
     peak top and Tg on the noise-free curve, the onset on the curve without this event (its extended baseline), where
     the tangent of the construction meets it. The plot-unit points are kept in event.plot_points."""
-    names = []
-    x0, y0, w, h = scene.axes["main"].get_position().bounds
-    corners = [("box_tl", (x0, y0 + h)), ("box_tr", (x0 + w, y0 + h)), ("box_br", (x0 + w, y0)), ("box_bl", (x0, y0))]
-    xy = list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
-    names += [(name,) for name, _ in corners]
+    names, xy, of_axes = [], [], []
+    for axes_name, a in scene.axes.items():  # the main box, named ("box_tl",); boxes of other axes with rows,
+        if axes_name != "main" and not scene.axes_meta[axes_name]["rows"]:  # named ("box_tl", axes)
+            continue
+        x0, y0, w, h = a.get_position().bounds
+        corners = [("box_tl", (x0, y0 + h)), ("box_tr", (x0 + w, y0 + h)), ("box_br", (x0 + w, y0)),
+                   ("box_bl", (x0, y0))]
+        xy += list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
+        names += [(name,) if axes_name == "main" else (name, axes_name) for name, _ in corners]
+        of_axes += [axes_name] * 4
     drawn = {line.curve for line in scene.spec.lines if line.curve is not None}
     for c in scene.curves:
         if c.index not in drawn:
@@ -356,7 +382,8 @@ def event_points(scene, fig, dpi, size):
                 for kind, point in ev.plot_points.items():
                     names.append((kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch))
                     xy.append(to_pixels(fig, ax, point, dpi, size)[0])
-    return {"names": names, "xy": np.array(xy, float).reshape(-1, 2)}
+                    of_axes.append(line.axes_name if line.branch else c.axes_name)
+    return {"names": names, "xy": np.array(xy, float).reshape(-1, 2), "axes": of_axes}
 
 
 def event_plot_points(scene, c, ev):
