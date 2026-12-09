@@ -1,0 +1,14 @@
+return-loop:   # item 37, events stage
+  on: false
+  p: 1
+  # Φ: gap between the lines, in heights of the curve's highest event. было: no return line. Picture
+  # (return-loop_1.png): about 0.55; real loops (survey other-19-fig-2-f2-a) about 0.7 to 2.
+  gap: [0.3, 2.0]
+  # Δ: shift of the return line's events, as a share of each event's free path to the window's edge. Picture: about
+  # 0.2 (the melting peak at 165 °C comes back at 153 °C); real loops: crystallization 10 to 25 K below melting.
+  shift: [0.05, 0.3]
+  # L: length over which the lines meet, in shares of the window's width. Picture: about 0.2; real loops meet
+  # within a few percent of the window.
+  length: [0.02, 0.2]
+  # Start of the loop: the item's list. Picture: closed; real loops: both.
+  start: [closed, open]
