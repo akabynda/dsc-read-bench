@@ -1,0 +1,5 @@
+stretch:   # item 153, image stage (step geometry)
+  on: false
+  p: 1
+  # Factor of the width. было: 1; pictures: 0.65 (stretch_1.png, 700 px to 455) and 1.4 (stretch_2.png, 979 px).
+  factor: [0.65, 1.4]
