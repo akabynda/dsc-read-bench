@@ -1,0 +1,7 @@
+exo-arrow:   # item 85, draw stage
+  on: false
+  p: 1
+  # How the side is shown: the item's list (words up/down, thin arrow, hollow arrow, sign). было: words up/down.
+  form: [word, thin arrow, hollow arrow, sign]
+  # Whether an arrow keeps the word exo or endo: the item's list; a sign always keeps it. было: with the word.
+  with_word: [with word, without word]
