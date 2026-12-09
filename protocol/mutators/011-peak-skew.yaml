@@ -1,0 +1,6 @@
+peak-skew:   # item 11, events stage
+  on: false
+  p: 1
+  # Share of the width at half height before the top. было: 0.47 to 0.5 (a Gaussian, or a tail to the right with
+  # skew 0.3 to 1, shapes.half_widths); pictures: 0.85 (peak-skew_1.png) and 0.15 (peak-skew_2.png).
+  share: [0.15, 0.85]
