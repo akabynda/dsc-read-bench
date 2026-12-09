@@ -1,0 +1,94 @@
+"""Item 29, line-breaks: short pieces of each curve's drawn line are not drawn. Only the drawn line is cut, in the layout
+stage's `layout_done` callback: the curve's data, the right answers, the label rows and the pixel points are not touched,
+so a point that falls into a break is still recorded; the columns `onset_in_break`, `peak_in_break` and `tg_in_break`
+tell which points do. The axes keep the limits of the whole curve."""
+import numpy as np
+
+from ..mutator import Mutator
+from ..params import FloatRange, IntRange
+from ..scene import PlotFailed
+
+
+def place_breaks(rng, start, end, lengths):
+    """Breaks of the given lengths (K) at random places of [start, end], in order of the lengths, not overlapping: the
+    room left is split by sorted uniform numbers. Returns [(a, b)], ascending. If they do not all fit they are packed
+    from the start and cut at `end`."""
+    free = max(end - start - sum(lengths), 0.0)
+    gaps, before = [], 0.0
+    for u, d in zip(np.sort(rng.uniform(0, free, len(lengths))), lengths):
+        a = start + u + before
+        gaps.append((a, min(a + d, end)))
+        before += d
+    return gaps
+
+
+def cut_line(x, y, gaps):
+    """The line (x ascending) without the open intervals `gaps`, sorted and not overlapping. The line is cut exactly at
+    each end of a break (a point is added by linear interpolation), and the pieces are joined by NaN, which matplotlib
+    does not draw."""
+    if not np.all(np.diff(x) > 0):  # not a left-to-right line: hide the points inside the breaks, nothing more
+        y = y.copy()
+        for a, b in gaps:
+            y[(x > a) & (x < b)] = np.nan
+        return x, y
+    xs, ys = [], []
+    edges = [x[0]] + [v for gap in gaps for v in gap] + [x[-1]]
+    for a, b in zip(edges[0::2], edges[1::2]):
+        if b <= a:
+            continue
+        inside = x[(x > a) & (x < b)]
+        piece = np.concatenate([[a], inside, [b]])
+        if xs:
+            xs.append(np.array([np.nan]))
+            ys.append(np.array([np.nan]))
+        xs.append(piece)
+        ys.append(np.interp(piece, x, y))
+    if not xs:  # the breaks cover the whole line
+        return x[:0], y[:0]
+    return np.concatenate(xs), np.concatenate(ys)
+
+
+def check(settings):
+    a, b = settings["number"][1], settings["length"][1]
+    if a * b >= 1:
+        return f"the breaks together must be shorter than the curve: B of number {a} times B of length {b:g} is {a * b:g} ≥ 1"
+
+
+def apply(scene, m):
+    w, to_x = scene.window, scene.units.x
+    cuts = []
+    for c in scene.curves:
+        lengths = [m.draw("length") * w.width for _ in range(m.draw("number"))]
+        if sum(lengths) >= c.T[-1] - c.T[0]:  # a coarse grid (item 27) can be shorter than the window
+            raise PlotFailed(f"curve {c.index}: breaks of {sum(lengths):.3g} K hide the whole recorded curve")
+        gaps = place_breaks(m.rng, c.T[0], c.T[-1], lengths)
+        m.record("gaps_C", gaps, into=c)
+        for ev in c.drawn_events:  # right answers are known: which of this event's points are in a break
+            for kind in ("onset", "peak", "tg"):
+                t = ev.truth[f"{kind}_C"]
+                ev.extra[f"{kind}_in_break"] = None if t is None else int(any(a < t < b for a, b in gaps))
+        cuts.append((c, [(to_x(a), to_x(b)) for a, b in gaps]))
+    kept = []
+
+    def cut(scene):
+        for c, gaps in cuts:
+            for line in scene.spec.lines:
+                if line.curve != c.index:
+                    continue
+                kept.append((line, line.x, line.y))
+                line.x, line.y = cut_line(np.asarray(line.x, float), np.asarray(line.y, float), gaps)
+
+    def pin_limits(scene, fig, axes):
+        # the axes autoscale to the data they are given: give them the whole curve first
+        for line, x, y in kept:
+            axes[line.axes].update_datalim(np.column_stack([x, y]))
+
+    scene.on("layout_done", cut)
+    scene.on("draw_axes", pin_limits)
+
+
+MUTATOR = Mutator(
+    number=29, key="line-breaks", stage="layout", title="Breaks in the line", apply=apply, check=check,
+    columns=("onset_in_break", "peak_in_break", "tg_in_break"),
+    params={"number": IntRange(lo=1), "length": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True)},
+)
