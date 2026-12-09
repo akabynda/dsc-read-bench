@@ -103,8 +103,9 @@ def rows(scene, path, cols):
 
 def noise_sigma(line):
     """The noise sd of a curve (or branch) as the curve stage set it, as a share of the height of its curve's highest
-    event: 0.005, 0.02 or 0.05 for the base knob levels."""
-    return line.noise_sd / (line.parent or line).highest.height
+    event: 0.005, 0.02 or 0.05 for the base knob levels. Rounded to 12 significant digits: the sd is the share times
+    the height, and dividing back loses the last bit (0.05000000000000001)."""
+    return float(f"{line.noise_sd / (line.parent or line).highest.height:.12g}")
 
 
 def line_rows(scene, c, line, plot, pts, cols):
