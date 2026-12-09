@@ -307,13 +307,14 @@ def _names(scene, m):
     scene.spec.names = m.draw("place")
 
     def keep(scene, fig, axes):
-        legend = axes["main"].get_legend()
+        legend = next((a.get_legend() for a in axes.values() if a.get_legend() is not None), None)
         scene.info["legend"] = legend is not None
         scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
         scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
         scene.info["owners"] = [scene.texts.owner(t)[0] for t in scene.texts.artists("curve names")]
         scene.info["name_boxes"] = [box for _, box in scene.texts.boxes("curve names", fig)] if legend is None else []
         scene.info["axes_box"] = tuple(float(v) for v in axes["main"].get_position().extents)
+        scene.info["offsets"] = [float(t.xyann[1]) for t in scene.texts.artists("curve names")] if legend is None else []
     scene.on("draw_final", keep)
 
 
@@ -424,6 +425,103 @@ def _late_start(scene, m):
         c.T = c.T[c.T >= c.T[0] + 10]
 
 
+def _twin_diagonals(scene, m):
+    """Magenta diagonals on the right axis (test-right-axis), crossing every corner a legend may take; the legend box
+    (figure fractions) and the name of the legend's axes go to scene.info."""
+    def draw(scene, fig, axes):
+        for ys in ((0, 1), (1, 0)):
+            axes["right"].plot((0, 1), ys, transform=axes["right"].transAxes, color="#ff00ff", lw=3)
+
+    def keep(scene, fig, axes):
+        legend = next((a.get_legend() for a in axes.values() if a.get_legend() is not None), None)
+        to_frac = fig.transFigure.inverted().transform
+        scene.info["legend_box"] = None if legend is None else to_frac(legend.get_window_extent().get_points()).tolist()
+        scene.info["legend_on"] = None if legend is None else next(k for k, a in axes.items() if a is legend.axes)
+    scene.on("draw_curves", draw)
+    scene.on("draw_final", keep)
+
+
+def _panels(scene, m):
+    """The figure's grid of panels, rows by columns as the options say."""
+    scene.grid = (m.draw("rows"), m.draw("cols"))
+
+
+def _tick_size(scene, m):
+    """A size of the tick numbers; the size drawn and the sizes on the panel's axes go to scene.info."""
+    scene.info["size"] = size = m.draw("size")
+    scene.texts.style("tick numbers", fontsize=size)
+
+    def keep(scene, fig, axes):
+        ticks = scene.texts.artists("tick numbers")
+        scene.info["drawn_sizes"] = sorted({t.get_fontsize() for t in ticks if t.get_text()})
+    scene.on("draw_final", keep)
+
+
+def _panel_fails(scene, m):
+    """Panels after the first cannot be made on their first `tries` streams."""
+    if scene.panel and scene.attempt < m.draw("tries"):
+        raise PlotFailed(f"panel {scene.panel} on try {scene.attempt}")
+
+
+def _image_column(scene, m):
+    scene.extra["t_image"] = scene.image.size[0]
+
+
+def _corner_by_legend(scene, m):
+    """Two texts in the legend's corner, placed before the legend (draw_axes) or after it (draw_curves), as the option
+    says; the corner, the legend box and the texts' boxes (figure fractions) go to scene.info."""
+    from dscgen.texts import text_in_corner
+
+    def place(scene, fig, axes):
+        loc = scene.spec.legend["loc"] if scene.spec.legend else None
+        corner = loc if loc in ("upper left", "upper right", "lower left", "lower right") else "upper left"
+        scene.info["corner"] = corner
+        text_in_corner(scene, "(a)", corner)
+        text_in_corner(scene, "second", corner)
+
+    def keep(scene, fig, axes):
+        legend = next((a.get_legend() for a in axes.values() if a.get_legend() is not None), None)
+        to_frac = fig.transFigure.inverted().transform
+        box = None if legend is None else to_frac(legend.get_window_extent().get_points()).ravel().tolist()
+        scene.info["legend_box"] = box
+        scene.info["corner_boxes"] = [box for _, box in scene.texts.boxes("corner texts", fig)]
+        scene.info["axes_box"] = list(axes["main"].get_position().extents)
+    scene.on(m.draw("when"), place)
+    scene.on("draw_final", keep)
+
+
+def _legend_on_event(scene, m):
+    """The legend, when there is one, centered on the top (peak or Tg) of curve 0's first drawn event."""
+    from dscgen.draw import event_plot_points
+
+    def anchor(scene, fig, axes):
+        if scene.spec.legend:
+            c = scene.curves[0]
+            ev = c.drawn_events[0]
+            xy = event_plot_points(scene, c, ev)["tg" if ev.is_step else "peak"]
+            scene.spec.legend = {**scene.spec.legend, "loc": "center", "bbox_to_anchor": xy,
+                                 "bbox_transform": axes["main"].transData}
+            scene.info["under_legend"] = ("tg" if ev.is_step else "peak", 0, 0)
+    scene.on("draw_axes", anchor)
+
+
+def _cover(scene, m):
+    """A registered text over the top (peak or Tg) of curve 0's first drawn event."""
+    from dscgen.draw import event_plot_points
+
+    def place(scene, fig, axes):
+        c = scene.curves[0]
+        ev = c.drawn_events[0]
+        xy = event_plot_points(scene, c, ev)["tg" if ev.is_step else "peak"]
+        scene.texts.add("other", axes[c.axes_name].annotate("COVER", xy=xy, ha="center", va="center", fontsize=20))
+        scene.info["covered"] = ("tg" if ev.is_step else "peak", 0, 0)
+    scene.on("draw_curves", place)
+
+
+def _invert_x(scene, m):
+    scene.spec.limits["x"].inverted = True
+
+
 def _printed(scene, m):
     """Printed numbers changed through y_map, as the option says: plus 100, or the other sign with the axis inverted."""
     how = m.draw("how")
@@ -487,12 +585,25 @@ TEST_MUTATORS = [
     Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
     Mutator(9042, "test-late-start", "curve", {}, _late_start),
     Mutator(9043, "test-printed", "layout", {"how": Choice(("offset", "sign"))}, _printed),
+    Mutator(9045, "test-invert-x", "layout", {}, _invert_x),
+    Mutator(9046, "test-twin-diagonals", "draw", {}, _twin_diagonals),
+    Mutator(9047, "test-panels", "plot", {"rows": IntRange(lo=1), "cols": IntRange(lo=1)}, _panels, shared=True),
+    Mutator(9048, "test-shared-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size, shared=True),
+    Mutator(9051, "test-own-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size),
+    Mutator(9053, "test-cover", "draw", {}, _cover),
+    Mutator(9054, "test-legend-on-event", "draw", {}, _legend_on_event),
+    Mutator(9052, "test-corner-legend", "draw", {"when": Choice(("draw_axes", "draw_curves"))}, _corner_by_legend),
+    Mutator(9049, "test-panel-fails", "events", {"tries": IntRange(lo=0)}, _panel_fails),
+    Mutator(9050, "test-image-column", "image", {}, _image_column, columns=("t_image",)),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
                  "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
                  "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]},
-                 "test-printed": {"how": ["offset"]}, "test-texts": {"rotation": [0]}}
+                 "test-printed": {"how": ["offset"]}, "test-texts": {"rotation": [0]},
+                 "test-panels": {"rows": [2, 2], "cols": [2, 2]}, "test-shared-size": {"size": [5, 15]},
+                 "test-own-size": {"size": [5, 15]}, "test-corner-legend": {"when": ["draw_curves"]},
+                 "test-panel-fails": {"tries": [2, 2]}}
 
 
 @contextlib.contextmanager

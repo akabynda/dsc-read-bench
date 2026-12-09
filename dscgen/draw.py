@@ -182,9 +182,9 @@ NAME_PLACES = ("legend", "none", "start", "end", "custom")
 
 
 def draw_names(scene, ax):
-    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set; "none"; "start" or
-    "end", a text at each named curve's start or end of recording (group "curve names"); "custom", none drawn by the
-    core, for a mutator that draws them itself."""
+    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set (on legend_axes: the
+    main axes or the last of its twins); "none"; "start" or "end", a text at each named curve's start or end of
+    recording (group "curve names"); "custom", none drawn by the core, for a mutator that draws them itself."""
     from .texts import text_at_curve
     spec = scene.spec
     if spec.names not in NAME_PLACES:
@@ -192,7 +192,7 @@ def draw_names(scene, ax):
     if spec.names == "legend":
         if spec.legend is not None:
             handles, labels = legend_entries(scene)
-            legend = ax.legend(handles, labels, **spec.legend)
+            legend = legend_axes(scene, ax).legend(handles, labels, **spec.legend)
             of = {id(h): line.curve for h, line in zip(scene.line_handles, spec.lines)}
             for text, h in zip(legend.get_texts(), handles):  # each name belongs to its line's curve
                 scene.texts.own(text, of[id(h)])
@@ -200,6 +200,16 @@ def draw_names(scene, ax):
         for c in scene.curves:
             if c.name:
                 text_at_curve(scene, c, c.name, spec.names, color=c.color)
+
+
+def legend_axes(scene, ax):
+    """The axes the legend of the main axes goes on: the main axes, or the last of its twins (axes of the drawing on
+    the same box, such as a right axis, drawn after it at the same z-order), so no curve is drawn over the legend. Its
+    place in the box is the same."""
+    box = ax.get_position().bounds
+    mine = [a for a in scene.axes.values() if a is not ax]
+    twins = [a for a in ax.figure.axes if any(a is m for m in mine) and a.get_position().bounds == box]
+    return twins[-1] if twins else ax
 
 
 def legend_entries(scene):
@@ -258,13 +268,44 @@ def render(scene):
             fig, made = spec.make_figure(spec)
             ax = made["main"]
         try:
-            return _draw(scene, spec, fig, ax, made)
+            _draw_panel(scene, spec, fig, ax, made)
+            return _finish([scene], fig, spec.dpi)
         finally:
             plt.close(fig)
             scene.axes = {}
 
 
-def _draw(scene, spec, fig, ax, made):
+def render_panels(figure):
+    """Draw the panels of a figure (figure.panels, panel 0 first) row by row into one figure of panel 0's figsize times
+    (columns, rows), save it once, and record each panel's geometry and points. Each panel is drawn as render draws a
+    plot, on its own cell; tight_layout, the draw_final hooks and the saving are the figure's. The figure is drawn
+    under panel 0's spec.rc, each panel's artists also under its own. Returns the PNG bytes; closes the figure."""
+    rows, cols = figure.grid
+    scenes = figure.panels
+    if any(s.spec.make_figure is not None for s in scenes):
+        raise ValueError("a figure with panels draws each panel on its cell; spec.make_figure cannot be used with it")
+    spec = figure.spec
+    width, height = spec.figsize
+    with plt.rc_context(spec.rc):
+        fig = plt.figure(figsize=(width * cols, height * rows))
+        try:
+            for scene in scenes:
+                with plt.rc_context(scene.spec.rc):
+                    ax = fig.add_subplot(rows, cols, scene.panel + 1)
+                    _draw_panel(scene, scene.spec, fig, ax, {"main": ax})
+                if any(meta["panel"] for meta in scene.axes_meta.values()):
+                    raise ValueError(f"panel {scene.panel}: in a figure with panels an axes' panel is that of its "
+                                     f"panel; register the axes of a panel with panel=0")
+            return _finish(scenes, fig, spec.dpi)
+        finally:
+            plt.close(fig)
+            for scene in scenes:
+                scene.axes = {}
+
+
+def _draw_panel(scene, spec, fig, ax, made):
+    """One scene's drawing on its axes, up to the draw_labels hooks and the text styles: everything before the
+    figure's tight_layout."""
     scene.axes, scene.axes_meta = {}, {}
     for name, axes in made.items():
         meta = spec.axes_meta.get(name, {})
@@ -317,22 +358,32 @@ def _draw(scene, spec, fig, ax, made):
                 title.set_text(text)
                 return title.get_window_extent(renderer).width
 
-            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width))
+            cols = scene.panels[0].grid[1] if len(scene.panels) > 1 else 1  # a panel is a column's width
+            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width / cols))
         scene.title_text = title.get_text()
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")
     scene.texts.apply_styles()
+
+
+def _finish(scenes, fig, dpi):
+    """The figure's tight_layout, then each scene's texts kept apart, draw_final hooks and text styles; the figure saved
+    once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
     fig.tight_layout()
-    scene.fire("draw_final", fig, scene.axes)
-    scene.close("draw_final")
-    scene.texts.apply_styles()
+    for scene in scenes:
+        scene.texts.separate(fig)
+        scene.fire("draw_final", fig, scene.axes)
+        scene.close("draw_final")
+        scene.texts.apply_styles()
     buf = io.BytesIO()
-    fig.savefig(buf, dpi=spec.dpi, format="png")
+    fig.savefig(buf, dpi=dpi, format="png")
     png = buf.getvalue()
     size = Image.open(io.BytesIO(png)).size
-    scene.geometry = capture(fig, ax, size)
-    scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]} for name, a in scene.axes.items()}
-    scene.points = event_points(scene, fig, spec.dpi, size)
+    for scene in scenes:
+        scene.geometry = capture(fig, scene.axes["main"], size)
+        scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
+                                  for name, a in scene.axes.items()}
+        scene.points = add_covers(scene, fig, dpi, size, event_points(scene, fig, dpi, size))
     return png
 
 
@@ -378,6 +429,40 @@ def to_pixels(fig, ax, xy, dpi, size):
     """Data coordinates of `ax` -> pixels of the saved image (see the module docstring)."""
     disp = ax.transData.transform(np.asarray(xy, float).reshape(-1, 2))
     return fraction_to_pixels(fig.transFigure.inverted().transform(disp), fig, dpi, size)
+
+
+def cover_boxes(scene, fig):
+    """Boxes (display pixels) drawn over the plot that may hide a point: every legend, every axes without rows (an
+    inset) and every registered text drawn (scene.texts' own, of every group). Call after the final layout."""
+    from matplotlib.transforms import Bbox
+    renderer = fig.canvas.get_renderer()
+    boxes = [a.get_legend().get_window_extent(renderer) for a in scene.axes.values()
+             if a.get_legend() is not None and a.get_legend().get_visible()]
+    boxes += [a.get_window_extent(renderer) for name, a in scene.axes.items() if not scene.axes_meta[name]["rows"]]
+    for group in scene.texts._added.values():
+        for artist in group:
+            if artist.get_visible() and artist.get_text():
+                box = artist.get_window_extent(renderer)
+                if not np.array_equal(box.get_points(), Bbox.unit().get_points()):  # an annotation not drawn
+                    boxes.append(box)
+    return boxes
+
+
+def add_covers(scene, fig, dpi, size, points):
+    """points with the corners of each cover box (cover_boxes) in pixels of the saved image, named ("cover_tl", k),
+    ("cover_tr", k), ("cover_br", k), ("cover_bl", k): the image stage moves them with the other points, and a
+    point's `covered` flag is judged on the final image (labels.covered_points)."""
+    boxes = cover_boxes(scene, fig)
+    if not boxes:
+        return points
+    to_frac = fig.transFigure.inverted().transform
+    names, xy, of_axes = list(points["names"]), [points["xy"]], list(points["axes"])
+    for k, b in enumerate(boxes):
+        corners = [(b.x0, b.y1), (b.x1, b.y1), (b.x1, b.y0), (b.x0, b.y0)]  # tl, tr, br, bl on the screen
+        xy.append(fraction_to_pixels(to_frac(np.array(corners, float)), fig, dpi, size))
+        names += [(f"cover_{corner}", k) for corner in ("tl", "tr", "br", "bl")]
+        of_axes += ["main"] * 4
+    return {**points, "names": names, "xy": np.concatenate(xy).reshape(-1, 2), "axes": of_axes}
 
 
 def event_points(scene, fig, dpi, size):

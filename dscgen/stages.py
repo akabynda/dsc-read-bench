@@ -17,16 +17,19 @@ from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
 # ---------------------------------------------------------------- plot: knob levels, mass, number of curves
 
 def plot_prepare(scene):
-    scene.knobs = draw_knobs(scene.seed, scene.cfg.base)
-    scene.mass_mg = render.sample_mass_mg(scene.seed)
+    scene.knobs = draw_knobs(scene.key, scene.cfg.base)
+    if scene.panel:
+        scene.knobs["style"] = scene.panels[0].knobs["style"]  # the look is the figure's
+    own = scene.key is scene.seed  # the plot's own streams: the benchmark's own mass function
+    scene.mass_mg = render.sample_mass_mg(scene.seed) if own else sample_mass(streams.mass(scene.key))
     scene.rate_K_per_min = render.HEATING_RATE_K_PER_S * 60
     scene.n_curves = 1
-    scene.base_rng = streams.base(scene.seed)
+    scene.base_rng = streams.base(scene.key)
 
 
 def draw_knobs(seed, allowed):
     """Knob levels as gen_data.factors draws them. A knob whose list the config narrows is drawn again, from the allowed
-    levels, on a stream of its own, so the other knobs keep their draws."""
+    levels, on a stream of its own, so the other knobs keep their draws. seed: the plot seed or a panel's key."""
     rng = streams.knobs(seed)
     knobs = {name: str(rng.choice(levels)) for name, levels in KNOBS.items()}
     for k, (name, levels) in enumerate(KNOBS.items()):
@@ -48,10 +51,10 @@ def plot_execute(scene):
     scene.curves = [Curve(0, scene.knobs["noise"], scene.knobs["baseline"], rate_K_per_min=scene.rate_K_per_min,
                           mass_mg=scene.mass_mg)]
     for i in range(1, scene.n_curves):
-        rng = streams.curve_knobs(scene.seed, i)
+        rng = streams.curve_knobs(scene.key, i)
         scene.curves.append(Curve(i, str(rng.choice(scene.cfg.base["noise"])),
                                   str(rng.choice(scene.cfg.base["baseline"])), rate_K_per_min=scene.rate_K_per_min,
-                                  mass_mg=sample_mass(streams.curve_mass(scene.seed, i))))
+                                  mass_mg=sample_mass(streams.curve_mass(scene.key, i))))
 
 
 # ---------------------------------------------------------------- events: draw, place, lift
@@ -90,9 +93,9 @@ def draw_events(scene, curve):
     for j in range(max(curve.count, 1)):
         if curve.index == 0 and j == 0:
             # redraws of the base event take a stream of their own, so the base noise keeps its draws
-            ev = new_event(scene, curve, 0, scene.knobs["event"], scene.base_rng, streams.event(scene.seed, 0, 0))
+            ev = new_event(scene, curve, 0, scene.knobs["event"], scene.base_rng, streams.event(scene.key, 0, 0))
         else:
-            rng = streams.event(scene.seed, curve.index, j)
+            rng = streams.event(scene.key, curve.index, j)
             ev = new_event(scene, curve, j, str(rng.choice(scene.cfg.base["event"])), rng, rng)
         curve.events.append(ev)
 
@@ -123,7 +126,7 @@ def place_side_by_side(scene, curve):
         raise PlotFailed(f"curve {curve.index}: {len(curve.events)} events did not fit side by side in the "
                          f"{w.width:g} K window in {r.max_tries} draws")
     x = w.mid - w.width / 2 + r.margin_K
-    gaps = streams.placement(scene.seed, curve.index).dirichlet(np.ones(len(curve.events) + 1)) * free
+    gaps = streams.placement(scene.key, curve.index).dirichlet(np.ones(len(curve.events) + 1)) * free
     for ev, (left, right), gap in zip(curve.events, reaches, gaps):
         ev.p["event_C"] = x + gap + left
         x = ev.p["event_C"] + right
@@ -179,7 +182,7 @@ def curve_prepare(scene):
         owner = c.highest.p
         c.baseline_parts = [QuadraticBaseline(owner["offset"], owner["slope"], owner["bow"], w.mid, w.width / 2)]
         c.noise_sd = owner["noise_sd"]
-        c.noise_rng = scene.base_rng if c.index == 0 else streams.noise(scene.seed, c.index)
+        c.noise_rng = scene.base_rng if c.index == 0 else streams.noise(scene.key, c.index)
         scene.fire("curve_prepared", c)  # a curve part tied to an event (drawn at the events stage) joins here
 
 
@@ -223,7 +226,7 @@ def branch_defaults(scene, b):
     if b.noise_model is None:
         b.noise_model = c.noise_model
     if b.noise_rng is None:
-        b.noise_rng = streams.branch_noise(scene.seed, c.index, b.branch)
+        b.noise_rng = streams.branch_noise(scene.key, c.index, b.branch)
 
 
 def build_curve(scene, c):
@@ -343,7 +346,7 @@ def layout_prepare(scene):
         scene.layout = {}
         return
     # Several curves: gen_multi's rules, drawn on the layout stream in a fixed order whatever is used later.
-    rng = streams.layout(scene.seed)
+    rng = streams.layout(scene.key)
     layout = str(rng.choice(tuple(LAYOUTS)))
     mode = str(rng.choice(COLOR_MODES))
     legend = bool(rng.random() < 0.5)
