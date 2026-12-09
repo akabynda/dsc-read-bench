@@ -1,0 +1,13 @@
+event-arrow:   # item 115, draw stage
+  on: false
+  p: 1
+  # Every event, or one at random on each curve. было: no arrows; pictures: every event.
+  events: [all, one per curve]
+  # An arrow or a plain line. было: none; pictures: arrows (event-arrow_1.png) and lines (event-arrow_2.png).
+  kind: [arrow, line]
+  # Where it comes from, on the screen. было: none; pictures: from the side each event faces (above an upward peak,
+  # below a downward one). All four sides of the item.
+  side: [top, bottom, left, right]
+  # Length, share of the axes' height. было: none; pictures: about 0.1 of the axes' height; half to one and a half
+  # times that, a proposal.
+  length: [0.05, 0.15]
