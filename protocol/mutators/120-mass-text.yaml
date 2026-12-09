@@ -1,0 +1,5 @@
+mass-text:   # item 120, draw stage
+  on: false
+  p: 1
+  # How the mass is written. было: no mass inside the axes; picture: "m = 5.2 mg" (mass-text_1.png). The item's three.
+  form: ["{m} mg", "m = {m} mg", "Sample mass: {m} mg"]
