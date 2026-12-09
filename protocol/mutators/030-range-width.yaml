@@ -1,0 +1,9 @@
+range-width:   # item 30, events stage
+  on: false
+  p: 1
+  # Window width, K. было: 100 K; pictures: 30 K (range-width_1.png) and 400 K (range-width_2.png). In 18 real panels
+  # of the survey set the windows were 27 to 800 K wide, about 220 K in the middle; wide ones sit at high
+  # temperatures. Up to 400 K the window starts above -273 °C and its axis stays above 0 K with the base middle
+  # (fails from about 513 K) and with range-place's middle from -50 °C. Below 10 K the narrowest events span fewer
+  # than 20 points of the 0.01 K truth grid.
+  width: [30, 400]
