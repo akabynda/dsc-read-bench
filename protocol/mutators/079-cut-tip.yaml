@@ -1,0 +1,9 @@
+cut-tip:   # item 79, draw stage
+  on: false
+  p: 1
+  # Where the cutting edge lies, in shares of the way from the median of the curve to its farthest point on that side.
+  # было: no cut, the edge beyond the farthest point with a 0.05 margin. Pictures: about 0.85 (cut-tip_1.png) and 0.56
+  # (cut-tip_2.png). A curve cut by the frame in 20 of 198 real panels of the survey.
+  share: [0.55, 0.9]
+  # Side of the frame that cuts: the item's list. Pictures: the bottom, where the melting peak points.
+  side: [top, bottom]
