@@ -102,7 +102,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 
 ## Outputs
 
-`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points), `failed.csv` (seed and reason of each plot that raised `PlotFailed`; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
+`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list), `failed.csv` (seed and reason of each plot that raised `PlotFailed`; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
 
 | Columns | Meaning |
 |:---|:---|
@@ -114,6 +114,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
+| `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
 | `axis`, `panel` | the axes the row's curve is drawn on (`main` by default) and its panel (0); the limit, position, tick and box columns are that axes' |
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
