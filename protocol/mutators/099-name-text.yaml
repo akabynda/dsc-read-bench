@@ -1,0 +1,9 @@
+name-text:   # item 99, layout stage
+  on: false
+  p: 1
+  # Kind of curve names, one for the plot. было: Curve 1, Sample A or 1; pictures: letters (name-text_1.png),
+  # compositions (name-text_2.png) and times (names-heading_1.png); the item's list.
+  kind: [letter, number, substance, composition, time]
+  # Integers of compositions (wt%) and times (min). Pictures: 10, 20, 40 wt% and 0, 10, 60 min. Up to 100, the limit
+  # for compositions; the interval holds 101 integers, more than the 15 curves curve-count draws at most.
+  numbers: [0, 100]
