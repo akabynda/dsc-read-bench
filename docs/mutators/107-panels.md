@@ -1,0 +1,5 @@
+# 107 `panels`: several plots in one figure
+
+The figure holds several plots, panels, in rows and columns: the number of rows is drawn from the integer interval `rows` = [A, B] and the number of columns from `cols` = [A, B], each with 1 ≤ A ≤ B, so that there are at least two panels (rows are drawn from the values that some number of columns makes two panels with, then columns from those that make two panels with them). Each panel's curves, events, axes and texts are drawn on its own; the look of the figure and the mutators declared shared, such as fonts, are the same in every panel. The figure grows by the columns and rows, so each panel keeps a single plot's size, and the image changes act on the whole figure. A panel that cannot be made is made again on another draw, up to 5 times; then the figure is skipped. A figure takes about one plot's time per panel.
+
+Every event of every panel gets its own label row; the `panel` column holds the panel's number, row by row from 0, and the axes columns are that panel's.
