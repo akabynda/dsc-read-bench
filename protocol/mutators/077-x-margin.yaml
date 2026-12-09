@@ -1,0 +1,7 @@
+x-margin:   # item 77, draw stage
+  on: false
+  p: 1
+  # Margin beyond each edge of the temperature window, in shares of the window's width, drawn for the left and the
+  # right side. было: 0.05 each (matplotlib's margin). Pictures: 0, the curve from frame to frame (x-margin_1.png),
+  # and about 0.25 left, 0.15 right (x-margin_2.png).
+  margin: [0, 0.25]
