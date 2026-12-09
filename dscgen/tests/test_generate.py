@@ -78,3 +78,12 @@ def test_workers_give_the_same_files(tmp_path):
         assert (one / name).read_bytes() == (two / name).read_bytes(), name
     for seed in range(3000, 3006):
         assert (one / "3" / f"{seed}.png").read_bytes() == (two / "3" / f"{seed}.png").read_bytes()
+
+
+def test_unit_columns_name_the_units_drawn(tmp_path):
+    with with_test_mutators() as cfg:
+        rows = read_csv(generate(cfg, 6, 40, tmp_path / "a") / "labels.csv")
+        for r in rows:
+            assert (r["x_unit"], r["y_unit"]) == (("K", "W/g") if r["units"] == "K_Wg" else ("°C", "mW"))
+        rows = read_csv(generate(cfg.only(["test-units"]), 3, 40, tmp_path / "b") / "labels.csv")
+        assert {r["y_unit"] for r in rows} == {"a.u."}

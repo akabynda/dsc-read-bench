@@ -205,6 +205,11 @@ def _mirror(scene, m):
     scene.on("event_drawn", drawn)
 
 
+def _units(scene, m):
+    """Plots in arbitrary units, as a later mutator could draw them."""
+    scene.units.y_unit = "a.u."
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -240,6 +245,7 @@ TEST_MUTATORS = [
     Mutator(9023, "test-collide", "curve", {}, _collide, columns=("t_both",)),
     Mutator(9024, "test-title-box", "draw", {}, _title_box),
     Mutator(9025, "test-mirror", "events", {}, _mirror),
+    Mutator(9026, "test-units", "layout", {}, _units),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
