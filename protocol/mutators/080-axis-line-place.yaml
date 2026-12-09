@@ -1,0 +1,11 @@
+axis-line-place:   # item 80, draw stage
+  on: false
+  p: 1
+  # Where the axis line goes: the item's list. было: every axis line on the edge of the plot. Pictures: outside
+  # (axis-line-place_1.png), through zero (axis-line-place_2.png).
+  place: [outside, through zero]
+  # Axes moved outside: the item's list. Picture: both (axis-line-place_1.png).
+  which: [horizontal, vertical, both]
+  # Distance outward in shares of the plot's side along which the line moves. Picture: about 0.023 of the width for
+  # the vertical line and 0.038 of the height for the horizontal one (axis-line-place_1.png).
+  distance: [0.02, 0.06]
