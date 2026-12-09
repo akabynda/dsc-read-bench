@@ -269,9 +269,8 @@ def _exo(scene, m):
 
 
 def _numbers(scene, m):
-    """Ticks: y numbers plus 100, the unit after the last x number, decimal comma; the tick texts go to scene.info."""
-    from dscgen.numbers import add_offset, unit_after_last
-    scene.spec.ticks["y"].values.append(add_offset(100))
+    """Ticks: the unit after the last x number, decimal comma; the tick texts go to scene.info."""
+    from dscgen.numbers import unit_after_last
     scene.spec.ticks["x"].texts.append(unit_after_last("K"))
     scene.spec.numbers.decimal_comma = True
 
@@ -413,6 +412,15 @@ def _late_start(scene, m):
         c.T = c.T[c.T >= c.T[0] + 10]
 
 
+def _printed(scene, m):
+    """Printed numbers changed through y_map, as the option says: plus 100, or the other sign with the axis inverted."""
+    how = m.draw("how")
+    for c in scene.curves:
+        c.y_map = (lambda old: (lambda v: old(v) + 100) if how == "offset" else (lambda v: -old(v)))(c.y_map)
+    if how == "sign":
+        scene.spec.limits["y"].inverted = True
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -465,11 +473,13 @@ TEST_MUTATORS = [
     Mutator(9040, "test-noise-sd", "curve", {}, _noise_sd),
     Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
     Mutator(9042, "test-late-start", "curve", {}, _late_start),
+    Mutator(9043, "test-printed", "layout", {"how": Choice(("offset", "sign"))}, _printed),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
                  "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
-                 "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]}}
+                 "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]},
+                 "test-printed": {"how": ["offset"]}}
 
 
 @contextlib.contextmanager

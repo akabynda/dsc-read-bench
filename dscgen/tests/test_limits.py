@@ -32,4 +32,4 @@ def test_margins_limits_and_cuts_set_by_a_mutator(tmp_path):
             assert s.geometry["ylim"] == pytest.approx((y0 - 0.1 * (y1 - y0), s.info["middle"]))
         from dscgen.labels import record
         assert record(s, "x.png")["limits"]["y"] == {"margins": [0.1, 0.0], "limits": [None, s.info["middle"]],
-                                                     "cut": ["high"]}
+                                                     "cut": ["high"], "inverted": False}

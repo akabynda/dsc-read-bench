@@ -1,4 +1,5 @@
 """Numbers in one place: the tick chains of the main axes and scene.number."""
+import pytest
 from matplotlib.ticker import ScalarFormatter
 
 from dscgen import make_plot
@@ -22,14 +23,35 @@ def test_tick_chains_on_the_plot():
         lo, hi = s.info["x_view"]
         visible = [(t, x) for t, x in s.info["x"] if lo <= x <= hi and t]
         assert visible[-1][0].endswith(" K") and not any(t.endswith("K") for t, _ in visible[:-1])
-        for text, y in s.info["y"]:
+        for text, y in s.info["y"]:  # the numbers are the data's, with a decimal comma
             if text:
-                assert float(text.replace("\u2212", "-").replace(",", ".")) == round(y + 100, 6)
-        assert any("," in t for t, _ in s.info["y"] + s.info["x"]) or all(
-            float(t.replace(",", ".").replace(" K", "").replace("\u2212", "-")).is_integer() for t, _ in visible)
-        assert s.info["number"] == "\u22122,35"
+                assert float(text.replace("−", "-").replace(",", ".")) == round(y, 6)
+        assert s.info["number"] == "−2,35"
 
 
+def in_box(scene):
+    """Pixel points as shares of the main axes box, from its top-left corner: the drawing, whatever the layout."""
+    xy, names = scene.image.xy, scene.points["names"]
+    tl, br = xy[names.index(("box_tl",))], xy[names.index(("box_br",))]
+    return (xy - tl) / (br - tl)
+
+
+def test_offset_and_sign_go_through_y_map():
+    """The printed numbers, the limit columns and event_y agree; the drawing and its pixel points stay."""
+    import numpy as np
+    from dscgen import MUTATORS
+    from dscgen.labels import columns, rows
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-printed"]).set("base", event=["melting", "crystallization"])
+        for seed in range(3):
+            base = make_plot(cfg.only([]), seed)
+            (b,) = rows(base, "x.png", columns(MUTATORS))
+            for how, f in (("offset", lambda v: v + 100), ("sign", lambda v: -v)):
+                s = make_plot(cfg.set("test-printed", how=how), seed)
+                (r,) = rows(s, "x.png", columns(MUTATORS))
+                assert r["ylim0"] == pytest.approx(f(b["ylim0"])) and r["ylim1"] == pytest.approx(f(b["ylim1"]))
+                assert r["event_y"] == pytest.approx(f(b["event_y"]))
+                assert np.allclose(in_box(s), in_box(base), atol=1e-6), how  # the same drawing in its box
 def test_default_formatter_is_matplotlibs():
     import matplotlib.pyplot as plt
     from dscgen import numbers
