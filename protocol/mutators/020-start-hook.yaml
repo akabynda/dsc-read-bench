@@ -1,0 +1,9 @@
+start-hook:   # item 20, curve stage
+  on: false
+  p: 1
+  # Which end of the record leaves, from the item's list.
+  ends: [start, end, both]
+  # Height at the edge, in shares of the highest event's height, and the decay length in shares of the window's width.
+  # было: no hook; pictures: about 0.4 and 0.05 (start-hook_1.png), 0.5 and 0.03 (end-hook_1.png).
+  size: [0.1, 1.0]
+  length: [0.02, 0.1]
