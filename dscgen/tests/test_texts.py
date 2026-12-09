@@ -38,6 +38,21 @@ def test_helpers_place_and_stack_texts():
             assert owners["name"] == [(0, None)] and owners["corner"] == [(None, None)] * 2
 
 
+def test_vertical_texts_beside_an_event_stack_by_their_length():
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-texts"]).set("base", noise="low").set("test-texts", rotation=[90])
+        cfg = cfg.set("base", event=["melting", "crystallization", "glass_transition"])
+        for seed in range(6):
+            s = make_plot(cfg, seed)
+            boxes = iter(s.info["event_boxes"])
+            for (x, y), side, is_step in s.info["anchors"]:
+                a, b = next(boxes), next(boxes)
+                assert a[3] - a[1] > 2 * (a[2] - a[0])  # vertical
+                for box in (a, b):
+                    assert (box[1] >= y - 1e-6) if side == "up" else (box[3] <= y + 1e-6), (seed, side)
+                assert (b[1] >= a[3] - 1e-6) if side == "up" else (b[3] <= a[1] + 1e-6), seed  # no overlap
+
+
 def test_free_corner_avoids_the_legend():
     with with_test_mutators() as cfg:
         cfg = cfg.only(["test-curves"]).set("test-curves", k=[3, 3])

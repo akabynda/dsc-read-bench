@@ -223,9 +223,10 @@ def _texts(scene, m):
         text_in_corner(scene, "first", corner)
         text_in_corner(scene, "second", corner)
         c = scene.curves[0]
+        rotation = m.draw("rotation")
         for ev in c.drawn_events:
-            text_beside_event(scene, c, ev, "a")
-            text_beside_event(scene, c, ev, "b")
+            text_beside_event(scene, c, ev, "a" if rotation == 0 else "first text", rotation=rotation)
+            text_beside_event(scene, c, ev, "b" if rotation == 0 else "second", rotation=rotation)
         text_at_curve(scene, c, "name", "start")
 
     def measure(scene, fig, axes):
@@ -465,7 +466,7 @@ TEST_MUTATORS = [
     Mutator(9024, "test-title-box", "draw", {}, _title_box),
     Mutator(9025, "test-mirror", "events", {}, _mirror),
     Mutator(9026, "test-units", "layout", {}, _units),
-    Mutator(9027, "test-texts", "draw", {}, _texts),
+    Mutator(9027, "test-texts", "draw", {"rotation": Choice((0, 90))}, _texts),
     Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
     Mutator(9029, "test-numbers", "draw", {}, _numbers),
     Mutator(9030, "test-limits", "draw", {}, _limits),
@@ -488,7 +489,7 @@ TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "t
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
                  "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
                  "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]},
-                 "test-printed": {"how": ["offset"]}}
+                 "test-printed": {"how": ["offset"]}, "test-texts": {"rotation": [0]}}
 
 
 @contextlib.contextmanager
