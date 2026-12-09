@@ -1,0 +1,115 @@
+# dscgen: synthetic DSC plots with mutators
+
+`dscgen` draws DSC plots with the benchmark's own `generator.py` and `render.py` (unchanged) and changes them by *mutators*, each turned on or off and given its intervals in a YAML config. With every mutator off it draws the benchmark's plot, byte for byte as `render.draw` writes it on the same machine. How each mutator works: [docs/mutators/](../docs/mutators/). Run from the repository folder with `python -X utf8`.
+
+## Use
+
+```python
+from dscgen import MUTATORS, load, generate
+
+if __name__ == "__main__":                                # needed for worker processes on Windows
+    cfg = load().only(["jpeg"]).set("jpeg", quality=[40, 90], p=0.5)
+    print(cfg.check())
+    generate(cfg, n=1000, first_seed=1_000_000, out_dir="sets/jpeg", workers=8)
+```
+
+- `load(*paths)`: the protocol, then each YAML file given as overrides.
+- A config is a value: `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config; every value is checked against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains; `check()` lists what is on and warnings on values known not to work; `save(path)`, `on_keys()`.
+- `MUTATORS`: key → mutator (`number`, `stage`, `params`, `describe()`), for scripts that enumerate combinations.
+- `generate(cfg, n, first_seed, out_dir, workers)`: seeds `first_seed … first_seed + n − 1` into a new or empty folder; seeds are 0 … 2³² − 1 (numpy would mix up larger ones). `make_plot(cfg, seed)`: one plot in memory.
+- `PlotFailed`: raised for a plot that cannot be made with its drawn values (events that do not fit the window, or by a mutator). `generate` skips such a plot; any other exception stops the run, and so does a run in which every plot fails.
+- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG]`, `… protocol` (the whole protocol, comments included, as one YAML file).
+
+## Config
+
+The protocol is `protocol/default.yaml` (base knobs) and `protocol/mutators/NNN-key.yaml`, one per mutator (off, `p: 1`, proposed values with their source), read in item order. A dataset config holds only overrides:
+
+```yaml
+base:
+  units: [K_Wg]            # narrow a knob of the base plot
+mutators:
+  jpeg: {on: true, p: 0.5, quality: [40, 90]}   # p: share of the plots it is applied to
+```
+
+| Parameter kind | Value | Draw |
+|:---|:---|:---|
+| `FloatRange`, `IntRange` | `[A, B]` or one number | uniform on [A, B] |
+| `Choice` | list of allowed options | one option |
+| `Subset` | list of allowed options | a non-empty subset |
+| `Words` | a word list | k different words |
+
+Loading rejects values outside the item's limits, A > B, NaN, infinity, unknown names and options. YAML follows 1.2 rules for plain words: only `true`/`false` are booleans (`on`, `no` stay words), numbers are decimal (`010` is ten; `0x10`, `1:30` stay words).
+
+## Stages and hooks
+
+A plot is made in six stages. In each, the core sets the stage's defaults, then the stage's mutators run in item order, then the core carries the defaults out.
+
+| Stage | Defaults | Carried out |
+|:---|:---|:---|
+| plot | knob levels, mass, 10 K/min, one curve | the curves: knobs, mass, rate |
+| events | one event per curve; margin 5 K, lift to 1/5, side-by-side placement | draw events; with several, place and lift them |
+| curve | recorded grid, 0.01 K truth grid, baseline of the highest event, Gaussian noise | clean, noise, noisy; right answers |
+| layout | units, look of the style, drawing spec, `y_map` of each curve; with several curves layout, colors, names, legend | vertical places; curves into plot units |
+| draw | — | matplotlib, PNG at 150 dpi, axes geometry, pixel points |
+| image | the PNG and its points | the output file |
+
+Mutators may register callbacks, `scene.on(point, fn)`, called `fn(scene, *args)`; a point already passed raises an error. Points: `event_drawn (curve, event, j)` and `events_placed ()` (events); `truth (curve, event, truth)` and `curve_built (curve)` (curve); `layout_done ()`; `draw_axes`, `draw_curves`, `draw_labels`, `draw_final`, all `(fig, axes)` (draw: before the curves, after curves and decoration, after labels, after `tight_layout`).
+
+## Scene
+
+What mutators change (`dscgen/scene.py`, `draw.py`, `image.py`):
+
+- `scene`: `knobs`, `mass_mg`, `rate_K_per_min`, `n_curves`, `window` (`mid`, `width` 100 K, `step` 0.1 K; `grid()`, `fine()`), `rules` (`margin_K`, `reach_level`, `lift_ratio`, `max_tries`, `place`, `lift`, `place_lone_event`, `place_vertically`), `units`, `spec`, `image`, `extra`, `info`.
+- A curve: `noise`, `baseline`, `count` (0: one event drawn for the sizes only), `direction` (`heating`), `rate_K_per_min`, `mass_mg`, `events`; `T` (recorded temperatures, ascending; may differ per curve), `fine`, `baseline_parts` (callables summed), `noise_sd`, `noise_model`, `clean`, `noisy` (W/g, exo up); `shift`, `y_map` (the only way from W/g to plot units: wrap it at the layout stage), `line_kw`, `name`, `label`, `x`, `y`; after plotting `color`, `handle`; `extra`, `info`.
+- An event: `p` (the dict of `generator.draw_params`), `index`, `drawn`, `sign`, `shape(T, event)` (the generator's shape; wrap it by calling the old one), `wrappers`, `profile(T)` = sign · height · shape, then wrappers; `truth`, `plot_points`, `extra`, `info`. `kind`, `center`, `height` read `p`.
+- `spec`: `figsize`, `dpi`, `rc`, `lines` (`LineSpec(curve, x, y, kw, axes)`, `curve=None` for decoration), `grid`, `legend`, `xlabel`/`ylabel` (`Label(name, unit, exo)`), `title` (below). `image`: `transform(image_fn, point_fn)`, `format`, `save_kw`.
+- `spec.title` is a `Title` built from fields at the layout stage: `masses` and `rates` of the curves in order, their `directions`, a `template` ("Sample mass {masses} mg, {direction} rate {rates} K/min"), `override` (the whole text) and `wrap`. One curve gives the base title; several give all masses, one rate if all are equal or all in order, and "heating", "cooling" or "heating/cooling". With several curves (`wrap`) the drawn title breaks after commas into lines of at most 0.85 of the figure's width, before `tight_layout`; the drawn text is `scene.title_text` and goes to the record.
+- Events reshaped by a mutator: `dscgen.shapes.peak_shape` is the generator's peak to the same floats, measured once per skew (about 0.25 ms a call, against 5–10 ms); `shapes.half_widths(skew)` gives the shares of the width at half height before and after the top. To reshape an event, a mutator saves `old = ev.shape` and calls `ev.wrap_shape(new_shape, reach_map)`, with `new_shape(T, e)` calling `old` and `reach_map((left, right))` mapping the old reach to the new one (a mirror swaps the sides, a stretch scales them): the reach then stays exact and fitting stays fast; without `reach_map` the new profile is measured on a grid, which is slow. `ev.reach` returns a function for the shape the event has when it is read; `shapes.generator_reach(ev, level)` is the reach of the generator's own shapes.
+- `dscgen.marks.mark_direction(ax, x, y, direction, kind="word" | "arrow", …)` marks how a curve or branch was recorded: the word at the curve's start (left end on heating, right end on cooling), or an arrow beside it pointing the way of recording.
+- A mutator draws with `m.draw(name)` (from its configured domain) or `m.rng`, recorded with `m.record`; values for one event or curve go `into=` it, so redrawn events leave no trace. `extra` dicts (plot, curve, event) fill label columns the mutator declares, each column from one of them only, or the row raises an error naming it; `info` dicts go only to the per-plot record.
+
+## Base plot and several curves or events
+
+All off, a plot is `cnn_reader/gen_data.make_one`'s: knobs from `default_rng([seed, 2])`, `generator.make_curve`, `render.sample_mass_mg`, `render.convert`, and `render.draw`'s calls in the same order. A narrowed knob is drawn again on its own stream, so the others keep their levels.
+
+With several curves or events, the rules of `gen_events.py` and `gen_multi.py` apply: curve 0 and its event 0 are the base ones, everything else comes from its own streams; a curve's events lie side by side, 5 K from the window edges, drawn again until they fit (up to 10000 times; 8 base peaks fit about 1 draw in 1000, so this fails about 4 times in 10⁵ curves, with `PlotFailed`); events lower than 1/5 of the highest drawn event are lifted to it with their baseline and noise; each curve takes the baseline and noise of its highest event; with several curves, a layout (overlaid, shifted 0.4, stacked 1.05 of the widest range), colors (distinct, close, same), names (Curve 1, Sample A, 1) and a legend in a corner or none. Departures from those scripts: the window's middle is the base event's, so it lies in [50, 310] °C; a single curve keeps the base look; redraws keep event types; each curve has its own sample mass (the title lists them; mW curves use their own). A mutator that changes widths sets `rules.place_lone_event` so a single event is placed the same way.
+
+Right answers (`stages.truth_of`): the generator's constructions on each drawn event alone, on the 0.01 K grid; ΔH divides by the curve's heating rate. On a curve recorded on cooling (`direction = "cooling"`) the constructions run in the order of recording, from hot to cold: the onset is on the edge the recording meets first, the hot one, and a step is measured from its level at the hot end.
+
+## Random streams
+
+| Seed | Draws |
+|:---|:---|
+| `seed` | event 0 of curve 0, then the noise of curve 0 |
+| `[seed, 1]`, `[seed, 2]` | mass; base knobs |
+| `[seed, 3, k]` | knob k when narrowed |
+| `[seed, 4, i]`, `[seed, 6, i]`, `[seed, 9, i]` | knobs, noise, mass of curve i ≥ 1 |
+| `[seed, 5, i, j]` | event j of curve i (redraws of event 0 of curve 0) |
+| `[seed, 7, i]`, `[seed, 8]` | event places; layout of several curves |
+| `[seed, 100, n]`, `[seed, 101, n]` | values of mutator n; whether it is applied (`random() < p`) |
+
+Turning a mutator on or changing its `p` changes no other draw. The same config and seed give the same bytes with any number of workers.
+
+## Outputs
+
+`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points), `failed.csv` (seed and reason of each plot that raised `PlotFailed`; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
+
+| Columns | Meaning |
+|:---|:---|
+| `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | which plot, curve and event (from the left) |
+| `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
+| `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording, the curve's mass |
+| `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; first temperature |
+| `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
+| `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
+| `img_W`, `img_H` | final image size |
+
+Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
+
+## Adding a mutator
+
+Four new files, no shared file edited: `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply)`, optional `check`, `warn`, `columns`, `order`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
+
+## Tests
+
+`python -X utf8 -m pytest dscgen/tests` (about three minutes). The core tests use test mutators from `helpers.py`; `test_base.py` checks the base plot against `render.draw` and gen_data's rows on 72 seeds.
