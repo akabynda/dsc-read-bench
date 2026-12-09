@@ -1,0 +1,3 @@
+# 106 `text-backing`: box under texts
+
+A white box lies under the legend and under every registered text inside the axes (one whose centre, at its place after the final layout, lies in the box of an axes of the plot, insets and right axes included), with the density `density` drawn from [A, B], 0 ≤ A ≤ B ≤ 1, as its opacity: 0 leaves the texts clear, 1 hides what lies under them. A text's box is its own extent, which is what a point's covered flag counts; a framed text keeps its edge and takes the white face; the legend's frame takes a white face and the density as its alpha, as matplotlib's framealpha does. Texts outside the axes (axis labels, tick numbers, the title) get none. One density holds for every panel of a figure.
