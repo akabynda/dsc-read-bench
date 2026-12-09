@@ -1,0 +1,11 @@
+footer:   # item 124, image stage (step footer)
+  on: false
+  p: 1
+  # Edges that may carry a line: the item's three. было: nothing along the edges; pictures: the bottom left
+  # (footer_1.png) and the left edge (publisher-strip_1.png).
+  side: [left, right, bottom]
+  # The line: the item's seven. The dots are filled from short fixed lists (a site, a date, a year and holder).
+  text: ["STARe SW", "Universal Analysis", "Proteus", "Pyris", "Downloaded from …", "Published on …",
+         "© … All rights reserved"]
+  # How many lines (different edges). The item's limit is 3 (it has three edges); pictures: one line each.
+  lines: [1, 3]
