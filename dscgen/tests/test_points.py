@@ -74,3 +74,39 @@ def test_pixels_follow_the_axes_limits(tmp_path):
         want_x = left + (x - f["xlim0"]) / (f["xlim1"] - f["xlim0"]) * (right - left)
         want_y = bottom - (f["event_y"] - f["ylim0"]) / (f["ylim1"] - f["ylim0"]) * (bottom - top)
         assert abs(f[f"{kind}_x"] - want_x) < 1e-6 and abs(f[f"{kind}_y"] - want_y) < 1e-6
+
+
+def test_covered_flags():
+    """A point under a registered text, the legend or a corner text is covered; the image stage moves the covers with
+    the points; base rows are not covered."""
+    from dscgen import MUTATORS
+    from dscgen.labels import columns, rows
+    cols = columns(MUTATORS)
+    with with_test_mutators() as cfg:
+        events = cfg.set("base", event=["melting", "crystallization", "glass_transition"])
+        for seed in range(4):
+            base = rows(make_plot(events, seed), "x.png", cols)
+            assert all(r[f"{k}_covered"] == (0 if r[f"{k}_x"] is not None else None)
+                       for r in base for k in ("onset", "peak", "tg"))
+            for on in (["test-cover"], ["test-cover", "test-rotate"]):  # rotated: the covers turn with the points
+                s = make_plot(events.only(on), seed)
+                kind, _, _ = s.info["covered"]
+                (r,) = rows(s, "x.png", cols)
+                assert r[f"{kind}_covered"] == 1, (on, seed)
+        found = 0
+        cfg = cfg.only(["test-curves", "test-corner-legend", "test-legend-on-event"]).set("test-curves", k=[4, 4])
+        for seed in range(10):  # against the legend's and the corner texts' boxes measured on the figure
+            s = make_plot(cfg, seed)
+            if not s.layout["legend"]:
+                continue
+            W, H = s.image.size
+            boxes = [s.info["legend_box"]] + s.info["corner_boxes"]
+            for r in rows(s, "x.png", cols):
+                for k in ("onset", "peak", "tg"):
+                    if r[f"{k}_x"] is None:
+                        continue
+                    fx, fy = r[f"{k}_x"] / W, 1 - r[f"{k}_y"] / H
+                    under = any(b[0] <= fx <= b[2] and b[1] <= fy <= b[3] for b in boxes)
+                    assert r[f"{k}_covered"] == int(under), (seed, k)
+                    found += (k, r["curve"], r["event_number"]) == s.info["under_legend"] and under
+        assert found >= 3  # the point the legend is put on is covered

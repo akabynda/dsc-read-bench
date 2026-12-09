@@ -473,7 +473,8 @@ def _corner_by_legend(scene, m):
     from dscgen.texts import text_in_corner
 
     def place(scene, fig, axes):
-        corner = scene.spec.legend["loc"] if scene.spec.legend else "upper left"
+        loc = scene.spec.legend["loc"] if scene.spec.legend else None
+        corner = loc if loc in ("upper left", "upper right", "lower left", "lower right") else "upper left"
         scene.info["corner"] = corner
         text_in_corner(scene, "(a)", corner)
         text_in_corner(scene, "second", corner)
@@ -487,6 +488,34 @@ def _corner_by_legend(scene, m):
         scene.info["axes_box"] = list(axes["main"].get_position().extents)
     scene.on(m.draw("when"), place)
     scene.on("draw_final", keep)
+
+
+def _legend_on_event(scene, m):
+    """The legend, when there is one, centered on the top (peak or Tg) of curve 0's first drawn event."""
+    from dscgen.draw import event_plot_points
+
+    def anchor(scene, fig, axes):
+        if scene.spec.legend:
+            c = scene.curves[0]
+            ev = c.drawn_events[0]
+            xy = event_plot_points(scene, c, ev)["tg" if ev.is_step else "peak"]
+            scene.spec.legend = {**scene.spec.legend, "loc": "center", "bbox_to_anchor": xy,
+                                 "bbox_transform": axes["main"].transData}
+            scene.info["under_legend"] = ("tg" if ev.is_step else "peak", 0, 0)
+    scene.on("draw_axes", anchor)
+
+
+def _cover(scene, m):
+    """A registered text over the top (peak or Tg) of curve 0's first drawn event."""
+    from dscgen.draw import event_plot_points
+
+    def place(scene, fig, axes):
+        c = scene.curves[0]
+        ev = c.drawn_events[0]
+        xy = event_plot_points(scene, c, ev)["tg" if ev.is_step else "peak"]
+        scene.texts.add("other", axes[c.axes_name].annotate("COVER", xy=xy, ha="center", va="center", fontsize=20))
+        scene.info["covered"] = ("tg" if ev.is_step else "peak", 0, 0)
+    scene.on("draw_curves", place)
 
 
 def _invert_x(scene, m):
@@ -561,6 +590,8 @@ TEST_MUTATORS = [
     Mutator(9047, "test-panels", "plot", {"rows": IntRange(lo=1), "cols": IntRange(lo=1)}, _panels, shared=True),
     Mutator(9048, "test-shared-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size, shared=True),
     Mutator(9051, "test-own-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size),
+    Mutator(9053, "test-cover", "draw", {}, _cover),
+    Mutator(9054, "test-legend-on-event", "draw", {}, _legend_on_event),
     Mutator(9052, "test-corner-legend", "draw", {"when": Choice(("draw_axes", "draw_curves"))}, _corner_by_legend),
     Mutator(9049, "test-panel-fails", "events", {"tries": IntRange(lo=0)}, _panel_fails),
     Mutator(9050, "test-image-column", "image", {}, _image_column, columns=("t_image",)),
