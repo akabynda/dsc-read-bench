@@ -1,0 +1,55 @@
+"""Curves on their own axes: a right axis, strips, panels. Rows name their axes and carry its limits and box."""
+import csv
+import io
+
+import pytest
+from PIL import Image
+
+from dscgen import generate, make_plot
+
+from .helpers import ink, with_test_mutators
+
+
+def rows_of(out):
+    return list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
+
+
+@pytest.mark.parametrize("mutator, other, panel", [("test-right-axis", "right", "0"), ("test-strips", "lower", "1")])
+def test_rows_carry_their_axes(tmp_path, mutator, other, panel):
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves", mutator]).set("test-curves", k=[2, 2]).set("base", noise="low")
+        out = generate(cfg, 4, 90, tmp_path / "set")
+        plots = [make_plot(cfg, seed) for seed in range(90, 94)]
+    rows = rows_of(out)
+    for s in plots:
+        g = s.geometry["axes"]
+        assert g["main"]["panel"] == 0 and g[other]["panel"] == int(panel) and g[other]["rows"]
+        mine = [r for r in rows if int(r["seed"]) == s.seed]
+        for r in mine:
+            axis = "main" if r["curve"] == "0" else other
+            assert r["axis"] == axis and r["panel"] == ("0" if axis == "main" else panel)
+            assert float(r["ylim0"]) == pytest.approx(g[axis]["ylim"][0]) and float(r["ylim1"]) == pytest.approx(
+                g[axis]["ylim"][1])
+            assert float(r["ax_bottom"]) == pytest.approx(g[axis]["pos"][1])
+            kind = "tg" if r["tg_C"] else "peak"
+            assert r[f"{kind}_inside_box"] == "True"  # inside the box of its own axes
+            assert float(r["box_tl_y"]) < float(r["box_bl_y"])
+        a = ink(Image.open(io.BytesIO(s.output)))
+        for name, (x, y) in zip(s.points["names"], s.image.xy):
+            if name[0] in ("peak", "tg"):
+                assert a[int(y) - 2:int(y) + 3, int(x) - 2:int(x) + 3].max() > 0.5, (s.seed, name)
+    if other == "lower":  # the lower strip's box is under the main one
+        r0 = next(r for r in rows if r["curve"] == "0")
+        r1 = next(r for r in rows if r["curve"] == "1" and r["seed"] == r0["seed"])
+        assert float(r1["box_tl_y"]) > float(r0["box_bl_y"])
+
+
+def test_main_axes_rows_are_unchanged():
+    with with_test_mutators() as cfg:
+        s = make_plot(cfg, 2)
+    assert list(s.geometry["axes"]) == ["main"] and s.geometry["axes"]["main"]["rows"]
+    from dscgen.labels import columns, rows
+    from dscgen import MUTATORS
+    (r,) = rows(s, "x.png", columns(MUTATORS))
+    assert r["axis"] == "main" and r["panel"] == 0
+    assert (r["xlim0"], r["ylim1"], r["ax_left"]) == (s.geometry["xlim"][0], s.geometry["ylim"][1], s.geometry["pos"][0])

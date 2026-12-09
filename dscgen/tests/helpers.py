@@ -333,6 +333,26 @@ def _branch(scene, m):
     scene.on("events_placed", add)
 
 
+def _right_axis(scene, m):
+    """The last curve on a right axis (twinx of the main axes), its numbers times 10 so its own limits differ."""
+    c = scene.curves[-1]
+    c.y_map = (lambda old: lambda v: old(v) * 10)(c.y_map)
+    scene.on("layout_done", lambda scene: setattr(scene.spec.lines[c.index], "axes", "right"))
+    scene.on("draw_axes", lambda scene, fig, axes: scene.register_axes("right", axes["main"].twinx()))
+
+
+def _strips(scene, m):
+    """Two strips one under the other, the second a panel of its own; the last curve in the lower strip."""
+    import matplotlib.pyplot as plt
+
+    def make(spec):
+        fig, (top, bottom) = plt.subplots(2, 1, figsize=spec.figsize, sharex=True)
+        return fig, {"main": top, "lower": bottom}
+    scene.spec.make_figure = make
+    scene.spec.axes_meta["lower"] = {"panel": 1, "rows": True}
+    scene.spec.lines[len(scene.curves) - 1].axes = "lower"
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -378,6 +398,8 @@ TEST_MUTATORS = [
     Mutator(9033, "test-step-specks", "image", {}, _step("specks"), image_step="specks"),
     Mutator(9034, "test-step-page", "image", {}, _step("page"), image_step="page"),
     Mutator(9035, "test-branch", "events", {}, _branch),
+    Mutator(9036, "test-right-axis", "layout", {}, _right_axis),
+    Mutator(9037, "test-strips", "draw", {}, _strips),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
