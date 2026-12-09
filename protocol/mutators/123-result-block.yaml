@@ -1,0 +1,13 @@
+result-block:   # item 123, draw stage
+  on: false
+  p: 1
+  # Lines on one peak, or a table with a row per curve. было: no numbers inside the axes; pictures: lines
+  # (result-block_1.png) and a table (result-block_2.png).
+  form: [lines, table]
+  # Which numbers. было: none; pictures: onset, peak and area. The item's two.
+  numbers: [onset and peak, "onset, peak and area"]
+  # Digits after the point. было: none; pictures: 1 ("169.6 °C", "38.2 J/g"). One digit either side of the
+  # pictures', a proposal.
+  decimals: [0, 2]
+  # A frame round the block. было: none; pictures: no frame (_1) and a framed table (_2).
+  frame: [yes, no]
