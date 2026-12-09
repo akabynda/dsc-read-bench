@@ -338,6 +338,11 @@ class Scene:
         self.axes[name], self.axes_meta[name] = ax, {"panel": int(panel), "rows": bool(rows)}
         return ax
 
+    def add_inset(self, name, bounds, axes="main"):
+        """An axes inside another (an inset, a zoom), at bounds (x0, y0, width, height) in fractions of that axes,
+        registered without rows: the rows and their box columns stay the main axes'. From a draw hook."""
+        return self.register_axes(name, self.axes[axes].inset_axes(bounds), rows=False)
+
     def number(self, value, decimals):
         """A number for a text on the plot, in the plot's number style (spec.numbers): decimal comma, minus sign."""
         from .numbers import NumberStyle
