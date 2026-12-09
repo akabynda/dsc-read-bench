@@ -1,0 +1,9 @@
+noise-along:   # item 24, curve stage
+  on: false
+  p: 1
+  # factor: how many times the noise sd becomes larger (above 1) or smaller (below 1) after the transition. было:
+  # one noise sd for the whole curve; picture (noise-along_1.png): about 6 times larger. The draw is uniform, so with
+  # [0.25, 6] about 13 % of the curves get weaker noise and the rest stronger.
+  factor: [0.25, 6]
+  # length of the transition in shares of the window width; picture: about 0.1 (a smooth change, not a jump).
+  length: [0.02, 0.2]
