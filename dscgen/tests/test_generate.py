@@ -108,9 +108,17 @@ def test_noise_sigma_is_the_noise_as_a_share_of_the_highest_event(tmp_path):
     levels = {"low": 0.005, "medium": 0.02, "high": 0.05}
     with with_test_mutators() as cfg:
         rows = read_csv(generate(cfg, 12, 60, tmp_path / "base") / "labels.csv")
-        assert all(float(r["noise_sigma"]) == pytest.approx(levels[r["noise"]], rel=1e-12) for r in rows)
+        assert all(r["noise_sigma"] == str(levels[r["noise"]]) for r in rows)  # exactly the level, as written
         rows = read_csv(generate(cfg.only(["test-noise-sd"]), 3, 60, tmp_path / "set") / "labels.csv")
-        assert all(float(r["noise_sigma"]) == pytest.approx(0.1, rel=1e-12) for r in rows)
+        assert all(r["noise_sigma"] == "0.1" for r in rows)
+
+
+def test_noise_sigma_keeps_the_share_it_was_set_from():
+    from types import SimpleNamespace
+    from dscgen.labels import noise_sigma
+    h = 3.0725153012591817
+    assert (0.05 * h) / h == 0.05000000000000001  # the last bit lost by dividing back
+    assert noise_sigma(SimpleNamespace(noise_sd=0.05 * h, parent=None, highest=SimpleNamespace(height=h))) == 0.05
 
 
 def test_t_start_is_the_window_start_and_noise_sigma_ignores_plot_units(tmp_path):
