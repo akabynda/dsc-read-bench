@@ -1,0 +1,6 @@
+base-slope:   # item 15, curve stage
+  on: false
+  p: 1
+  # Slope of a sloped or curved baseline, in shares of the highest event's height (b1 = ±s·h at the window edge).
+  # было: 0.1 to 0.5 (generator.draw_params); pictures: about 0.7 (base-slope_1.png) and 1.5 (base-slope_2.png).
+  slope: [0.1, 2.0]
