@@ -268,6 +268,23 @@ def _exo(scene, m):
     scene.on("draw_final", keep)
 
 
+def _numbers(scene, m):
+    """Ticks: y numbers plus 100, the unit after the last x number, decimal comma; the tick texts go to scene.info."""
+    from dscgen.numbers import add_offset, unit_after_last
+    scene.spec.ticks["y"].values.append(add_offset(100))
+    scene.spec.ticks["x"].texts.append(unit_after_last("K"))
+    scene.spec.numbers.decimal_comma = True
+
+    def keep(scene, fig, axes):
+        ax = axes["main"]
+        lo, hi = sorted(ax.get_xlim())
+        scene.info["x"] = [(t.get_text(), t.get_position()[0]) for t in ax.get_xticklabels()]
+        scene.info["x_view"] = (lo, hi)
+        scene.info["y"] = [(t.get_text(), t.get_position()[1]) for t in ax.get_yticklabels()]
+        scene.info["number"] = scene.number(-2.345, 2)
+    scene.on("draw_final", keep)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -306,6 +323,7 @@ TEST_MUTATORS = [
     Mutator(9026, "test-units", "layout", {}, _units),
     Mutator(9027, "test-texts", "draw", {}, _texts),
     Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
+    Mutator(9029, "test-numbers", "draw", {}, _numbers),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
