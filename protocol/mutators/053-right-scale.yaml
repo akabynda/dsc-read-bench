@@ -1,0 +1,11 @@
+right-scale:   # item 53, layout stage
+  on: false
+  p: 1
+  # Curves on the right scale, never all. было: every curve on the left; picture: 1 of 2 (right-scale_1.png). Up to
+  # 2: the real survey has one panel with two right scales (other-4-fig-3-f3, 2 of 3 curves on them).
+  count: [1, 2]
+  # Share of the frame's height the right curves take together. Picture: about 0.6. The left curves take 0.91
+  # (matplotlib's 5 % margins), the upper end here 0.9; the lower end 0.3 keeps the curves readable.
+  share: [0.3, 0.9]
+  # Place in the frame, 0 at the bottom, 1 at the top: the item's whole interval. Picture: about 0.5.
+  place: [0, 1]
