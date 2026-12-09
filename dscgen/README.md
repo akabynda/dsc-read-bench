@@ -109,13 +109,13 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | which plot, curve and event (from the left) |
 | `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
 | `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording, the curve's mass |
-| `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; first temperature |
+| `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
-| `noise_sigma` | the curve's noise sd as the curve stage set it (`curve.noise_sd`), as a share of its highest event's height: 0.005, 0.02 or 0.05 for the `noise` levels |
+| `noise_sigma` | the curve's noise sd as the curve stage set it (`curve.noise_sd`), as a share of its highest event's height, both in W/g: 0.005, 0.02 or 0.05 for the `noise` levels; changes of plot units (`y_map`) do not change it |
 | `axis`, `panel` | the axes the row's curve is drawn on (`main` by default) and its panel (0); the limit, position, tick and box columns are that axes' |
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
