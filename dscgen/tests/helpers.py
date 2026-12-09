@@ -307,7 +307,7 @@ def _names(scene, m):
     scene.spec.names = m.draw("place")
 
     def keep(scene, fig, axes):
-        legend = axes["main"].get_legend()
+        legend = next((a.get_legend() for a in axes.values() if a.get_legend() is not None), None)
         scene.info["legend"] = legend is not None
         scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
         scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
@@ -425,6 +425,22 @@ def _late_start(scene, m):
         c.T = c.T[c.T >= c.T[0] + 10]
 
 
+def _twin_diagonals(scene, m):
+    """Magenta diagonals on the right axis (test-right-axis), crossing every corner a legend may take; the legend box
+    (figure fractions) and the name of the legend's axes go to scene.info."""
+    def draw(scene, fig, axes):
+        for ys in ((0, 1), (1, 0)):
+            axes["right"].plot((0, 1), ys, transform=axes["right"].transAxes, color="#ff00ff", lw=3)
+
+    def keep(scene, fig, axes):
+        legend = next((a.get_legend() for a in axes.values() if a.get_legend() is not None), None)
+        to_frac = fig.transFigure.inverted().transform
+        scene.info["legend_box"] = None if legend is None else to_frac(legend.get_window_extent().get_points()).tolist()
+        scene.info["legend_on"] = None if legend is None else next(k for k, a in axes.items() if a is legend.axes)
+    scene.on("draw_curves", draw)
+    scene.on("draw_final", keep)
+
+
 def _invert_x(scene, m):
     scene.spec.limits["x"].inverted = True
 
@@ -493,6 +509,7 @@ TEST_MUTATORS = [
     Mutator(9042, "test-late-start", "curve", {}, _late_start),
     Mutator(9043, "test-printed", "layout", {"how": Choice(("offset", "sign"))}, _printed),
     Mutator(9045, "test-invert-x", "layout", {}, _invert_x),
+    Mutator(9046, "test-twin-diagonals", "draw", {}, _twin_diagonals),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},

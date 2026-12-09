@@ -91,3 +91,27 @@ def test_the_legend_lists_curves_on_every_axes():
             assert s.info["legend_texts"] == [c.name for c in s.curves]  # the right-axis curve too
             assert s.info["owners"] == [0, 1]
         assert found
+
+
+def test_a_twin_axes_line_does_not_cross_the_legend():
+    """The legend goes on the axes drawn last over the main box (the right axis), so a line of the right axis through
+    the legend's corner is under the legend: no magenta pixel inside the legend box."""
+    import numpy as np
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves", "test-right-axis", "test-twin-diagonals"]).set("test-curves", k=[2, 2])
+        found = 0
+        for seed in range(12):
+            s = make_plot(cfg, seed)
+            if not s.layout["legend"]:
+                continue
+            found += 1
+            assert s.info["legend_on"] == "right"
+            img = np.asarray(Image.open(io.BytesIO(s.output)).convert("RGB")).astype(int)
+            H, W = img.shape[:2]
+            (fx0, fy0), (fx1, fy1) = s.info["legend_box"]
+            x0, x1, y0, y1 = int(fx0 * W) + 3, int(fx1 * W) - 3, int(H - fy1 * H) + 3, int(H - fy0 * H) - 3
+            inside = img[y0:y1, x0:x1]
+            magenta = (inside[..., 0] > 220) & (inside[..., 1] < 60) & (inside[..., 2] > 220)
+            assert not magenta.any(), seed
+            assert ((img[..., 0] > 220) & (img[..., 1] < 60) & (img[..., 2] > 220)).any()  # drawn elsewhere
+        assert found
