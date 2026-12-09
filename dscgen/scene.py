@@ -15,6 +15,7 @@ from ._bench import generator
 HOOKS = {
     "event_drawn": ("events", "(curve, event, j): event j of the curve was just drawn, or drawn again"),
     "events_placed": ("events", "(): every event is placed and lifted"),
+    "curve_prepared": ("curve", "(curve): grid, baseline parts and noise settings are set, nothing is computed yet"),
     "truth": ("curve", "(curve, event, truth): the right answers of an event, a dict that may be changed"),
     "curve_built": ("curve", "(curve): clean, noise and noisy are computed"),
     "layout_done": ("layout", "(): curves are in plot units and in their vertical places"),

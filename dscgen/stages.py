@@ -180,6 +180,7 @@ def curve_prepare(scene):
         c.baseline_parts = [QuadraticBaseline(owner["offset"], owner["slope"], owner["bow"], w.mid, w.width / 2)]
         c.noise_sd = owner["noise_sd"]
         c.noise_rng = scene.base_rng if c.index == 0 else streams.noise(scene.seed, c.index)
+        scene.fire("curve_prepared", c)  # a curve part tied to an event (drawn at the events stage) joins here
 
 
 def truth_of(ev, fine, rate_K_per_min, direction="heating"):
@@ -246,8 +247,9 @@ def curve_execute(scene):
         build_curve(scene, c)
         for b in c.branches:
             branch_defaults(scene, b)
+            scene.fire("curve_prepared", b)
             build_curve(scene, b)
-    scene.close("truth", "curve_built")
+    scene.close("curve_prepared", "truth", "curve_built")
 
 
 # ---------------------------------------------------------------- layout: units, look, vertical places
