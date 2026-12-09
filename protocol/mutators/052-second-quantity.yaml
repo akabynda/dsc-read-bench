@@ -1,0 +1,10 @@
+second-quantity:   # item 52, draw stage
+  on: false
+  p: 1
+  # Steps of the mass curve. было: no mass curve. Picture (second-quantity_1.png): 2; real panels with a mass curve
+  # (survey cocrystal-05-fig5, cocrystal-13-fig4, test-08-fig2): 1 to 3.
+  count: [1, 3]
+  # Y: loss on a step, % of the mass left. Picture: about 8 and 38.
+  loss: [5, 40]
+  # Width of a step (span of its tangent at the middle), in shares of the window's width. Picture: about 0.1 and 0.2.
+  width: [0.05, 0.25]
