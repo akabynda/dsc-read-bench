@@ -22,7 +22,10 @@ class Mutator:
     `check(settings)` may reject combinations of parameter values that the limits of each parameter cannot express.
     `warn(settings, cfg)` may return texts on settings known not to work, for Config.check(); it rejects nothing.
     `columns` are label columns the mutator adds, filled from scene.extra, curve.extra or event.extra; every registered
-    mutator's columns are in every labels.csv."""
+    mutator's columns are in every labels.csv. In a figure with panels every panel runs the mutators of the stages
+    before image on its own streams; a `shared` one runs on the plot's own streams in every panel, so it is applied
+    in all panels or none and draws the same values (for the look and the fonts). Image-stage mutators run once, on
+    the whole figure."""
     number: int
     key: str
     stage: str
@@ -34,6 +37,7 @@ class Mutator:
     warn: Callable | None = None
     columns: tuple = ()         # label columns it adds
     image_step: str | None = None  # image stage: its step of IMAGE_STEPS; none runs after every step
+    shared: bool = False        # in a figure with panels: the same draws in every panel (the plot's own streams)
 
     def __post_init__(self):
         if self.stage not in STAGES:

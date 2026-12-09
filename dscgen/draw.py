@@ -275,6 +275,34 @@ def render(scene):
             scene.axes = {}
 
 
+def render_panels(figure):
+    """Draw the panels of a figure (figure.panels, panel 0 first) row by row into one figure of panel 0's figsize times
+    (columns, rows), save it once, and record each panel's geometry and points. Each panel is drawn as render draws a
+    plot, on its own cell; tight_layout, the draw_final hooks and the saving are the figure's. The figure is drawn
+    under panel 0's spec.rc, each panel's artists also under its own. Returns the PNG bytes; closes the figure."""
+    rows, cols = figure.grid
+    scenes = figure.panels
+    if any(s.spec.make_figure is not None for s in scenes):
+        raise ValueError("a figure with panels draws each panel on its cell; spec.make_figure cannot be used with it")
+    spec = figure.spec
+    width, height = spec.figsize
+    with plt.rc_context(spec.rc):
+        fig = plt.figure(figsize=(width * cols, height * rows))
+        try:
+            for scene in scenes:
+                with plt.rc_context(scene.spec.rc):
+                    ax = fig.add_subplot(rows, cols, scene.panel + 1)
+                    _draw_panel(scene, scene.spec, fig, ax, {"main": ax})
+                if any(meta["panel"] for meta in scene.axes_meta.values()):
+                    raise ValueError(f"panel {scene.panel}: in a figure with panels an axes' panel is that of its "
+                                     f"panel; register the axes of a panel with panel=0")
+            return _finish(scenes, fig, spec.dpi)
+        finally:
+            plt.close(fig)
+            for scene in scenes:
+                scene.axes = {}
+
+
 def _draw_panel(scene, spec, fig, ax, made):
     """One scene's drawing on its axes, up to the draw_labels hooks and the text styles: everything before the
     figure's tight_layout."""
@@ -330,7 +358,8 @@ def _draw_panel(scene, spec, fig, ax, made):
                 title.set_text(text)
                 return title.get_window_extent(renderer).width
 
-            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width))
+            cols = scene.panels[0].grid[1] if len(scene.panels) > 1 else 1  # a panel is a column's width
+            title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, WRAP_WIDTH * fig.bbox.width / cols))
         scene.title_text = title.get_text()
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")

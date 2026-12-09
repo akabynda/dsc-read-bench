@@ -18,6 +18,8 @@ from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
 
 def plot_prepare(scene):
     scene.knobs = draw_knobs(scene.key, scene.cfg.base)
+    if scene.panel:
+        scene.knobs["style"] = scene.panels[0].knobs["style"]  # the look is the figure's
     own = scene.key is scene.seed  # the plot's own streams: the benchmark's own mass function
     scene.mass_mg = render.sample_mass_mg(scene.seed) if own else sample_mass(streams.mass(scene.key))
     scene.rate_K_per_min = render.HEATING_RATE_K_PER_S * 60

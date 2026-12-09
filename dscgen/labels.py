@@ -45,8 +45,9 @@ def final_points(scene):
     """Pixel points after the image stage, by name: ("box_tl",) or (kind, curve, event_number) ->
     (x, y, inside_box, inside_image). inside_box is judged against the box of the point's axes: the main box, or the
     box of an axes with rows, named ("box_tl", axes)."""
-    xy = scene.image.xy
     names = scene.points["names"]
+    span = scene.points.get("span")  # a panel's points among the figure's
+    xy = scene.image.xy if span is None else scene.image.xy[span[0]:span[1]]
     of_axes = scene.points.get("axes", ["main"] * len(names))
     boxes = {}
     for a in set(of_axes):
@@ -77,12 +78,25 @@ def axes_columns(scene, name, pts):
     for corner in CORNERS:
         cols.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[key(corner)]))
     meta = scene.axes_meta.get(name, {"panel": 0})
-    return dict(cols, axis=name, panel=meta["panel"])
+    return dict(cols, axis=name, panel=scene.panel if len(scene.panels) > 1 else meta["panel"])
 
 
 def rows(scene, path, cols):
     """One row per drawn event, the rows of a plot together. A plot without drawn events has no row; a row stays when
-    its points fall outside the box or the image (see the flags)."""
+    its points fall outside the box or the image (see the flags). For a figure with panels, the rows of every panel,
+    panel by panel: each with its own curves, knobs and axes columns, `panel` its index, and the label values set at
+    the image stage."""
+    figure = scene.panels[0]
+    out = []
+    for s in figure.panels:
+        out += _scene_rows(s, path, cols, {} if s is figure else figure.figure_extra)
+    return out
+
+
+def _scene_rows(scene, path, cols, figure_extra):
+    both = sorted(set(scene.extra) & set(figure_extra))
+    if both:
+        raise KeyError(f"label column {both[0]!r} is filled by both panel {scene.panel} and the image stage")
     g, k, lay = scene.geometry, scene.knobs, scene.layout
     pts = final_points(scene)
     W_img, H_img = scene.image.size
@@ -90,7 +104,7 @@ def rows(scene, path, cols):
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
                 convention=k["convention"], units=k["units"], style=k["style"],
                 W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
-                y_unit=scene.units.y_unit, **scene.extra)
+                y_unit=scene.units.y_unit, **scene.extra, **figure_extra)
     out = []
     for c in scene.curves:
         for line in c.lines:  # the curve, then its branches
@@ -151,7 +165,20 @@ def _plain(x):
 
 def record(scene, path):
     """Everything drawn for one plot: knobs, window, each mutator's drawn values, curves and events (with their info
-    dicts), layout, units, geometry and image."""
+    dicts), layout, units, geometry and image. For a figure with panels, that of panel 0, with "grid" (rows, columns)
+    and "panels": the same record of every further panel, with its index and the number of tries it took, without
+    the seed, path and image."""
+    figure = scene.panels[0]
+    out = _scene_record(figure, path)
+    if len(figure.panels) > 1:
+        out["grid"] = list(figure.grid)
+        out["panels"] = [{"panel": s.panel, "tries": s.attempt + 1,
+                          **{k: v for k, v in _scene_record(s, path).items() if k not in ("seed", "path", "image")}}
+                         for s in figure.panels[1:]]
+    return out
+
+
+def _scene_record(scene, path):
     w = scene.window
 
     def line_record(c):
