@@ -1,0 +1,11 @@
+curve-spacing:   # item 88, layout stage
+  on: false
+  p: 1
+  # Distance between neighbours in shares of the largest range of the curves. было: steps 0, 0.4 or 1.05; pictures:
+  # about 0.2 (overlapping and crossing, curve-spacing_1.png), 1.6 (stacked apart, curve-spacing_2.png) and 0 with
+  # the left end (a fan from a common point, common-point_1.png).
+  distance: [0, 1.6]
+  # One distance for the plot or one per pair of neighbours. было: one; the item's list.
+  scope: [one for all, per pair]
+  # The point a curve stands on. было: the middle; pictures: the middle and the left end; the item's list.
+  anchor: [middle, left end, right end]
