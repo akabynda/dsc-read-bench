@@ -1,0 +1,7 @@
+inset-other:   # item 133, draw stage
+  on: false
+  p: 1
+  # What the inset shows: the item's list. Picture (inset-other_1.png): points.
+  data: [points, line]
+  # Width and height of the inset, shares of the plot's axes. было: no inset. Picture: about 0.38 by 0.32.
+  size: [0.25, 0.4]
