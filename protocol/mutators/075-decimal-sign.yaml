@@ -1,0 +1,3 @@
+decimal-sign:   # item 75, layout stage
+  on: false
+  p: 1
