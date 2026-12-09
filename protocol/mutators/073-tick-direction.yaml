@@ -1,0 +1,5 @@
+tick-direction:   # item 73, draw stage
+  on: false
+  p: 1
+  # Direction of the ticks: the item's list. было: out, in the printout style.
+  direction: [out, in, inout]
