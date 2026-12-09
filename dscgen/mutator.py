@@ -8,9 +8,11 @@ from . import streams
 from .params import ConfigError
 
 STAGES = ("plot", "events", "curve", "layout", "draw", "image")
-# Steps of the image stage, in order: page composition (caption, page text, neighbour picture, footer, outer border,
-# margins), geometry (rotation, stretch), resolution, black-and-white, specks, JPEG.
-IMAGE_STEPS = ("page", "geometry", "resolution", "black-and-white", "specks", "jpeg")
+# Steps of the image stage, in order. The page is put together first: a text under the picture, lines of text beside
+# it, another picture beside it, a small line along an edge, a frame round everything, white added or cut at the edges;
+# then the picture is turned or stretched, its resolution lowered, made black and white, given specks, and encoded.
+IMAGE_STEPS = ("caption", "page text", "neighbour", "footer", "border", "margins",
+               "geometry", "resolution", "black-and-white", "specks", "jpeg")
 
 
 @dataclass(frozen=True)

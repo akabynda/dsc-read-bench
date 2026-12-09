@@ -5,8 +5,8 @@ points (axes corners, event points) stay on what they mark. With no change and P
 matplotlib saved. The helpers affine, resize, pad, crop and text_band change the raster and map the points with it;
 pixel coordinates are continuous, pixel edges on whole numbers, as Pillow's transforms take them.
 
-Image-stage mutators run in the order of IMAGE_STEPS (dscgen.mutator), each declaring its step: page composition,
-geometry, resolution, black-and-white, specks, JPEG.
+Image-stage mutators run in the order of IMAGE_STEPS (dscgen.mutator), each declaring its step: first the steps that
+put the page together, then geometry, resolution, black-and-white, specks and the encoding.
 """
 import io
 
