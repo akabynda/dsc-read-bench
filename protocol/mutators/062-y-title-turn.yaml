@@ -1,0 +1,5 @@
+y-title-turn:   # item 62, draw stage
+  on: false
+  p: 1
+  # How the vertical label runs: the item's list. было: bottom to top.
+  turn: [bottom to top, top to bottom, horizontal]
