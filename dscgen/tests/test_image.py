@@ -64,8 +64,8 @@ def test_text_bands():
 
 def test_image_mutators_run_by_step_and_points_stay_on_the_plot():
     with with_test_mutators() as cfg:
-        s = make_plot(cfg.only(["test-step-specks", "test-step-page"]), 1)
-        assert s.info["steps"] == ["page", "specks"]  # 9034 page before 9033 specks
+        s = make_plot(cfg.only(["test-step-specks", "test-step-page", "test-step-caption"]), 1)
+        assert s.info["steps"] == ["caption", "margins", "specks"]  # by step, not by number (9044, 9034, 9033)
         s = make_plot(cfg.only(["test-rotate"]).set("base", noise="low"), 4)
         a = ink(Image.open(io.BytesIO(s.output)))
         for name, (x, y) in zip(s.points["names"], s.image.xy):
@@ -78,6 +78,13 @@ def test_image_mutators_run_by_step_and_points_stay_on_the_plot():
 
 def test_image_steps_are_checked():
     with pytest.raises(ValueError, match="image_step"):
-        Mutator(9901, "x", "draw", {}, lambda s, m: None, image_step="page")
+        Mutator(9901, "x", "draw", {}, lambda s, m: None, image_step="caption")
     with pytest.raises(ValueError, match="image_step"):
         Mutator(9902, "y", "image", {}, lambda s, m: None, image_step="sideways")
+
+
+
+def test_image_steps_are_in_the_page_order():
+    from dscgen.mutator import IMAGE_STEPS
+    assert IMAGE_STEPS[:6] == ("caption", "page text", "neighbour", "footer", "border", "margins")
+    assert IMAGE_STEPS[6:] == ("geometry", "resolution", "black-and-white", "specks", "jpeg")
