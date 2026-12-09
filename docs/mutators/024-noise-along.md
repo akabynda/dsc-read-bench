@@ -1,0 +1,3 @@
+# 24 `noise-along`: noise changes along the curve
+
+From a random place of the window the noise becomes stronger or weaker. For each curve the factor `factor` κ is drawn from [A, B] with 0 < A ≤ B, the length of the transition `length` from [A, B] with 0 < A ≤ B < 1, in shares of the window width W, and the place f uniformly from [0, 1]. The noise of every point (whatever noise model is in force) is multiplied by 1 + (κ − 1)·S, where S rises smoothly from 0 to 1 (3u² − 2u³) over the distance from f·W to (f + `length`)·W counted along the recording: from the window's left edge on a curve recorded on heating, from its right (hot) edge on a curve recorded on cooling. Before it S = 0, after it S = 1 (the transition may run past the far edge).
