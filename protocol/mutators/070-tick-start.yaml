@@ -1,0 +1,5 @@
+tick-start:   # item 70, draw stage
+  on: false
+  p: 1
+  # Shift in shares of the step: the item's list. было: ticks on multiples of the step.
+  shift: [0.25, 0.5, 0.75]
