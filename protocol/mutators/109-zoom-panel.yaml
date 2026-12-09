@@ -1,0 +1,8 @@
+zoom-panel:   # item 109, draw stage
+  on: false
+  p: 1
+  # Side of the second plot: the item's list. Picture (zoom-panel_1.png): right.
+  side: [right, bottom]
+  # Length of the stretch in widths of its event. было: no second plot. Picture: about 4 (112 to 138 °C around a
+  # 6.5 K step).
+  length: [2, 5]
