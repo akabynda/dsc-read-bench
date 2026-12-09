@@ -1,0 +1,6 @@
+curve-dash:   # item 95, layout stage
+  on: false
+  p: 1
+  # Dash pattern of each curve. было: solid; pictures: solid, dashed, dotted (curve-dash_1.png) and dash-dot
+  # (curve-dash_2.png); the item's list.
+  line: [solid, dashed, dotted, dash-dot]
