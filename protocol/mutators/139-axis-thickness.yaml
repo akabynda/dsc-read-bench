@@ -2,4 +2,5 @@ axis-thickness:   # item 139, draw stage
   on: false
   p: 1
   # Width of the lines of the axes and the frame, points. было: 0.8; picture axis-thickness_2.png: about 3 pt.
+  # Lower end 0.4: half of the base width, a hairline of 0.8 px at 150 dpi.
   width: [0.4, 3.0]
