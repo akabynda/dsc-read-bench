@@ -1,0 +1,7 @@
+grid-style:   # item 143, draw stage
+  on: false
+  p: 1
+  # Dash of the grid lines: the item's list. было: solid (plain) or dashed (report).
+  line: [solid, dashed, dotted]
+  # Opacity of the grid lines. было: 0.3 (plain) and 0.5 (report); picture grid-style_2.png: pale; upper end 0.9 for dark lines.
+  density: [0.15, 0.9]
