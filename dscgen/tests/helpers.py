@@ -306,6 +306,20 @@ def _names(scene, m):
     scene.on("draw_final", keep)
 
 
+def _rotate(scene, m):
+    """Turns the image 3 degrees and adds a caption band under it."""
+    from dscgen.image import rotation
+    matrix, size = rotation(scene.image.size, 3)
+    scene.image.affine(matrix, size)
+    scene.image.text_band("bottom", 40, "Figure 1. A DSC curve.")
+
+
+def _step(name):
+    def apply(scene, m):
+        scene.info.setdefault("steps", []).append(name)
+    return apply
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -347,6 +361,9 @@ TEST_MUTATORS = [
     Mutator(9029, "test-numbers", "draw", {}, _numbers),
     Mutator(9030, "test-limits", "draw", {}, _limits),
     Mutator(9031, "test-names", "layout", {"place": Choice(("legend", "none", "start", "end", "custom"))}, _names),
+    Mutator(9032, "test-rotate", "image", {}, _rotate, image_step="geometry"),
+    Mutator(9033, "test-step-specks", "image", {}, _step("specks"), image_step="specks"),
+    Mutator(9034, "test-step-page", "image", {}, _step("page"), image_step="page"),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
