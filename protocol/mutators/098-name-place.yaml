@@ -1,0 +1,6 @@
+name-place:   # item 98, layout stage
+  on: false
+  p: 1
+  # Where the curve names show, one place for the plot. было: in a legend or nowhere; pictures: at the start of each
+  # curve (name-place_1.png), right of the frame (name-place_2.png) and letters (legend-samples_1.png); the item's list.
+  place: [legend, none, start, end, above, outside right, aside with a line, letters]
