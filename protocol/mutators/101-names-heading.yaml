@@ -1,0 +1,9 @@
+names-heading:   # item 101, layout stage
+  on: false
+  p: 1
+  # Heading over letters, numbers and substances. было: none; the item's list.
+  words: [Sample, Samples]
+  # Heading over compositions. The item's list.
+  composition: [Composition, Content]
+  # Heading over times. Picture: Milling time (names-heading_1.png); the item's list.
+  time: [Time, Milling time]
