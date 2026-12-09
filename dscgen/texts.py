@@ -10,6 +10,7 @@ import numpy as np
 GROUPS = ("axis labels", "tick numbers", "curve names", "event texts", "title", "corner texts", "other")
 CORNERS = ("upper left", "upper right", "lower left", "lower right")
 LINE_SPACING = 1.25  # stacked texts: lines apart, in font sizes
+STACK_GAP_PT = 2.0   # between texts stacked by their measured extent, in points
 
 
 class Texts:
@@ -19,6 +20,7 @@ class Texts:
         self._added = {g: [] for g in GROUPS}   # texts placed while drawing
         self._owners = {}                       # text -> (curve index, event index), None where it has none
         self._stacks = {}                       # how many texts each anchor holds
+        self._stacked = {}                      # the texts stacked at an anchor by their extent, in order
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
     def _check(self, group):
@@ -93,6 +95,15 @@ class Texts:
                 out.append((artist, tuple(float(v) for v in box.ravel())))
         return out
 
+    def stacked_height(self, key, fig):
+        """Points the texts already stacked at an anchor take upward or downward: their measured heights (rotated
+        texts by their rotated box), each with STACK_GAP_PT after it. The text's own box is measured (Text's extent):
+        an annotation's extent is empty while its point is outside limits that are not final yet."""
+        from matplotlib.text import Text
+        renderer = fig.canvas.get_renderer()
+        return sum(Text.get_window_extent(a, renderer).height * 72 / fig.dpi + STACK_GAP_PT
+                   for a in self._stacked.get(key, []))
+
     def next_in_stack(self, key):
         """0 for the first text at an anchor, then 1, 2, ...: how many lines to move a new text off its anchor."""
         k = self._stacks.get(key, 0)
@@ -152,19 +163,24 @@ def event_side(scene, curve, event):
 def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts", **kw):
     """A text beside a drawn event, on the side it faces (event_side): above or below a peak's top, centered; beside a
     step's Tg point, after it, above when the curve falls and below when it rises. Several texts at one event stack
-    outward. Other keywords go to matplotlib's annotate."""
+    outward, each beyond the measured box of those before it (a vertical text by its length); the group's style is
+    set on the text first, so it is measured as drawn. Other keywords go to matplotlib's annotate."""
     from .draw import event_plot_points
     ax = scene.axes[curve.axes_name]
     points = event_plot_points(scene, curve, event)
     up = event_side(scene, curve, event) == "up"
-    k = scene.texts.next_in_stack(("event", curve.index, event.index))
-    dy = (gap_pt + k * _line_height(kw)) * (1 if up else -1)
+    key = ("event", curve.index, event.index)
+    scene.texts.next_in_stack(key)
+    dy = (gap_pt + scene.texts.stacked_height(key, ax.figure)) * (1 if up else -1)
     if event.is_step:
         xy, dx, ha = points["tg"], gap_pt, "left"
     else:
         xy, dx, ha = points["peak"], 0.0, "center"
     artist = ax.annotate(text, xy=xy, xycoords="data", xytext=(dx, dy), textcoords="offset points", ha=ha,
                          va="bottom" if up else "top", **kw)
+    if scene.texts.styles[group]:
+        artist.set(**scene.texts.styles[group])
+    scene.texts._stacked.setdefault(key, []).append(artist)
     return scene.texts.add(group, artist, curve, event)
 
 
