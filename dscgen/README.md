@@ -55,7 +55,7 @@ A plot is made in six stages. In each, the core sets the stage's defaults, then 
 | draw | — | matplotlib, PNG at 150 dpi, axes geometry, pixel points |
 | image | the PNG and its points | the output file |
 
-Mutators may register callbacks, `scene.on(point, fn)`, called `fn(scene, *args)`; a point already passed raises an error. Points: `event_drawn (curve, event, j)` and `events_placed ()` (events); `truth (curve, event, truth)` and `curve_built (curve)` (curve); `layout_done ()`; `draw_axes`, `draw_curves`, `draw_labels`, `draw_final`, all `(fig, axes)` (draw: before the curves, after curves and decoration, after labels, after `tight_layout`).
+Mutators may register callbacks, `scene.on(point, fn)`, called `fn(scene, *args)`; a point already passed raises an error. `curve_prepared` fires when a curve's grid, baseline parts and noise settings are set and nothing is computed, for each curve at the end of the curve stage's defaults and for each branch before it is built. A curve part tied to an event (not an event: no rows, no truth) is made with it: its numbers drawn in `event_drawn` (`into=` the event), the event's reach extended by assigning `ev.reach`, so placement counts the part, and the part appended to `curve.baseline_parts` in `curve_prepared`. Points: `event_drawn (curve, event, j)` and `events_placed ()` (events); `curve_prepared (curve)`, `truth (curve, event, truth)` and `curve_built (curve)` (curve); `layout_done ()`; `draw_axes`, `draw_curves`, `draw_labels`, `draw_final`, all `(fig, axes)` (draw: before the curves, after curves and decoration, after labels, after `tight_layout`).
 
 ## Scene
 
