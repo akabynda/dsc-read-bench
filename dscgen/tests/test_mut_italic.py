@@ -172,3 +172,34 @@ def test_limits():
         cfg_with(["title"])
     with pytest.raises(ConfigError, match="non-empty list"):
         cfg_with([])
+
+
+def test_a_text_the_font_cannot_draw_in_mathtext_is_left_as_it_is(caplog):
+    """The hollow exo arrows are in no font but DejaVu Sans and the superscript minus in only some; mathtext has no
+    fallback font, so such a label is not rewritten (its plain text falls back to DejaVu Sans) and no dummy glyph is
+    drawn."""
+    import logging
+
+    def label(scene, m):
+        scene.spec.ylabel.unit = "W g⁻¹"
+        scene.spec.exo.form = "hollow arrow"
+    base = load()
+    extra = Mutator(9149, "probe-148b", "draw", {}, label)
+    MUTATORS[extra.key] = extra
+    try:
+        for family in ("Arial", "Times New Roman", "Courier New", "DejaVu Sans"):
+            cfg = base.only(["italic", "font-family", "y-name"]).set("italic", groups=["symbols"])
+            cfg = cfg.set("font-family", family=[family]).set("y-name", name=["dq/dt"])
+            with probed(cfg.update({"mutators": {extra.key: {"on": True, "p": 1}}})) as c:
+                caplog.clear()
+                with caplog.at_level(logging.DEBUG, logger="matplotlib"):
+                    s = make_plot(c, 1)
+                assert "dummy symbol" not in caplog.text and "does not have a glyph" not in caplog.text, (family, caplog.text)
+                (text,) = [t for t, _, _ in s.info["texts"]["axis labels"] if "exo" in t]
+                left = s.runs["italic"].values.get("left alone", [])
+                if family == "DejaVu Sans":
+                    assert left == [] and text.startswith("d$"), text  # the font has every glyph: rewritten
+                else:
+                    assert left == [text] and text.startswith("dq/dt"), (family, text)  # left as it was
+    finally:
+        MUTATORS.pop(extra.key, None)

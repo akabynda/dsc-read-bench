@@ -3,9 +3,12 @@ curve names get the group's font style. "Symbols" are the quantity symbols T, Tg
 numbers and, in axis labels, the letters of dq/dt; each is rewritten as mathtext (\\mathit, or \\mathbfit in bold text),
 so the rest of the text stays upright. The rewrite runs at draw_labels, before tight_layout, and again at draw_final for
 texts added after it; a text that already holds mathtext is left alone. Mathtext takes the font chosen by font-family
-(item 144) through the drawing's rc."""
+(item 144) through the drawing's rc. Mathtext has no fallback font, so a text with a character its font lacks (the
+hollow exo arrows in Arial, Times New Roman or Courier New, a superscript minus in Arial or Courier New) is left as it
+is and recorded under `left alone`."""
 import re
 
+from matplotlib import font_manager
 from matplotlib.font_manager import weight_dict
 
 from ..mutator import Mutator
@@ -37,6 +40,17 @@ def is_bold(scene, group, artist):
     return weight_dict.get(weight, weight) >= 600
 
 
+def has_glyphs(scene, group, artist, text):
+    """True when the font the artist will be drawn in (its own properties with its group's style, which is applied
+    after draw_labels) has every character of text."""
+    prop, style = artist.get_fontproperties().copy(), scene.texts.styles[group]
+    for key, setter in (("fontfamily", prop.set_family), ("fontweight", prop.set_weight), ("fontstyle", prop.set_style)):
+        if key in style:
+            setter(style[key])
+    charmap = font_manager.get_font(font_manager.findfont(prop)).get_charmap()
+    return all(ord(c) in charmap for c in text if not c.isspace())
+
+
 def apply(scene, m):
     groups = m.draw("groups")
     for group in groups:
@@ -50,14 +64,24 @@ def apply(scene, m):
         scene.spec.rc.update({"mathtext.fontset": "custom", "mathtext.rm": name, "mathtext.it": f"{name}:italic",
                               "mathtext.bf": f"{name}:bold", "mathtext.bfit": f"{name}:bold:italic"})
 
+    left_alone = set()
+
     def rewrite(scene, fig, axes):
         for group in GROUPS:
             if group == "tick numbers":
                 continue
             for artist in scene.texts.artists(group):
                 text = artist.get_text()
-                if text and "$" not in text:
-                    artist.set_text(symbolize(text, is_bold(scene, group, artist), group == "axis labels"))
+                if not text or "$" in text:
+                    continue
+                new = symbolize(text, is_bold(scene, group, artist), group == "axis labels")
+                if new == text:
+                    continue
+                if has_glyphs(scene, group, artist, text):
+                    artist.set_text(new)
+                elif text not in left_alone:
+                    left_alone.add(text)
+                    m.record("left alone", text)
     scene.on("draw_labels", rewrite)
     scene.on("draw_final", rewrite)
 
