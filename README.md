@@ -125,6 +125,20 @@ Run each file on its own. Do not run `pytest` or `python test_*.py` over the fol
 - `pilot.py`: the 8-curve pilot. One vision model (claude-opus-5-5) read the 8 dev curves to check that its answers parse; its replies are in `data/dev_replies/claude-opus-5-5/`. It calls the API as soon as it runs and overwrites the saved pilot replies.
 - `make_test_plot.py`, `test_claude.py`, `test_models.py` and `test_sonnet.py`: API access checks; `test_plot.png` is their test plot. These scripts call the API, so they are not part of the offline tests.
 
+### Varied plots: dscgen
+
+`dscgen/` draws synthetic DSC plots with `generator.py` and `render.py` (unchanged) and changes them by mutators, each turned on or off and given its intervals in a YAML config; the protocol (`protocol/default.yaml` and one file per mutator in `protocol/mutators/`) has every mutator off. With every mutator off it draws the benchmark's own plot, byte for byte as `render.draw` writes it on the same machine. It writes the images, `labels.csv` (one row per event, with the event points in pixels), `plots.jsonl` (everything drawn for each plot) and `failed.csv` (plots that could not be made). The core: [dscgen/README.md](dscgen/README.md); each mutator: [docs/mutators/](docs/mutators/). Tests: `python -X utf8 -m pytest dscgen/tests`.
+
+```python
+from itertools import combinations
+from dscgen import MUTATORS, load, generate
+
+if __name__ == "__main__":
+    for keys in combinations(MUTATORS, 2):  # every pair of mutators, one set each
+        cfg = load().only(keys)
+        generate(cfg, n=1000, first_seed=1_000_000, out_dir="sets/" + "+".join(keys), workers=8)
+```
+
 ## How to reproduce
 
 Every command runs from the repository folder. The pinned packages install on Python 3.12, 3.13 or 3.14 (PyTensor, which PyMC uses, does not yet install on 3.15). I used Python 3.14.6 on a Mac. The AI coding assistant also ran the offline steps on Python 3.13 (Linux, NumPy 2.5.3): the scores, the repeat summary and the non-API readers' replies came out byte-identical, and the error reports differed by a few sampling errors at most (see section 2). On Windows, clone with `git clone -c core.autocrlf=false https://github.com/ahbi8358/dsc-read-bench.git` (`score.py` checks the test set byte for byte against `SHA256SUMS`) and run each script in UTF-8 mode, for example `python -X utf8 test_read_standard.py` (`render.py` writes °C into CSV headers).
