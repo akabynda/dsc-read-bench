@@ -1,0 +1,8 @@
+dpi:   # item 151, image stage (step resolution)
+  on: false
+  p: 1
+  # Factor of the shrinking. было: 150 dots per inch kept; pictures: 2.2 (dpi_1.png, 700 px to 315) and about 3
+  # (low-resolution_1.png); the text of the pictures stays readable up to about 4.
+  factor: [1.5, 4]
+  # Size afterwards: the item's two.
+  size: [restored, small]
