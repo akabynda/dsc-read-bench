@@ -3,8 +3,6 @@
 A figure with panels: panel 0 is the plot itself, on its own streams. When its grid (scene.grid, set by a mutator by
 its draw stage) holds more cells, each further panel is a scene of its own, on its own streams, through the stages up
 to the drawing; then every panel is drawn into one figure, and the image stage runs once on it."""
-import copy
-
 import numpy as np
 
 from . import stages, streams
@@ -99,12 +97,11 @@ def grid_cells(grid):
 
 
 def _panel(cfg, on, figure, panel, attempt):
-    """Panel `panel` >= 1 of the figure, on its try `attempt`: a scene on its own streams, sharing the figure's text
-    styles (and, through the plot stage, its style knob), through the stages up to the drawing."""
+    """Panel `panel` >= 1 of the figure, on its try `attempt`: a scene on its own streams (its style knob is the
+    figure's, through the plot stage), through the stages up to the drawing."""
     s = Scene(cfg, figure.seed)
     s.panel, s.attempt, s.key = panel, attempt, streams.panel_key(figure.seed, panel, attempt)
     s.panels = figure.panels
-    s.texts.styles = figure.texts.styles
     _set_runs(s, cfg, on)
     _up_to_drawing(s)
     return s
@@ -114,15 +111,12 @@ def add_panels(scene, cfg, on):
     """The panels after panel 0 that scene.grid asks for, row by row. A panel that cannot be made (PlotFailed) is made
     again on its next stream, up to PANEL_REDRAWS times; then the figure cannot be made."""
     for p in range(1, grid_cells(scene.grid)):
-        saved = copy.deepcopy(scene.texts.styles)
         for attempt in range(PANEL_REDRAWS + 1):
             try:
                 scene.panels.append(_panel(cfg, on, scene, p, attempt))
                 break
             except PlotFailed as e:
                 failure = e
-                scene.texts.styles.clear()  # the shared styles as they were before the failed try
-                scene.texts.styles.update(copy.deepcopy(saved))
         else:
             raise PlotFailed(f"panel {p} could not be made on {PANEL_REDRAWS + 1} streams; the last: {failure}")
 
