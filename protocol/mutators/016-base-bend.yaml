@@ -1,0 +1,6 @@
+base-bend:   # item 16, curve stage
+  on: false
+  p: 1
+  # Bow of a curved baseline, in shares of the highest event's height (b2 = ±μ·d·h at the window edge).
+  # было: 0.05 to 0.15 (generator.draw_params); pictures: about 0.3 (base-bend_1.png) and 0.5 (base-bend_2.png).
+  bend: [0.05, 0.6]
