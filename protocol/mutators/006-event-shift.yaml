@@ -1,0 +1,5 @@
+event-shift:   # item 6, events stage
+  on: false
+  p: 1
+  # No parameters: the margin of events from the window edges is 0. было: 5 K, 0.05 of the window. The pictures
+  # (event-shift_1.png, event-shift_2.png) cut an event at the edge; here events stay whole, as the author decided.
