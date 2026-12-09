@@ -1,0 +1,11 @@
+inset:   # item 132, draw stage
+  on: false
+  p: 1
+  # Length of the stretch in widths of its event. было: no inset. Pictures (inset_1.png, inset_2.png): about 4
+  # (113 to 137 °C around a 6 K step).
+  length: [2, 5]
+  # Width and height of the inset, shares of the plot's axes. Pictures: about 0.37; real insets (survey
+  # cocrystal-24-fig1-i, other-21-fig-6-f6-main): about 0.3 to 0.45.
+  size: [0.25, 0.4]
+  # Arrow from the inset to the stretch: the item's list. Pictures: without (inset_1.png) and with (inset_2.png).
+  arrow: [yes, no]
