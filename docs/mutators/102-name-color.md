@@ -1,0 +1,3 @@
+# 102 `name-color`: color of texts at curves
+
+Texts that belong to a curve are written in the curve's color or in black, as `colored` says, one choice for the plot: `name` (the curve's name in its color, in the legend and wherever else it stands, letters included, and the texts at its events black), `event texts` (the texts printed at its events, such as temperatures, heats, words and signs, in its color, and its name black) or `all` (both in its color). Texts that belong to no curve, such as a heading over the names, keep their color. It acts on every axes of the figure, once all texts are drawn.
