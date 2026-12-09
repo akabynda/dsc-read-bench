@@ -1,0 +1,16 @@
+event-temperature:   # item 111, draw stage
+  on: false
+  p: 1
+  # Temperatures printed at a peak, one or more of its start, top and end. было: none printed; pictures: the top
+  # (event-temperature_1.png, _2.png). All three, as the item lists them.
+  peak: [start, top, end]
+  # Temperature printed at a step: its start, middle or end. было: none; pictures: the start. All three.
+  step: [start, middle, end]
+  # The unit after the number. было: none printed; pictures: "146.0 °C" (_1) and "146" (_2).
+  unit: [yes, no]
+  # Digits after the point. было: none printed; pictures: 1 (_1) and 0 (_2).
+  decimals: [0, 1]
+  # Every event, or one at random on each curve. было: none; pictures: every event.
+  events: [all, one per curve]
+  # Horizontal or along the vertical. было: none; pictures: horizontal (_1) and vertical (_2).
+  rotation: [horizontal, vertical]
