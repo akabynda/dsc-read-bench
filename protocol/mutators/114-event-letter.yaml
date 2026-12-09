@@ -1,0 +1,6 @@
+event-letter:   # item 114, draw stage
+  on: false
+  p: 1
+  # The kind of signs. было: none; pictures: capital letters (event-letter_1.png) and roman numbers (_2.png). All five
+  # kinds of the item.
+  kind: [capital letters, small letters, numbers, roman numbers, greek letters]
