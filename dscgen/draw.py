@@ -183,7 +183,11 @@ def draw_names(scene, ax):
         raise ValueError(f"unknown place of curve names {spec.names!r}; places are {NAME_PLACES}")
     if spec.names == "legend":
         if spec.legend is not None:
-            ax.legend(*legend_entries(scene), **spec.legend)
+            handles, labels = legend_entries(scene)
+            legend = ax.legend(handles, labels, **spec.legend)
+            of = {id(h): line.curve for h, line in zip(scene.line_handles, spec.lines)}
+            for text, h in zip(legend.get_texts(), handles):  # each name belongs to its line's curve
+                scene.texts.own(text, of[id(h)])
     elif spec.names in ("start", "end"):
         for c in scene.curves:
             if c.name:

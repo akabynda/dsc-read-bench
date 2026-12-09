@@ -2,8 +2,8 @@
 
 scene.texts holds a style per group, applied by the renderer to every text of the group before tight_layout and again
 just before saving. Groups that matplotlib makes (axis labels, tick numbers, title, legend names) are found on every
-axes of scene.axes; texts placed with the helpers below are registered in their group. With no style set nothing is
-changed, so the base plot keeps its bytes.
+axes of scene.axes; texts placed with the helpers below are registered in their group, with the curve and the event
+they belong to when they belong to one. With no style set nothing is changed, so the base plot keeps its bytes.
 """
 import numpy as np
 
@@ -17,6 +17,7 @@ class Texts:
         self.scene = scene
         self.styles = {g: {} for g in GROUPS}   # Text properties per group: fontfamily, fontsize, fontweight, ...
         self._added = {g: [] for g in GROUPS}   # texts placed while drawing
+        self._owners = {}                       # text -> (curve index, event index), None where it has none
         self._stacks = {}                       # how many texts each anchor holds
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
@@ -29,15 +30,30 @@ class Texts:
         self._check(group)
         self.styles[group].update(props)
 
-    def add(self, group, artist):
-        """Register a text drawn by a mutator; it takes its group's style when the styles are applied."""
+    def add(self, group, artist, curve=None, event=None):
+        """Register a text drawn by a mutator; it takes its group's style when the styles are applied. curve, event:
+        the curve and the event it belongs to (a Curve and an Event, or their indices; a branch has its curve's)."""
         self._check(group)
         self._added[group].append(artist)
+        self.own(artist, curve, event)
         return artist
 
-    def artists(self, group):
-        """The texts of a group on every axes of the drawing, with those registered."""
+    def own(self, artist, curve=None, event=None):
+        """Record the curve and the event a text belongs to, for a text matplotlib made (a legend name)."""
+        index = lambda v: getattr(v, "index", v)
+        self._owners[artist] = (index(curve), index(event))
+
+    def owner(self, artist):
+        """(curve index, event index) of a text, None where it belongs to none."""
+        return self._owners.get(artist, (None, None))
+
+    def artists(self, group, curve=None, event=None):
+        """The texts of a group on every axes of the drawing, with those registered; with curve (and event), only those
+        that belong to it (a Curve and an Event, or their indices)."""
         self._check(group)
+        if curve is not None or event is not None:
+            want = (getattr(curve, "index", curve), getattr(event, "index", event))
+            return [a for a in self.artists(group) if all(w is None or w == o for w, o in zip(want, self.owner(a)))]
         found = []
         for ax in self.scene.axes.values():
             if group == "axis labels":
@@ -104,9 +120,10 @@ def free_corner(scene, rng, axes="main"):
     return str(rng.choice(free or list(CORNERS)))
 
 
-def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0.02, **kw):
+def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0.02, curve=None, event=None, **kw):
     """A text in a corner of the axes, inside it, stacked under (upper corners) or over (lower corners) the texts
-    already put there; the corner is marked taken. Other keywords go to matplotlib's annotate."""
+    already put there; the corner is marked taken. curve, event: what it belongs to, if anything. Other keywords go
+    to matplotlib's annotate."""
     if corner not in CORNERS:
         raise ValueError(f"unknown corner {corner!r}; corners are {CORNERS}")
     ax = scene.axes[axes]
@@ -117,7 +134,7 @@ def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0
                          xytext=(0, offset), textcoords="offset points", ha="left" if left else "right",
                          va="top" if upper else "bottom", **kw)
     taken_corners(scene, axes).add(corner)
-    return scene.texts.add(group, artist)
+    return scene.texts.add(group, artist, curve, event)
 
 
 def event_side(scene, curve, event):
@@ -148,7 +165,7 @@ def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts"
         xy, dx, ha = points["peak"], 0.0, "center"
     artist = ax.annotate(text, xy=xy, xycoords="data", xytext=(dx, dy), textcoords="offset points", ha=ha,
                          va="bottom" if up else "top", **kw)
-    return scene.texts.add(group, artist)
+    return scene.texts.add(group, artist, curve, event)
 
 
 def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", **kw):
@@ -166,4 +183,4 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     artist = scene.axes[curve.axes_name].annotate(
         text, xy=(curve.x[i], y[i]), xycoords="data", xytext=(-gap_pt if at_left else gap_pt, -k * _line_height(kw)),
         textcoords="offset points", ha="right" if at_left else "left", va="center", **kw)
-    return scene.texts.add(group, artist)
+    return scene.texts.add(group, artist, curve)
