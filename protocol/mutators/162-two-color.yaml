@@ -1,0 +1,6 @@
+two-color:   # item 162, image stage (step black-and-white)
+  on: false
+  p: 1
+  # Share of the way from the lightest curve to the plot's background where the threshold lies. было: smooth
+  # brightness; picture: two-color_2.png, a thick black line and black grid lines (the grid is about 0.9 of the way).
+  share: [0.2, 0.9]
