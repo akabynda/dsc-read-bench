@@ -1,0 +1,8 @@
+legend-frame:   # item 104, layout stage
+  on: false
+  p: 1
+  # The legend's frame. было: rounded light gray; pictures: none (legend-frame_1.png) and thin black
+  # (legend-frame_2.png); the item's list.
+  frame: [none, thin gray, thin black]
+  # Its corners. Pictures: square (legend-frame_2.png); the item's list.
+  corners: [square, rounded]
