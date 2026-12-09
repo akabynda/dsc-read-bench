@@ -3,7 +3,7 @@ import contextlib
 
 import pytest
 
-from dscgen import MUTATORS, ConfigError, load, make_plot
+from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
 from dscgen.mutator import Mutator
 from dscgen.texts import text_beside_event, text_in_corner
 
@@ -24,6 +24,11 @@ def probed(cfg):
         scene.info["sizes"] = {g: sizes(g) for g in ("axis labels", "tick numbers", "curve names", "title",
                                                      "corner texts", "event texts", "other")}
         scene.info["title_box"] = [box for _, box in scene.texts.boxes("title", fig)]
+        renderer = fig.canvas.get_renderer()
+        scene.info["tight"] = (tuple(fig.get_tightbbox(renderer).extents), tuple(fig.get_size_inches()))
+        legend = axes["main"].get_legend()
+        scene.info["legend"] = None if legend is None else (legend.get_window_extent(renderer).height,
+                                                            axes["main"].get_window_extent(renderer).height)
         scene.info["lines"] = scene.title_text.count("\n") + 1
 
     def apply(scene, m):
@@ -96,3 +101,36 @@ def test_limits():
         cfg_with([12, 8])
     with pytest.raises(ConfigError, match="not a finite number"):
         cfg_with([float("nan"), 8])
+
+
+def test_plots_whose_drawing_does_not_fit_are_skipped():
+    """16 pt with 15 curves: the legend outgrows its axes or the drawing leaves the figure in some plots; those raise
+    PlotFailed, and every plot that is made fits."""
+    made = failed = 0
+    with probed(cfg_with([16, 16], curves=15)) as cfg:
+        for seed in range(14):
+            try:
+                s = make_plot(cfg, seed)
+            except PlotFailed as e:
+                failed += 1
+                assert "leaves the figure" in str(e) or "taller than the axes" in str(e)
+                continue
+            made += 1
+            (x0, y0, x1, y1), (w, h) = s.info["tight"]
+            assert x0 >= -0.02 and y0 >= -0.02 and x1 <= w + 0.02 and y1 <= h + 0.02
+            if s.info["legend"]:
+                assert s.info["legend"][0] <= s.info["legend"][1]
+    assert made >= 3 and failed >= 3
+
+
+def test_plots_with_a_single_curve_always_fit():
+    with probed(cfg_with([6, 16])) as cfg:
+        for seed in range(12):
+            make_plot(cfg, seed)
+
+
+def test_warning_for_large_sizes_with_many_curves():
+    assert "legend may not fit" in cfg_with([6, 16], curves=15).check()
+    assert "legend may not fit" not in cfg_with([6, 12], curves=15).check()
+    assert "legend may not fit" not in cfg_with([6, 16], curves=5).check()
+    assert "legend may not fit" not in cfg_with([6, 16]).check()

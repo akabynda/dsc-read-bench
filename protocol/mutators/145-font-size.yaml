@@ -2,4 +2,5 @@ font-size:   # item 145, draw stage
   on: false
   p: 1
   # Size of the letters of each group of texts, points. было: 10, in the legend 8; picture font-size_2.png: large letters.
+  # Ends: 6 is 0.6 of the base 10 pt (letters about 12 px high at 150 dpi, the smallest still legible), 16 is 1.6 of it.
   size: [6, 16]
