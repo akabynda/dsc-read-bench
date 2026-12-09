@@ -55,6 +55,8 @@ A plot is made in six stages. In each, the core sets the stage's defaults, then 
 | draw | — | matplotlib, PNG at 150 dpi, axes geometry, pixel points |
 | image | the PNG and its points | the output file |
 
+Panels: a figure of several plots in rows and columns. Panel 0 is the plot itself, on its own streams. A mutator sets `scene.grid = (rows, columns)` on it, at the latest at the draw stage; after panel 0's draw-stage mutators the core makes each further panel `p` (row by row) as a scene of its own (`scene.panel`, its stream key `scene.key = [seed, 11, p, t]`) through the stages plot to layout and the draw stage's defaults and mutators. Every panel draws its own knobs, curves, events, units and texts; it takes panel 0's `style` knob, and all panels share one `scene.texts.styles`. A panel runs the mutators of the stages before image on its own streams; a mutator declared `shared=True` runs on the plot's own streams in every panel, so it is applied in all panels or none and draws the same values (for mutators of the look and the fonts). A panel that raises `PlotFailed` is made again on its next stream (`t` = 1, 2, …, `scene.attempt`), up to `PANEL_REDRAWS` = 5 times; then the figure raises `PlotFailed`. Panel 0 is not made again: it is the plot. The figure is panel 0's `figsize` times (columns, rows); each panel is drawn on its cell as a plot is (its own hooks, axes and texts, a title wrapped to a column's width), then `tight_layout`, every panel's `draw_final` hooks and one save are the figure's, drawn under panel 0's `spec.rc` (each panel's artists also under its own). The image stage runs once, on panel 0's scene, with every panel's points (`points["span"]`: a panel's share of `scene.image.xy`). `make_plot` returns panel 0's scene; `scene.panels` lists every panel. `spec.make_figure` cannot be used with panels (an error), and an axes inside a panel (a right axis, an inset) is registered with `panel=0`.
+
 Mutators may register callbacks, `scene.on(point, fn)`, called `fn(scene, *args)`; a point already passed raises an error. `curve_prepared` fires when a curve's grid, baseline parts and noise settings are set and nothing is computed, for each curve at the end of the curve stage's defaults and for each branch before it is built. A curve part tied to an event (not an event: no rows, no truth) is made with it: its numbers drawn in `event_drawn` (`into=` the event), the event's reach extended by assigning `ev.reach`, so placement counts the part, and the part appended to `curve.baseline_parts` in `curve_prepared`. Points: `event_drawn (curve, event, j)` and `events_placed ()` (events); `curve_prepared (curve)`, `truth (curve, event, truth)` and `curve_built (curve)` (curve); `layout_done ()`; `draw_axes`, `draw_curves`, `draw_labels`, `draw_final`, all `(fig, axes)` (draw: before the curves, after curves and decoration, after labels, after `tight_layout`).
 
 ## Scene
@@ -97,12 +99,13 @@ Right answers (`stages.truth_of`): the generator's constructions on each drawn e
 | `[seed, 5, i, j]` | event j of curve i (redraws of event 0 of curve 0) |
 | `[seed, 7, i]`, `[seed, 8]` | event places; layout of several curves |
 | `[seed, 100, n]`, `[seed, 101, n]` | values of mutator n; whether it is applied (`random() < p`) |
+| `[seed, 11, p, t]` | panel p ≥ 1 on its try t: its key, which takes the place of `seed` in every stream above for that panel |
 
 Turning a mutator on or changing its `p` changes no other draw. The same config and seed give the same bytes with any number of workers.
 
 ## Outputs
 
-`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list), `failed.csv` (seed and reason of each plot that raised `PlotFailed`; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
+`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list; for a figure with panels that of panel 0, with `grid` and `panels`, the same record of each further panel with its `panel` index and the `tries` it took, without seed, path and image), `failed.csv` (seed and reason of each plot that raised `PlotFailed`, a figure whose panel failed on every try included; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
 
 | Columns | Meaning |
 |:---|:---|
@@ -116,14 +119,14 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
 | `noise_sigma` | the curve's noise sd as the curve stage set it (`curve.noise_sd`), as a share of its highest event's height, both in W/g, rounded to 12 significant digits: 0.005, 0.02 or 0.05 for the `noise` levels; changes of plot units (`y_map`) do not change it |
-| `axis`, `panel` | the axes the row's curve is drawn on (`main` by default) and its panel (0); the limit, position, tick and box columns are that axes' |
+| `axis`, `panel` | the axes the row's curve is drawn on (`main` by default) and its panel: in a figure with panels the panel's index (row by row), else the axes' `panel` (0); the limit, position, tick and box columns are that axes'. A panel's rows carry its own knobs, curves and layout, the figure's image size, and the label values set at the image stage |
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
 Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
 
 ## Adding a mutator
 
-Four new files, no shared file edited: `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply)`, optional `check`, `warn`, `columns`, `order`, `image_step`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
+Four new files, no shared file edited: `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply)`, optional `check`, `warn`, `columns`, `order`, `image_step`, `shared`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
 
 ## Tests
 
