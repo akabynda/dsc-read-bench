@@ -1,0 +1,266 @@
+"""Shared by the dscgen tests: the benchmark's own plot as cnn_reader/gen_data.make_one makes it, and test mutators."""
+import contextlib
+
+import numpy as np
+from matplotlib.patches import Ellipse
+
+from dscgen import MUTATORS, PlotFailed, load
+from dscgen._bench import generator, render
+from dscgen.draw import LineSpec, to_pixels
+from dscgen.mutator import Mutator
+from dscgen.params import Choice, FloatRange, IntRange
+
+KNOB_NAMES = ("noise", "baseline", "event", "convention", "units", "style")
+
+
+def reference(seed, path):
+    """cnn_reader/gen_data.make_one, copied: knob levels from [seed, 2], generator.make_curve, render.convert and
+    render.draw, and the label row with the axes geometry read just before the figure is closed."""
+    rng = np.random.default_rng([seed, 2])
+    f = dict(noise=str(rng.choice(tuple(generator.NOISE_LEVELS))), baseline=str(rng.choice(generator.BASELINES)),
+             event=str(rng.choice(generator.EVENTS)), convention=str(rng.choice(render.CONVENTIONS)),
+             units=str(rng.choice(render.UNITS)), style=str(rng.choice(render.STYLES)))
+    curve = generator.make_curve(f["noise"], f["baseline"], f["event"], seed)
+    mass = render.sample_mass_mg(seed)
+    T, y, t_label, y_label = render.convert(curve, f["convention"], f["units"], mass)
+    title = f"Sample mass {mass} mg, heating rate {render.HEATING_RATE_K_PER_S * 60:g} K/min"
+    c = {}
+    orig_close = render.plt.close
+
+    def capture_close(fig):
+        ax = fig.axes[0]
+        x0, y0, w, h = ax.get_position().bounds
+        xt, yt = ax.get_xticks(), ax.get_yticks()
+        c.update(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=(x0, y0, w, h),
+                 size=(fig.get_size_inches() * 150).round().astype(int).tolist(),
+                 y_offset_text=ax.yaxis.get_offset_text().get_text(),
+                 x_step=float(xt[1] - xt[0]), y_step=float(yt[1] - yt[0]))
+        orig_close(fig)
+
+    render.plt.close = capture_close
+    try:
+        render.draw(T, y, t_label, y_label, f["convention"], f["style"], title, path)
+    finally:
+        render.plt.close = orig_close
+    t = curve["truth"]
+    row = dict(seed=seed, **f, mass_mg=mass, onset_C=t["onset_C"], peak_C=t["peak_C"],
+               dH=t["enthalpy_J_per_g"], tg_C=t["tg_mid_C"], T_start_C=float(curve["T"][0]),
+               xlim0=c["xlim"][0], xlim1=c["xlim"][1], ylim0=c["ylim"][0], ylim1=c["ylim"][1],
+               ax_left=c["pos"][0], ax_bottom=c["pos"][1], ax_w=c["pos"][2], ax_h=c["pos"][3],
+               W=c["size"][0], H=c["size"][1], y_offset_text=c["y_offset_text"],
+               x_step=c["x_step"], y_step=c["y_step"])
+    return row, curve
+
+
+# ---------------------------------------------------------------- test mutators, numbers 9001 and up
+
+def _draw_float(scene, m):
+    m.draw("x")
+    m.draw("x")
+
+
+def _draw_int(scene, m):
+    m.draw("k")
+
+
+def _set_counts(scene, m):
+    for c in scene.curves:
+        c.count = m.draw("k")
+
+
+def _set_curves(scene, m):
+    scene.n_curves = m.draw("k")
+
+
+def _labels(scene, m):
+    def fill(scene, c):
+        c.extra["t_curve"] = f"curve {c.index}"
+        for ev in c.drawn_events:
+            ev.extra["t_event"] = ev.index
+    scene.extra["t_plot"] = "plot"
+    scene.on("curve_built", fill)
+
+
+def _per_event(scene, m):
+    def drawn(scene, curve, ev, j):
+        assert ev.rng is not None and ev.drawn == (curve.count > 0) and j == ev.index
+        m.draw("v", into=ev)
+    scene.on("event_drawn", drawn)
+
+
+def _probe(scene, m):
+    """A figure size that is not whole at 150 dpi, and a magenta ellipse at each peak top, centered in plot units as
+    the core computes the point; its expected pixel is kept in scene.info."""
+    scene.spec.figsize = (7.0066, 4.5066)
+
+    def mark(scene, fig, axes):
+        ax = axes["main"]
+        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        dpi = scene.spec.dpi
+        size = tuple(int(v + 1e-8) for v in fig.get_size_inches() * dpi)
+        scene.info["probes"] = []
+        for c in scene.curves:
+            for ev in c.drawn_events:
+                if ev.is_step:
+                    continue
+                x = scene.units.x(ev.truth["peak_C"])
+                y = float(np.interp(ev.truth["peak_C"], c.T, c.y_map(c.clean)))
+                ax.add_patch(Ellipse((x, y), 0.03 * (x1 - x0), 0.06 * (y1 - y0), color="#ff00ff", lw=0, snap=False,
+                                     zorder=10, clip_on=False))
+                scene.info["probes"].append(to_pixels(fig, ax, (x, y), dpi, size)[0].tolist())
+    scene.on("draw_final", mark)
+
+
+def _decor(scene, m):
+    """A decoration line (curve None) first, then a second line of curve 0 in another color."""
+    c = scene.curves[0]
+    scene.spec.lines.insert(0, LineSpec(None, c.x[:2], c.y[:2], {"color": "#00ff00"}))
+    scene.spec.lines.append(LineSpec(0, c.x[:10], c.y[:10], {"color": "#ff00ff"}))
+    scene.on("draw_curves", lambda scene, fig, axes: scene.info.update(color_at_draw=c.color))
+
+
+def _y_map(scene, m):
+    for c in scene.curves:
+        c.y_map = (lambda old: lambda v: old(v) * 2 + 1)(c.y_map)
+
+
+def _rate(scene, m):
+    for c in scene.curves:
+        c.rate_K_per_min = 20.0
+
+
+def _grid(scene, m):
+    for c in scene.curves:
+        c.T = np.linspace(c.T[0], c.T[-1], 271)  # about 0.37 K apart
+
+
+def _late(scene, m):
+    scene.on("event_drawn", lambda *a: None)
+
+
+def _direction(scene, m):
+    scene.curves[-1].direction = "cooling"
+
+
+def _placement(scene, m):
+    value = m.draw("name")
+    scene.rules.place_vertically = lambda scene: None if value == "none" else value
+
+
+def _truth(scene, m):
+    scene.on("truth", lambda scene, curve, ev, truth: truth.update(dH=1.0) if truth["dH"] else None)
+
+
+def _fail(scene, m):
+    if scene.seed == 7:
+        raise PlotFailed("this plot cannot be made")
+
+
+def _fail_all(scene, m):
+    raise PlotFailed("no plot can be made")
+
+
+def _bug(scene, m):
+    if scene.seed == 6:
+        raise ZeroDivisionError("a bug in a mutator")
+
+
+def _draw_error(scene, m):
+    def boom(scene, fig, axes):
+        raise RuntimeError("drawing failed")
+    scene.on("draw_curves", boom)
+
+
+def _collide(scene, m):
+    def fill(scene, c):
+        c.extra["t_both"] = 1
+        for ev in c.drawn_events:
+            ev.extra["t_both"] = 2
+    scene.on("curve_built", fill)
+
+
+def _title_box(scene, m):
+    """The title's box in figure fractions, after tight_layout, in scene.info."""
+    def box(scene, fig, axes):
+        ext = axes["main"].title.get_window_extent(fig.canvas.get_renderer())
+        scene.info["title_box"] = fig.transFigure.inverted().transform(ext.get_points()).ravel().tolist()
+    scene.on("draw_final", box)
+
+
+def _wide_alone(scene, m):
+    """Triples every event's width and asks the core to place a lone event as several are."""
+    scene.rules.place_lone_event = True
+    scene.on("event_drawn", lambda scene, curve, ev, j: ev.p.update(width_K=ev.p["width_K"] * 3))
+
+
+def _mirror(scene, m):
+    """Stretches each peak by 1.3 and mirrors it, through wrap_shape with the matching reach maps."""
+    def drawn(scene, curve, ev, j):
+        if ev.is_step:
+            return
+        old = ev.shape
+        ev.wrap_shape(lambda T, e: old(e.center + (T - e.center) / 1.3, e), lambda lr: (lr[0] * 1.3, lr[1] * 1.3))
+        stretched = ev.shape
+        ev.wrap_shape(lambda T, e: stretched(2 * e.center - T, e), lambda lr: (lr[1], lr[0]))
+    scene.on("event_drawn", drawn)
+
+
+def _shape(scene, m):
+    def drawn(scene, curve, ev, j):
+        old = ev.shape
+        ev.shape = lambda T, e: old(T, e) ** 2
+        ev.sign = -ev.sign
+    scene.on("event_drawn", drawn)
+
+
+TEST_MUTATORS = [
+    Mutator(9001, "test-float", "draw", {"x": FloatRange(lo=0, hi=1, hi_open=True)}, _draw_float),
+    Mutator(9002, "test-int", "image", {"k": IntRange(lo=1, hi=100)}, _draw_int,
+            warn=lambda settings, cfg: [f"k up to {settings['k'][1]}"] if settings["k"][1] > 90 else []),
+    Mutator(9003, "test-events", "events", {"k": IntRange(lo=0)}, _set_counts),
+    Mutator(9004, "test-curves", "plot", {"k": IntRange(lo=1)}, _set_curves),
+    Mutator(9005, "test-labels", "curve", {}, _labels, columns=("t_plot", "t_curve", "t_event")),
+    Mutator(9006, "test-per-event", "events", {"v": FloatRange(lo=0, hi=1)}, _per_event),
+    Mutator(9007, "test-probe", "layout", {}, _probe),
+    Mutator(9008, "test-decor", "draw", {}, _decor),
+    Mutator(9009, "test-y-map", "layout", {}, _y_map),
+    Mutator(9010, "test-rate", "curve", {}, _rate),
+    Mutator(9011, "test-grid", "curve", {}, _grid),
+    Mutator(9012, "test-late", "curve", {}, _late),
+    Mutator(9013, "test-direction", "curve", {}, _direction),
+    Mutator(9014, "test-placement", "layout", {"name": Choice(("custom", "none"))}, _placement),
+    Mutator(9015, "test-truth", "curve", {}, _truth),
+    Mutator(9016, "test-words", "draw", {"word": Choice(("no", "off", "on", "010"))}, lambda scene, m: m.draw("word")),
+    Mutator(9017, "test-fail", "plot", {}, _fail),
+    Mutator(9018, "test-shape", "events", {}, _shape),
+    Mutator(9019, "test-wide-alone", "events", {}, _wide_alone),
+    Mutator(9020, "test-fail-all", "plot", {}, _fail_all),
+    Mutator(9021, "test-bug", "plot", {}, _bug),
+    Mutator(9022, "test-draw-error", "draw", {}, _draw_error),
+    Mutator(9023, "test-collide", "curve", {}, _collide, columns=("t_both",)),
+    Mutator(9024, "test-title-box", "draw", {}, _title_box),
+    Mutator(9025, "test-mirror", "events", {}, _mirror),
+]
+TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
+                 "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
+                 "test-words": {"word": ["no", "off", "on", "010"]}}
+
+
+@contextlib.contextmanager
+def with_test_mutators():
+    """The protocol, then the test mutators registered and added to it, all off."""
+    cfg = load()
+    for m in TEST_MUTATORS:
+        MUTATORS[m.key] = m
+    try:
+        yield cfg.update({"mutators": {m.key: {"on": False, "p": 1, **TEST_DEFAULTS.get(m.key, {})}
+                                       for m in TEST_MUTATORS}})
+    finally:
+        for m in TEST_MUTATORS:
+            MUTATORS.pop(m.key, None)
+
+
+def ink(img):
+    """1 - min(R, G, B) in 0..1, as cnn_reader/common.load_ink: high on any dark or saturated line."""
+    a = np.asarray(img.convert("RGB"), dtype=np.float32)
+    return 1 - a.min(axis=2) / 255
