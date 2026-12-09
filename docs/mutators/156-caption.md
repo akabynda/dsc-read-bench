@@ -1,0 +1,3 @@
+# 156 `caption`: caption under the picture
+
+A caption is set in serif type under the picture, on a white band added to it. The template is drawn from `template` (Figure {n}. DSC thermogram of {substance}.; Fig. {n}. DSC curves of {substance} and {substance}.), the figure number {n} from the integer interval `number` = [A, B], with 1 ≤ A ≤ B, the substances from the word list `words.substances` (different ones when a template has two), and the number of lines from the integer interval `lines` = [A, B], with 1 ≤ A ≤ B; the text is broken into that many lines of nearly equal length (never more than it has words). Recorded points keep their pixels.
