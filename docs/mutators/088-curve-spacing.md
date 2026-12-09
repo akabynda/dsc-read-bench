@@ -1,0 +1,5 @@
+# 88 `curve-spacing`: vertical spacing of curves
+
+With several curves, each curve is moved up or down so that one of its points stands a set distance above the same point of the curve below it: the middle between its top and bottom, or its left or right end on the noise-free curve, as `anchor` says (`middle`, `left end`, `right end`), one for the plot. The curves are put one above another in a random order. Each distance is the largest top-to-bottom range of the curves, in the plot's units, times a number drawn from `distance` = [A, B], 0 ≤ A ≤ B: one number for the plot or one for each pair of neighbours, as `scope` says (`one for all`, `per pair`). The lowest curve stays where it was drawn. The curves are moved as the core's own placement moves them, before any change of the printed numbers (a factor, an offset, a sign), so the order on the screen holds. Small numbers make the curves overlap, cross or fan out from a common end; large ones stack them apart. A plot with one curve is not changed.
+
+The `layout` column is `spaced by middle`, `spaced by left end` or `spaced by right end`.
