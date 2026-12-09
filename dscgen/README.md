@@ -14,11 +14,11 @@ if __name__ == "__main__":                                # needed for worker pr
 ```
 
 - `load(*paths)`: the protocol, then each YAML file given as overrides.
-- A config is a value: `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config; every value is checked against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains; `check()` lists what is on and warnings on values known not to work; `save(path)`, `on_keys()`.
+- A config is a value: `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config; every value is checked against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains; `check(sample=0, first_seed=0)` lists what is on and warnings on values known not to work, and with `sample` > 0 makes that many plots in memory and reports the share skipped by `PlotFailed`, their first reasons and the time per plot; `save(path)`, `on_keys()`.
 - `MUTATORS`: key → mutator (`number`, `stage`, `params`, `describe()`), for scripts that enumerate combinations.
 - `generate(cfg, n, first_seed, out_dir, workers)`: seeds `first_seed … first_seed + n − 1` into a new or empty folder; seeds are 0 … 2³² − 1 (numpy would mix up larger ones). `make_plot(cfg, seed)`: one plot in memory.
 - `PlotFailed`: raised for a plot that cannot be made with its drawn values (events that do not fit the window, or by a mutator). `generate` skips such a plot; any other exception stops the run, and so does a run in which every plot fails.
-- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG]`, `… protocol` (the whole protocol, comments included, as one YAML file).
+- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG] [--sample 50]`, `… protocol` (the whole protocol, comments included, as one YAML file).
 
 ## Config
 
