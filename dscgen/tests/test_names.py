@@ -49,7 +49,8 @@ def test_names_stay_inside_on_cooling_and_with_inverted_axes():
                     for seed in range(3):
                         s = make_plot(c, seed)
                         boxes = s.info["name_boxes"]
-                        assert len(boxes) == 2 and all(inside(b, s.info["axes_box"]) for b in boxes),                             (place, how, cooling, seed)
+                        where = (place, how, cooling, seed)
+                        assert len(boxes) == 2 and all(inside(b, s.info["axes_box"]) for b in boxes), where
 
 
 def test_names_of_curves_ending_close_together_do_not_overlap():
