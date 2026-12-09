@@ -1,0 +1,5 @@
+exo-side:   # item 83, draw stage
+  on: false
+  p: 1
+  # Side named in the exo note: the item's list. было: exo.
+  named: [exo, endo, both]
