@@ -1,0 +1,11 @@
+region-mark:   # item 134, draw stage
+  on: false
+  p: 1
+  # The figure. было: no region outlined; pictures: rectangle (region-mark_1.png), oval (region-mark_2.png).
+  shape: [rectangle, oval]
+  # Line style. Pictures: dashed (region-mark_1.png), solid (region-mark_2.png).
+  line: [solid, dashed]
+  # Width in event widths. Pictures, round a step about 6.4 K wide: 18 K (rectangle) and 19 K (oval), 2.8 and 3.0.
+  width: [2.5, 3.5]
+  # Height in heights of the drawn curve over the figure's width. Pictures: 1.2 (rectangle) and 1.7 (oval).
+  height: [1.2, 1.8]
