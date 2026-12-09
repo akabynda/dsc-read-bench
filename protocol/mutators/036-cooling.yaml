@@ -1,0 +1,9 @@
+cooling:   # item 36, events stage
+  on: false
+  p: 1
+  # Direction of recording. было: heating; pictures: cooling (cooling_1.png), heating and cooling on one plot
+  # (mixed-directions_1.png). The survey notes name cooling traces in 3 real panels and heating with cooling on one
+  # axes in 3 more.
+  direction: [heating, cooling]
+  # One direction for all curves or one per curve. было: one for all; pictures: both.
+  scope: [one for all, per curve]
