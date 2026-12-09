@@ -77,6 +77,29 @@ def test_texts_beside_an_event_go_beyond_its_tip_on_inverted_axes():
                             assert (box[2] <= x + 1e-6) if flip_x else (box[0] >= x - 1e-6), (on, seed)
 
 
+def test_texts_in_the_legends_corner_start_beyond_the_legend():
+    def overlap(a, b):
+        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves", "test-corner-legend"]).set("test-curves", k=[3, 3])
+        found = 0
+        for when in ("draw_axes", "draw_curves"):  # placed before the legend, or after it
+            for seed in range(10):
+                s = make_plot(cfg.set("test-corner-legend", when=when), seed)
+                if not s.layout["legend"]:
+                    continue
+                found += 1
+                first, second = s.info["corner_boxes"]
+                legend = s.info["legend_box"]
+                assert not overlap(first, legend) and not overlap(second, legend), (when, seed)
+                if s.info["corner"].startswith("upper"):
+                    assert first[3] <= legend[1] and second[3] <= first[1] + 1e-6  # under the legend, in order
+                else:
+                    assert first[1] >= legend[3] and second[1] >= first[3] - 1e-6
+                assert all(inside(b, s.info["axes_box"]) for b in (first, second))
+        assert found >= 4
+
+
 def test_free_corner_avoids_the_legend():
     with with_test_mutators() as cfg:
         cfg = cfg.only(["test-curves"]).set("test-curves", k=[3, 3])
