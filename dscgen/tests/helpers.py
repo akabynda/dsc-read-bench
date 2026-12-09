@@ -243,6 +243,7 @@ def _texts(scene, m):
         scene.info["anchors"] = anchors
         scene.info["start"] = to_frac(ax.transData.transform((c.x[0], c.y[0]))).tolist()
         scene.info["name_box"] = scene.texts.boxes("curve names", fig)[-1][1]
+        scene.info["axes_box"] = tuple(float(v) for v in ax.get_position().extents)
         scene.info["labels"] = [(t.get_fontsize(), t.get_fontweight()) for t in scene.texts.artists("axis labels")]
         scene.info["ticks"] = sorted({t.get_fontsize() for t in scene.texts.artists("tick numbers") if t.get_text()})
         texts = scene.texts
@@ -311,6 +312,8 @@ def _names(scene, m):
         scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
         scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
         scene.info["owners"] = [scene.texts.owner(t)[0] for t in scene.texts.artists("curve names")]
+        scene.info["name_boxes"] = [box for _, box in scene.texts.boxes("curve names", fig)] if legend is None else []
+        scene.info["axes_box"] = tuple(float(v) for v in axes["main"].get_position().extents)
     scene.on("draw_final", keep)
 
 

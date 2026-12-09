@@ -30,12 +30,18 @@ def test_helpers_place_and_stack_texts():
                     else:
                         assert box[0] < x < box[2]  # centered on the top
                 assert (b[1] >= a[3] - 1e-6) if side == "up" else (b[3] <= a[1] + 1e-6)  # stacked outward
-            assert info["name_box"][2] <= info["start"][0] + 1e-6  # left of the start on heating
+            name, (x0, y0) = info["name_box"], info["start"]
+            assert abs(name[0] - x0) < 1e-3 and (name[1] >= y0 or name[3] <= y0)  # above or below the start, inward
+            assert inside(name, info["axes_box"]), seed
             assert info["labels"] == [(13.0, "bold"), (13.0, "bold")] and info["ticks"] == [6.0]
             owners = info["owners"]
             assert owners["events"] == [(0, ev.index) for ev in s.curves[0].drawn_events for _ in "ab"]
             assert owners["per_event"] == [["a", "b"]] * len(s.curves[0].drawn_events)
             assert owners["name"] == [(0, None)] and owners["corner"] == [(None, None)] * 2
+
+
+def inside(box, frame, tol=1e-6):
+    return frame[0] - tol <= box[0] and box[2] <= frame[2] + tol and frame[1] - tol <= box[1] and box[3] <= frame[3] + tol
 
 
 def test_vertical_texts_beside_an_event_stack_by_their_length():
