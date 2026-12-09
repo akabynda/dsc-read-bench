@@ -1,0 +1,196 @@
+"""Item 123, result-block; and the text items 106-123 together."""
+import csv
+import io
+import json
+
+import numpy as np
+import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.patches import Rectangle
+from PIL import Image
+
+from dscgen import MUTATORS, ConfigError, PlotFailed, generate, load, make_plot
+from dscgen.labels import covered_points
+from dscgen.mutator import Mutator
+
+from .helpers import ink
+
+MUT = "result-block"
+EVENTS = ["melting", "crystallization", "glass_transition"]
+
+
+def cfg_with(cfg=None, more=(), **values):
+    cfg = load() if cfg is None else cfg
+    return (cfg.only([MUT, "event-number", *more]).set("event-number", count=[1, 3]).set("base", event=EVENTS)
+            .set(MUT, **values))
+
+
+def renderer_of(artist):
+    """A renderer for an artist of a closed figure (pyplot leaves it a canvas that cannot draw)."""
+    fig = artist.figure
+    if not hasattr(fig.canvas, "get_renderer"):
+        FigureCanvasAgg(fig)
+    return fig.canvas.get_renderer()
+
+
+def rows_from_top(s):
+    """The block's rows from the top of the screen down, each its cells from left to right."""
+    cells = s.texts.artists("corner texts")
+    r = renderer_of(cells[0])
+    rows = {}
+    for t in cells:  # the cells of a row stand at one height
+        rows.setdefault(round(t.xyann[1], 9), []).append(t)
+    rows = sorted(rows.values(), key=lambda row: -row[0].get_window_extent(r).y1)
+    return [sorted(row, key=lambda t: t.get_window_extent(r).x0) for row in rows]
+
+
+def edges(row, k):
+    """Left and right edge (pixels) of a row's cell k."""
+    box = row[k].get_window_extent(renderer_of(row[k]))
+    return box.x0, box.x1
+
+
+def right_answers(s, i, j, decimals):
+    """Onset, peak (the x axis's unit) and area of curve i's event j, as printed."""
+    t, x = s.curves[i].events[j].truth, s.units.x
+    return [f"{x(t['onset_C']):.{decimals}f}", f"{x(t['peak_C']):.{decimals}f}", f"{t['dH']:.{decimals}f}"]
+
+
+def test_lines_on_one_peak():
+    cfg = cfg_with(more=["curve-count"], form=["lines"]).set("curve-count", count=[1, 3])
+    for seed in range(8):
+        s = make_plot(cfg, seed)
+        v = s.runs[MUT].values
+        if not v:  # no peak on the plot
+            assert not s.texts.artists("corner texts")
+            continue
+        rows = rows_from_top(s)
+        (owner,) = {s.texts.owner(t) for row in rows for t in row}
+        assert not s.curves[owner[0]].events[owner[1]].is_step
+        numbers = right_answers(s, *owner, v["decimals"][0])
+        assert len(rows) == (3 if v["numbers"][0] == "onset, peak and area" else 2)
+        units = [s.units.x_unit, s.units.x_unit, "J/g"]
+        for row, name, number, unit in zip(rows, ["Onset", "Peak", "Area"], numbers, units):
+            assert [t.get_text() for t in row] == [name, number, unit]
+            assert {t.get_fontfamily()[0] for t in row} == {"monospace"}
+        for k, side in ((0, 0), (1, 1), (2, 0)):  # names and units start in one column, numbers end in one
+            assert len({round(edges(row, k)[side], 6) for row in rows}) == 1
+
+
+def test_a_table_names_its_rows_only_when_the_names_are_shown():
+    cfg = cfg_with(more=["curve-count"], form=["table"], numbers=["onset, peak and area"])
+    cfg = cfg.set("curve-count", count=[2, 4])
+    rows_seen, named = 0, set()
+    for seed in range(10):
+        s = make_plot(cfg, seed)
+        v = s.runs[MUT].values
+        with_peaks = [c for c in s.curves if any(not ev.is_step for ev in c.drawn_events)]
+        if not with_peaks:
+            assert not v and not s.texts.artists("corner texts")
+            continue
+        shown = bool(s.layout["legend"])  # the curves' names are on the plot only in the legend here
+        assert v["names"] == [shown]
+        header, *rows = rows_from_top(s)
+        unit = s.units.x_unit
+        assert [t.get_text() for t in header] == [""] * shown + [f"Onset, {unit}", f"Peak, {unit}", "Area, J/g"]
+        assert {s.texts.owner(t) for t in header} == {(None, None)}
+        assert [s.texts.owner(row[0])[0] for row in rows] == [c.index for c in with_peaks]
+        for row in rows:
+            i, j = s.texts.owner(row[0])
+            assert {s.texts.owner(t) for t in row} == {(i, j)}
+            assert [t.get_text() for t in row] == [s.curves[i].name] * shown + right_answers(s, i, j, v["decimals"][0])
+        table = [header, *rows]
+        for k in range(len(header)):  # names start in one column, numbers end in one
+            side = 0 if shown and k == 0 else 1
+            assert len({round(edges(row, k)[side], 6) for row in table}) == 1
+        rows_seen += len(rows)
+        named.add(shown)
+    assert rows_seen >= 8 and named == {True, False}
+
+
+def _serif(scene, m):
+    scene.texts.style("corner texts", fontfamily="serif")
+
+
+SERIF = Mutator(9304, "test-serif-corners", "draw", {}, _serif)
+
+
+def test_columns_line_up_in_another_font():
+    """A styling item giving the corner texts a proportional font: the columns still line up."""
+    cfg = cfg_with(more=["curve-count"], form=["table"]).set("curve-count", count=[3, 3])
+    MUTATORS[SERIF.key] = SERIF
+    try:
+        cfg = cfg.update({"mutators": {SERIF.key: {"on": True, "p": 1}}})
+        for seed in range(4):
+            s = make_plot(cfg, seed)
+            table = rows_from_top(s)
+            assert {t.get_fontfamily()[0] for row in table for t in row} == {"serif"}
+            for k in range(len(table[0])):
+                side = 0 if s.runs[MUT].values["names"] == [True] and k == 0 else 1
+                assert len({round(edges(row, k)[side], 6) for row in table}) == 1
+            assert all(edges(row, k)[1] < edges(row, k + 1)[0] for row in table for k in range(len(row) - 1)
+                       if row[k].get_text())  # the cells of a row keep apart
+    finally:
+        MUTATORS.pop(SERIF.key)
+
+
+def test_no_peak_no_block_and_a_frame_round_the_block():
+    s = make_plot(cfg_with().set("base", event=["glass_transition"]), 0)
+    assert s.runs[MUT].values == {} and not s.texts.artists("corner texts")
+    cfg = cfg_with(frame=["yes"]).set("base", event=["melting", "crystallization"])
+    for seed in range(4):
+        s = make_plot(cfg, seed)
+        lines = s.texts.artists("corner texts")
+        ax, r = lines[0].axes, renderer_of(lines[0])
+        (frame,) = [a for a in ax.patches if isinstance(a, Rectangle)]
+        fig = ax.figure
+        x0, y0 = frame.get_x(), frame.get_y()
+        box = fig.transFigure.transform([[x0, y0], [x0 + frame.get_width(), y0 + frame.get_height()]])
+        for t in lines:
+            b = t.get_window_extent(r)
+            assert box[0][0] < b.x0 and b.x1 < box[1][0] and box[0][1] < b.y0 and b.y1 < box[1][1]
+        corner = s.runs[MUT].values["corner"][0]
+        assert corner in s.spec.corners_taken
+
+
+def test_limits():
+    for name, bad in (("form", ["list"]), ("numbers", ["onset"]), ("decimals", [-1, 0]), ("frame", ["none"])):
+        with pytest.raises(ConfigError):
+            load().set(MUT, **{name: bad})
+
+
+ITEMS = ["text-backing", "event-temperature", "event-heat", "event-word", "event-letter", "event-arrow",
+         "direction-arrow", "plot-title-visible", "mass-text", "rate-text", "sample-name", "result-block"]
+
+
+def points_on_ink(s):
+    """Peak and Tg pixels that no text covers lie on the drawn line (low noise); returns how many were checked."""
+    a = ink(Image.open(io.BytesIO(s.output)))
+    covered, n = covered_points(s), 0
+    for name, (x, y) in zip(s.points["names"], s.image.xy):
+        if name[0] in ("peak", "tg") and not covered[name]:
+            c, r = int(np.floor(x)), int(np.floor(y))
+            assert a[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3].max() > 0.5, (s.seed, name)
+            n += 1
+    return n
+
+
+def test_items_106_to_123_together(tmp_path):
+    """All twelve with several curves and events: plots are made or skipped only because a text beside an event
+    leaves its frame (about a third with items 111-115 together and up to 15 curves); points on ink."""
+    cfg = load().only(ITEMS + ["event-number", "curve-count"])
+    out = generate(cfg, 20, 300, tmp_path / "set")
+    records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))
+    failed = list(csv.DictReader(open(out / "failed.csv", encoding="utf-8")))
+    rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
+    assert len(records) + len(failed) == 20 and len(records) >= 8 and rows
+    assert all(f["reason"].endswith("beside an event leaves the frame of its axes") for f in failed)
+    assert all(rec["mutators"][key]["applied"] for rec in records for key in ITEMS)
+    low = cfg.set("base", noise="low").set("curve-count", count=[1, 2]).set("event-number", count=[1, 3])
+    checked = 0
+    for seed in range(8):
+        try:
+            checked += points_on_ink(make_plot(low, seed))
+        except PlotFailed as e:
+            assert "leaves the frame of its axes" in str(e)
+    assert checked >= 8
