@@ -1,0 +1,5 @@
+font-family:   # item 144, draw stage
+  on: false
+  p: 1
+  # Font of all texts: the item's list (Times and Courier are installed as Times New Roman and Courier New). было: DejaVu Sans.
+  family: [Arial, Times New Roman, Courier New, DejaVu Sans]
