@@ -1,0 +1,10 @@
+scan-rate:   # item 34, events stage
+  on: false
+  p: 1
+  # Rates, K/min. было: 10 K/min for every curve; pictures: 5, 10, 20 (scan-rate_1.png). The list holds the rates
+  # printed in 6 of 8 real panels with several rates looked at in the survey set (1 to 60 K/min); the other two have
+  # 1 to 200 K/min and 10 to 500 K/s (fast scanning).
+  rate: [1, 2, 3, 5, 6, 10, 15, 20, 30, 40, 50, 60]
+  # One rate for all curves or one per curve. было: one for all; picture: per curve (scan-rate_1.png). Where real
+  # panels with several curves print rates, 19 of 25 give one per curve.
+  scope: [one for all, per curve]
