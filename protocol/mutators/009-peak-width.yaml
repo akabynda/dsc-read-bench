@@ -1,0 +1,9 @@
+peak-width:   # item 9, events stage
+  on: false
+  p: 1
+  # Width at half height, share of the window's width. было: 2 to 15 K, 0.02 to 0.15 of the 100 K window;
+  # pictures: 0.008 (peak-width_1.png) and 0.28 (peak-width_2.png). B is 0.16, just above the base's 0.15, not the
+  # picture's 0.28, so that redraws leave the interval reachable. Measured with items 9 to 14 on and event-number
+  # [0, 5] (600 plots, 961 peaks): kept mean 0.044 against 0.084 drawn; 0.084 for a lone peak, 0.061 with 2 events
+  # on the curve, 0.031 with 5, since redraws keep the narrower peaks when several must fit.
+  width: [0.008, 0.16]
