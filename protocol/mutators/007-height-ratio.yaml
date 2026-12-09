@@ -1,0 +1,7 @@
+height-ratio:   # item 7, events stage
+  on: false
+  p: 1
+  # r: events lower than r times the highest drawn event of the plot are lifted to it. было: 1/5. Pictures: 0.1
+  # (height-ratio_1.png) and 0.03 (height-ratio_2.png). A = 0.0075, the lowest step over the highest peak the
+  # generator draws (0.015 / 2 W/g): near A every step keeps its own height next to any peak, as the author decided.
+  ratio: [0.0075, 0.2]
