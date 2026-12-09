@@ -1,0 +1,7 @@
+page-margins:   # item 154, image stage (step margins)
+  on: false
+  p: 1
+  # Margin of each side in shares of the picture's side; negative cuts. было: whole picture, no margin; pictures:
+  # 0.1 and 0.12 (page-margins_1.png), 0.4 and 0.35 (page-margins_2.png); cut strips 0.05 (cut-edge_1.png) and 0.06
+  # (cut-edge_2.png). The item's lower limit is above -0.5.
+  margin: [-0.1, 0.4]
