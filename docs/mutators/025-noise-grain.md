@@ -1,0 +1,3 @@
+# 25 `noise-grain`: grain of the noise
+
+The independent random numbers of the noise are smoothed by a Gaussian whose full width at half maximum is L·W, with the window width W and L drawn for each curve from the interval `length` = [A, B], with 0 < A ≤ B < 1, then multiplied by the one number that restores the former standard deviation. The noise comes out as bumps of several points instead of dust. The width is measured in temperature, by the mean spacing of the recorded points, so it is the same in kelvin whatever the recording step. The smoothing wraps around the ends of the curve, which keeps the standard deviation the same at every point. It acts under the other noise mutators: a change of strength along the curve multiplies the smoothed noise.
