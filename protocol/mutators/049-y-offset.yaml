@@ -1,0 +1,7 @@
+y-offset:   # item 49, layout stage
+  on: false
+  p: 1
+  # The number added to the vertical numbers, in shares of the curves' height range; up or down at random. было: 0,
+  # the numbers are the curves' own values. Pictures: about 1.45 down (y-offset_1.png, numbers -18 to -10) and 3.0 up
+  # (y-offset_2.png, 19 to 27) on a curve 8.3 mW high.
+  offset: [1, 3]
