@@ -1,0 +1,8 @@
+rate-text:   # item 121, draw stage
+  on: false
+  p: 1
+  # Once in a corner, or at each curve's start. было: no rate inside the axes; pictures: both (rate-text_1.png,
+  # _2.png). Of the 28 real panels that print a rate, 19 print it per curve and 9 once.
+  place: [once in a corner, at each curve]
+  # The unit after the number. было: none; pictures: K/min. The item's three.
+  form: [K/min, °C/min, °C min⁻¹]
