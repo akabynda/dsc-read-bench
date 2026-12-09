@@ -1,0 +1,6 @@
+strips:   # item 93, layout stage
+  on: false
+  p: 1
+  # Scales of the strips: the item's list. было: all curves on one axes; pictures: one scale (strips_1.png), own scales
+  # (strips_2.png). The real survey's panel with strips (cocrystal-14-fig6) has own scales.
+  scales: [one scale, own scales]
