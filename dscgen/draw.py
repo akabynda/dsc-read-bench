@@ -154,9 +154,11 @@ def _draw(scene, spec, fig, ax):
         scene.title_text = title.get_text()
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")
+    scene.texts.apply_styles()
     fig.tight_layout()
     scene.fire("draw_final", fig, scene.axes)
     scene.close("draw_final")
+    scene.texts.apply_styles()
     buf = io.BytesIO()
     fig.savefig(buf, dpi=spec.dpi, format="png")
     png = buf.getvalue()
@@ -200,23 +202,28 @@ def event_points(scene, fig, dpi, size):
     xy = list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
     names += [(name,) for name, _ in corners]
     drawn = {line.curve for line in scene.spec.lines if line.curve is not None}
-    u = scene.units
     for c in scene.curves:
         if c.index not in drawn:
             continue
         ax = scene.axes[c.axes_name]
-        on_curve = c.y_map(c.clean)
         for j, ev in enumerate(c.drawn_events):
-            t = ev.truth
-            ev.plot_points = {}
-            if t.get("peak_C") is not None:
-                ev.plot_points["peak"] = (u.x(t["peak_C"]), float(np.interp(t["peak_C"], c.T, on_curve)))
-            if t.get("onset_C") is not None:
-                without = c.y_map(c.clean - ev.profile(c.T))
-                ev.plot_points["onset"] = (u.x(t["onset_C"]), float(np.interp(t["onset_C"], c.T, without)))
-            if t.get("tg_C") is not None:
-                ev.plot_points["tg"] = (u.x(t["tg_C"]), float(np.interp(t["tg_C"], c.T, on_curve)))
+            ev.plot_points = event_plot_points(scene, c, ev)
             for kind, point in ev.plot_points.items():
                 names.append((kind, c.index, j))
                 xy.append(to_pixels(fig, ax, point, dpi, size)[0])
     return {"names": names, "xy": np.array(xy, float).reshape(-1, 2)}
+
+
+def event_plot_points(scene, c, ev):
+    """The points of a drawn event in plot units, through the curve's y_map: "peak" and "onset" of a peak, "tg" of a
+    step. Usable from the layout stage on; the renderer keeps them in event.plot_points."""
+    t, u, points = ev.truth, scene.units, {}
+    on_curve = c.y_map(c.clean)
+    if t.get("peak_C") is not None:
+        points["peak"] = (u.x(t["peak_C"]), float(np.interp(t["peak_C"], c.T, on_curve)))
+    if t.get("onset_C") is not None:
+        without = c.y_map(c.clean - ev.profile(c.T))
+        points["onset"] = (u.x(t["onset_C"]), float(np.interp(t["onset_C"], c.T, without)))
+    if t.get("tg_C") is not None:
+        points["tg"] = (u.x(t["tg_C"]), float(np.interp(t["tg_C"], c.T, on_curve)))
+    return points

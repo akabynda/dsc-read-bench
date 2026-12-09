@@ -1,0 +1,169 @@
+"""The texts of a drawing, by group, and helpers that place texts for draw-stage mutators.
+
+scene.texts holds a style per group, applied by the renderer to every text of the group before tight_layout and again
+just before saving. Groups that matplotlib makes (axis labels, tick numbers, title, legend names) are found on every
+axes of scene.axes; texts placed with the helpers below are registered in their group. With no style set nothing is
+changed, so the base plot keeps its bytes.
+"""
+import numpy as np
+
+GROUPS = ("axis labels", "tick numbers", "curve names", "event texts", "title", "corner texts", "other")
+CORNERS = ("upper left", "upper right", "lower left", "lower right")
+LINE_SPACING = 1.25  # stacked texts: lines apart, in font sizes
+
+
+class Texts:
+    def __init__(self, scene):
+        self.scene = scene
+        self.styles = {g: {} for g in GROUPS}   # Text properties per group: fontfamily, fontsize, fontweight, ...
+        self._added = {g: [] for g in GROUPS}   # texts placed while drawing
+        self._stacks = {}                       # how many texts each anchor holds
+        self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
+
+    def _check(self, group):
+        if group not in GROUPS:
+            raise KeyError(f"unknown text group {group!r}; groups are {GROUPS}")
+
+    def style(self, group, **props):
+        """Style every text of a group, for example style("tick numbers", fontsize=7, fontweight="bold")."""
+        self._check(group)
+        self.styles[group].update(props)
+
+    def add(self, group, artist):
+        """Register a text drawn by a mutator; it takes its group's style when the styles are applied."""
+        self._check(group)
+        self._added[group].append(artist)
+        return artist
+
+    def artists(self, group):
+        """The texts of a group on every axes of the drawing, with those registered."""
+        self._check(group)
+        found = []
+        for ax in self.scene.axes.values():
+            if group == "axis labels":
+                found += [ax.xaxis.label, ax.yaxis.label]
+            elif group == "tick numbers":
+                found += ax.get_xticklabels(which="both") + ax.get_yticklabels(which="both")
+                found += [ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text()]
+            elif group == "title":
+                found.append(ax.title)
+            elif group == "curve names" and ax.get_legend() is not None:
+                found += ax.get_legend().get_texts()
+        return found + self._added[group]
+
+    def apply_styles(self):
+        """Set each group's style on its texts. Tick numbers also get their size and color through tick_params, so
+        ticks made later keep them."""
+        for group, props in self.styles.items():
+            if not props:
+                continue
+            if group == "tick numbers":
+                kw = {k: v for k, v in (("labelsize", props.get("fontsize")), ("labelcolor", props.get("color")))
+                      if v is not None}
+                for ax in self.scene.axes.values():
+                    if kw:
+                        ax.tick_params(axis="both", which="both", **kw)
+            for artist in self.artists(group):
+                artist.set(**props)
+
+    def boxes(self, group, fig):
+        """[(text, (x0, y0, x1, y1))] in figure fractions, for the texts of a group with something to show. Call it
+        from a draw hook, after the texts are placed (draw_final sees them after tight_layout)."""
+        renderer = fig.canvas.get_renderer()
+        out = []
+        for artist in self.artists(group):
+            if artist.get_visible() and artist.get_text():
+                box = fig.transFigure.inverted().transform(artist.get_window_extent(renderer).get_points())
+                out.append((artist, tuple(float(v) for v in box.ravel())))
+        return out
+
+    def next_in_stack(self, key):
+        """0 for the first text at an anchor, then 1, 2, ...: how many lines to move a new text off its anchor."""
+        k = self._stacks.get(key, 0)
+        self._stacks[key] = k + 1
+        return k
+
+
+def _line_height(kw):
+    size = kw.get("fontsize", kw.get("size"))
+    if size is None:
+        import matplotlib
+        size = matplotlib.rcParams["font.size"]
+    return float(size) * LINE_SPACING
+
+
+def taken_corners(scene, axes="main"):
+    """The set of corners of an axes that hold a text block: the legend's and the corner texts'."""
+    return scene.spec.corners_taken if axes == "main" else scene.texts.corners.setdefault(axes, set())
+
+
+def free_corner(scene, rng, axes="main"):
+    """A corner of the axes not taken by another text block (legend, corner texts), at random; if every corner is
+    taken, any corner at random. rng: the mutator's stream."""
+    free = [c for c in CORNERS if c not in taken_corners(scene, axes)]
+    return str(rng.choice(free or list(CORNERS)))
+
+
+def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0.02, **kw):
+    """A text in a corner of the axes, inside it, stacked under (upper corners) or over (lower corners) the texts
+    already put there; the corner is marked taken. Other keywords go to matplotlib's annotate."""
+    if corner not in CORNERS:
+        raise ValueError(f"unknown corner {corner!r}; corners are {CORNERS}")
+    ax = scene.axes[axes]
+    upper, left = corner.startswith("upper"), corner.endswith("left")
+    k = scene.texts.next_in_stack(("corner", axes, corner))
+    offset = -k * _line_height(kw) if upper else k * _line_height(kw)
+    artist = ax.annotate(text, xy=(pad if left else 1 - pad, 1 - pad if upper else pad), xycoords="axes fraction",
+                         xytext=(0, offset), textcoords="offset points", ha="left" if left else "right",
+                         va="top" if upper else "bottom", **kw)
+    taken_corners(scene, axes).add(corner)
+    return scene.texts.add(group, artist)
+
+
+def event_side(scene, curve, event):
+    """Where an event faces in plot units: a peak "up" or "down" (the way its top points from the curve without it);
+    a step "up" when the curve falls across it in plot units (the open side is above, after the step), else "down"."""
+    from .draw import event_plot_points
+    if not event.is_step:
+        points = event_plot_points(scene, curve, event)
+        return "up" if points["peak"][1] >= points["onset"][1] else "down"
+    T = np.array([event.truth["tg_C"] + 3 * event.p["width_K"]])  # after the step: its whole size
+    with_it = curve.y_map(curve.baseline_at(T) + event.profile(T))
+    return "up" if (with_it - curve.y_map(curve.baseline_at(T)))[0] < 0 else "down"
+
+
+def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts", **kw):
+    """A text beside a drawn event, on the side it faces (event_side): above or below a peak's top, centered; beside a
+    step's Tg point, after it, above when the curve falls and below when it rises. Several texts at one event stack
+    outward. Other keywords go to matplotlib's annotate."""
+    from .draw import event_plot_points
+    ax = scene.axes[curve.axes_name]
+    points = event_plot_points(scene, curve, event)
+    up = event_side(scene, curve, event) == "up"
+    k = scene.texts.next_in_stack(("event", curve.index, event.index))
+    dy = (gap_pt + k * _line_height(kw)) * (1 if up else -1)
+    if event.is_step:
+        xy, dx, ha = points["tg"], gap_pt, "left"
+    else:
+        xy, dx, ha = points["peak"], 0.0, "center"
+    artist = ax.annotate(text, xy=xy, xycoords="data", xytext=(dx, dy), textcoords="offset points", ha=ha,
+                         va="bottom" if up else "top", **kw)
+    return scene.texts.add(group, artist)
+
+
+def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", **kw):
+    """A text at a curve's start or end of recording (start: the left end on heating, the right end on cooling),
+    outside the curve, stacked when several texts go there. Other keywords go to matplotlib's annotate."""
+    from .marks import start_index
+    if end not in ("start", "end"):
+        raise ValueError(f"end is 'start' or 'end', not {end!r}")
+    i = start_index(curve.x, curve.direction)
+    if end == "end":
+        i = len(curve.x) - 1 - i
+    y = curve.y if np.isfinite(curve.y[i]) else curve.y_clean
+    at_left = i == 0
+    k = scene.texts.next_in_stack(("curve", curve.index, end))
+    artist = scene.axes[curve.axes_name].annotate(
+        text, xy=(curve.x[i], y[i]), xycoords="data", xytext=(-gap_pt if at_left else gap_pt, -k * _line_height(kw)),
+        textcoords="offset points", ha="right" if at_left else "left", va="center", **kw)
+    return scene.texts.add(group, artist)

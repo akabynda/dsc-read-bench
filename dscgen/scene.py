@@ -285,6 +285,8 @@ class Scene:
         self.axes = {}                  # name -> matplotlib axes, while drawing
         self.line_handles = []          # matplotlib lines of spec.lines, in order, once plotted
         self.title_text = None          # the title as drawn, with its line breaks
+        from .texts import Texts
+        self.texts = Texts(self)        # the drawing's texts by group: styles, placed texts, boxes
         self.png = None                 # bytes matplotlib saved
         self.geometry = None            # axes geometry captured after saving
         self.points = None              # {"names": [...], "xy": (N, 2) pixels} recorded after saving
