@@ -1,0 +1,5 @@
+font-size:   # item 145, draw stage
+  on: false
+  p: 1
+  # Size of the letters of each group of texts, points. было: 10, in the legend 8; picture font-size_2.png: large letters.
+  size: [6, 16]
