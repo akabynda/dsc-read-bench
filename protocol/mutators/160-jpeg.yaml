@@ -1,0 +1,6 @@
+jpeg:   # item 160, image stage
+  on: false
+  p: 1
+  # JPEG quality. было: PNG without loss; pictures: 30 (jpeg_1.png) and 6 (jpeg_2.png); Pillow's documentation
+  # advises against qualities above 95.
+  quality: [6, 95]
