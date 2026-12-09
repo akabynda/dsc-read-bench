@@ -1,5 +1,9 @@
 """Item 136, frame-sides: which sides of the frame are drawn is chosen from a list; the tick marks on a side that is not
-drawn go with it. Applied at draw_final to every axes, so it changes no layout and no pixel point."""
+drawn go with it (the tick numbers and labels stay). Applied at draw_final to every axes; a right axis (it shares the
+main box) follows the main box's sides but keeps its own scale-side spine and ticks. It changes no layout and no pixel
+point."""
+import numpy as np
+
 from ..mutator import Mutator
 from ..params import Choice
 
@@ -12,7 +16,9 @@ def apply(scene, m):
 
     def hide(scene, fig, axes):
         for ax in axes.values():
-            off = [side for side in ax.spines if side not in keep]
+            shared = ax is not axes["main"] and np.allclose(ax.get_position().bounds, axes["main"].get_position().bounds)
+            # a right axis sits on the main box: its sides follow the main box's, but its own scale side stays
+            off = [side for side in ax.spines if side not in keep and not (shared and side == "right")]
             for side in off:
                 ax.spines[side].set_visible(False)
             if off:

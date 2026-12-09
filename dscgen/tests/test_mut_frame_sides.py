@@ -78,18 +78,20 @@ def test_the_ink_of_each_side_of_the_box():
                 assert (value > 0.8) if side in keep else (value < 0.35), (option, seed, side, value)
 
 
-def test_every_axes_of_the_figure_is_covered():
-    """A right axis (twinx) and an inset keep only the chosen spines too."""
+def test_an_inset_is_covered_and_a_right_axis_keeps_its_own_spine_and_ticks():
     with with_test_mutators() as cfg:
-        for extra in ("test-right-axis", "test-inset"):
-            with probed(cfg.only([extra, "test-curves", "frame-sides"]).set("frame-sides", sides=["left and bottom"])) as c:
-                s = make_plot(c, 1)
-                frame = s.info["frame"]
-                assert len(frame) == 2
+        for option in ("left and bottom", "bottom only"):
+            with probed(cfg.only(["test-inset", "test-curves", "frame-sides"]).set("frame-sides", sides=[option])) as c:
+                frame = make_plot(c, 1).info["frame"]
+                assert set(frame) == {"main", "inset"}
                 for name, (spines, ticks) in frame.items():
-                    assert not spines & {"top", "right"}, (extra, name)
-                    assert not ticks & {"top", "right"}, (extra, name)
-                assert any("left" in spines or "bottom" in spines for spines, _ in frame.values())
+                    assert spines == KEEP[option] and not ticks & {"top", "right"}, (option, name)
+            with probed(cfg.only(["test-right-axis", "test-curves", "frame-sides"]).set(
+                    "frame-sides", sides=[option])) as c:
+                frame = make_plot(c, 1).info["frame"]
+                assert frame["main"][0] == KEEP[option]
+                assert frame["right"][0] == KEEP[option] | {"right"}  # the main box's sides, and its own scale side
+                assert "right" in frame["right"][1] and not frame["right"][1] & {"top"}
 
 
 def test_limits():
