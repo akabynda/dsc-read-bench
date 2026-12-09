@@ -1,0 +1,3 @@
+# 80 `axis-line-place`: place of the axis line
+
+The line of an axis, with its ticks and numbers, leaves the edge of the plot as drawn from `place`: `outside`, moved outward by `distance` = [A, B], with 0 < A ≤ B < 1/2, in shares of the plot's side along which it moves (the plot's height for the horizontal axis, its width for the vertical one), for the axes drawn from `which` (horizontal, vertical, both); or `through zero`, the horizontal axis drawn through the zero of the vertical numbers, and left on the edge when zero is not on the plot. The frame keeps all four sides in place: the moved line is drawn outside it, or across it through zero.
