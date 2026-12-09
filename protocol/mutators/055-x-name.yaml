@@ -1,0 +1,5 @@
+x-name:   # item 55, draw stage
+  on: false
+  p: 1
+  # Name of the horizontal quantity: the item's list. было: Temperature.
+  name: [Temperature, Temp., T, Sample temperature]
