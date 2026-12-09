@@ -1,0 +1,6 @@
+curve-count:   # item 87, plot stage
+  on: false
+  p: 1
+  # Curves on the axes. Up to 15: the most curves in one panel in the author's survey of 198 panels from papers.
+  # было: 1 to 3 (cnn_reader/gen_multi.py, MAX_CURVES = 3); pictures: 5 (curve-count_1.png), 9 (curve-count_2.png).
+  count: [1, 15]
