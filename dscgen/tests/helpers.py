@@ -424,6 +424,10 @@ def _late_start(scene, m):
         c.T = c.T[c.T >= c.T[0] + 10]
 
 
+def _invert_x(scene, m):
+    scene.spec.limits["x"].inverted = True
+
+
 def _printed(scene, m):
     """Printed numbers changed through y_map, as the option says: plus 100, or the other sign with the axis inverted."""
     how = m.draw("how")
@@ -487,6 +491,7 @@ TEST_MUTATORS = [
     Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
     Mutator(9042, "test-late-start", "curve", {}, _late_start),
     Mutator(9043, "test-printed", "layout", {"how": Choice(("offset", "sign"))}, _printed),
+    Mutator(9045, "test-invert-x", "layout", {}, _invert_x),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},

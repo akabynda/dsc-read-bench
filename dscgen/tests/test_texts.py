@@ -59,6 +59,24 @@ def test_vertical_texts_beside_an_event_stack_by_their_length():
                 assert (b[1] >= a[3] - 1e-6) if side == "up" else (b[3] <= a[1] + 1e-6), seed  # no overlap
 
 
+def test_texts_beside_an_event_go_beyond_its_tip_on_inverted_axes():
+    """With the y axis inverted (a sign change of the printed numbers) a peak's tip points the other way on the screen,
+    and the texts follow it; with the x axis inverted "after a step" is to the left."""
+    with with_test_mutators() as cfg:
+        base = cfg.only(["test-texts"]).set("base", noise="low", event=["melting", "crystallization", "glass_transition"])
+        for on, flip_y, flip_x in ((["test-printed"], True, False), (["test-invert-x"], False, True)):
+            c = base.only(["test-texts"] + on).set("test-printed", how=["sign"])
+            for seed in range(4):
+                s = make_plot(c, seed)
+                boxes = iter(s.info["event_boxes"])
+                for (x, y), side, is_step in s.info["anchors"]:
+                    screen_up = (side == "up") != flip_y
+                    for box in (next(boxes), next(boxes)):
+                        assert (box[1] >= y - 1e-6) if screen_up else (box[3] <= y + 1e-6), (on, seed, side)
+                        if is_step:
+                            assert (box[2] <= x + 1e-6) if flip_x else (box[0] >= x - 1e-6), (on, seed)
+
+
 def test_free_corner_avoids_the_legend():
     with with_test_mutators() as cfg:
         cfg = cfg.only(["test-curves"]).set("test-curves", k=[3, 3])
