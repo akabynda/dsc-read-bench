@@ -268,13 +268,16 @@ def render(scene):
             fig, made = spec.make_figure(spec)
             ax = made["main"]
         try:
-            return _draw(scene, spec, fig, ax, made)
+            _draw_panel(scene, spec, fig, ax, made)
+            return _finish([scene], fig, spec.dpi)
         finally:
             plt.close(fig)
             scene.axes = {}
 
 
-def _draw(scene, spec, fig, ax, made):
+def _draw_panel(scene, spec, fig, ax, made):
+    """One scene's drawing on its axes, up to the draw_labels hooks and the text styles: everything before the
+    figure's tight_layout."""
     scene.axes, scene.axes_meta = {}, {}
     for name, axes in made.items():
         meta = spec.axes_meta.get(name, {})
@@ -332,18 +335,26 @@ def _draw(scene, spec, fig, ax, made):
     scene.fire("draw_labels", fig, scene.axes)
     scene.close("draw_labels")
     scene.texts.apply_styles()
+
+
+def _finish(scenes, fig, dpi):
+    """The figure's tight_layout, then each scene's texts kept apart, draw_final hooks and text styles; the figure saved
+    once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
     fig.tight_layout()
-    scene.texts.separate(fig)
-    scene.fire("draw_final", fig, scene.axes)
-    scene.close("draw_final")
-    scene.texts.apply_styles()
+    for scene in scenes:
+        scene.texts.separate(fig)
+        scene.fire("draw_final", fig, scene.axes)
+        scene.close("draw_final")
+        scene.texts.apply_styles()
     buf = io.BytesIO()
-    fig.savefig(buf, dpi=spec.dpi, format="png")
+    fig.savefig(buf, dpi=dpi, format="png")
     png = buf.getvalue()
     size = Image.open(io.BytesIO(png)).size
-    scene.geometry = capture(fig, ax, size)
-    scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]} for name, a in scene.axes.items()}
-    scene.points = event_points(scene, fig, spec.dpi, size)
+    for scene in scenes:
+        scene.geometry = capture(fig, scene.axes["main"], size)
+        scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
+                                  for name, a in scene.axes.items()}
+        scene.points = event_points(scene, fig, dpi, size)
     return png
 
 
