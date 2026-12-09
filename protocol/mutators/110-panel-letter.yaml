@@ -1,0 +1,8 @@
+panel-letter:   # item 110, draw stage
+  on: false
+  p: 1
+  # Form of the letter: the item's list. было: no letter; pictures: (a) (panel-letter_1.png) and a
+  # (panel-letter_2.png).
+  form: [a, (a), a), A]
+  # Place of the letter: the item's list. Pictures: inside upper left and outside upper left.
+  place: [inside upper left, outside upper left, under the plot]
