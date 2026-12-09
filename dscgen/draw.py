@@ -182,9 +182,9 @@ NAME_PLACES = ("legend", "none", "start", "end", "custom")
 
 
 def draw_names(scene, ax):
-    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set; "none"; "start" or
-    "end", a text at each named curve's start or end of recording (group "curve names"); "custom", none drawn by the
-    core, for a mutator that draws them itself."""
+    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set (on legend_axes: the
+    main axes or the last of its twins); "none"; "start" or "end", a text at each named curve's start or end of
+    recording (group "curve names"); "custom", none drawn by the core, for a mutator that draws them itself."""
     from .texts import text_at_curve
     spec = scene.spec
     if spec.names not in NAME_PLACES:
@@ -192,7 +192,7 @@ def draw_names(scene, ax):
     if spec.names == "legend":
         if spec.legend is not None:
             handles, labels = legend_entries(scene)
-            legend = ax.legend(handles, labels, **spec.legend)
+            legend = legend_axes(scene, ax).legend(handles, labels, **spec.legend)
             of = {id(h): line.curve for h, line in zip(scene.line_handles, spec.lines)}
             for text, h in zip(legend.get_texts(), handles):  # each name belongs to its line's curve
                 scene.texts.own(text, of[id(h)])
@@ -200,6 +200,16 @@ def draw_names(scene, ax):
         for c in scene.curves:
             if c.name:
                 text_at_curve(scene, c, c.name, spec.names, color=c.color)
+
+
+def legend_axes(scene, ax):
+    """The axes the legend of the main axes goes on: the main axes, or the last of its twins (axes of the drawing on
+    the same box, such as a right axis, drawn after it at the same z-order), so no curve is drawn over the legend. Its
+    place in the box is the same."""
+    box = ax.get_position().bounds
+    mine = [a for a in scene.axes.values() if a is not ax]
+    twins = [a for a in ax.figure.axes if any(a is m for m in mine) and a.get_position().bounds == box]
+    return twins[-1] if twins else ax
 
 
 def legend_entries(scene):
