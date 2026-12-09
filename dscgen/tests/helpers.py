@@ -381,6 +381,12 @@ def _rates(scene, m):
         c.rate_K_per_min = 5.0 * (c.index + 1)
 
 
+def _noise_sd(scene, m):
+    """Noise 0.1 of each curve's highest event, set at the curve stage as a noise item would."""
+    for c in scene.curves:
+        c.noise_sd = 0.1 * c.highest.height
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -430,6 +436,7 @@ TEST_MUTATORS = [
     Mutator(9037, "test-strips", "draw", {}, _strips),
     Mutator(9038, "test-inset", "draw", {}, _inset),
     Mutator(9039, "test-rates", "curve", {}, _rates),
+    Mutator(9040, "test-noise-sd", "curve", {}, _noise_sd),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},

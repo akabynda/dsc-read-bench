@@ -102,3 +102,12 @@ def test_rate_column_and_record_come_from_the_curves(tmp_path):
         assert all(rec["rate_K_per_min"] == [5.0, 10.0] for rec in records)
         out = generate(cfg.only(["test-rate"]), 2, 50, tmp_path / "one")  # every curve at 20 K/min: one value
         assert {json.loads(line)["rate_K_per_min"] for line in open(out / "plots.jsonl", encoding="utf-8")} == {20.0}
+
+
+def test_noise_sigma_is_the_noise_as_a_share_of_the_highest_event(tmp_path):
+    levels = {"low": 0.005, "medium": 0.02, "high": 0.05}
+    with with_test_mutators() as cfg:
+        rows = read_csv(generate(cfg, 12, 60, tmp_path / "base") / "labels.csv")
+        assert all(float(r["noise_sigma"]) == pytest.approx(levels[r["noise"]], rel=1e-12) for r in rows)
+        rows = read_csv(generate(cfg.only(["test-noise-sd"]), 3, 60, tmp_path / "set") / "labels.csv")
+        assert all(float(r["noise_sigma"]) == pytest.approx(0.1, rel=1e-12) for r in rows)
