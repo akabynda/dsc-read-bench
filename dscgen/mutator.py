@@ -8,6 +8,9 @@ from . import streams
 from .params import ConfigError
 
 STAGES = ("plot", "events", "curve", "layout", "draw", "image")
+# Steps of the image stage, in order: page composition (caption, page text, neighbour picture, footer, outer border,
+# margins), geometry (rotation, stretch), resolution, black-and-white, specks, JPEG.
+IMAGE_STEPS = ("page", "geometry", "resolution", "black-and-white", "specks", "jpeg")
 
 
 @dataclass(frozen=True)
@@ -28,17 +31,22 @@ class Mutator:
     check: Callable | None = None
     warn: Callable | None = None
     columns: tuple = ()         # label columns it adds
+    image_step: str | None = None  # image stage: its step of IMAGE_STEPS; none runs after every step
 
     def __post_init__(self):
         if self.stage not in STAGES:
             raise ValueError(f"mutator {self.key}: unknown stage {self.stage!r}, expected one of {STAGES}")
+        if self.image_step is not None and (self.stage != "image" or self.image_step not in IMAGE_STEPS):
+            raise ValueError(f"mutator {self.key}: image_step {self.image_step!r} needs stage 'image' and one of "
+                             f"{IMAGE_STEPS}")
         for reserved in ("on", "p"):
             if reserved in self.params:
                 raise ValueError(f"mutator {self.key}: parameter name {reserved!r} is reserved")
 
     @property
     def run_order(self):
-        return (STAGES.index(self.stage), self.number if self.order is None else self.order, self.number)
+        step = IMAGE_STEPS.index(self.image_step) if self.image_step is not None else len(IMAGE_STEPS)
+        return (STAGES.index(self.stage), step, self.number if self.order is None else self.order, self.number)
 
     def validate(self, section, where=None):
         """The section of the config for this mutator, checked against the limits: {"on", "p", params...}."""

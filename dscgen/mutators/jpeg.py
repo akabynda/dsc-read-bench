@@ -10,6 +10,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=160, key="jpeg", stage="image", title="JPEG compression", apply=apply,
+    number=160, key="jpeg", stage="image", title="JPEG compression", apply=apply, image_step="jpeg",
     params={"quality": IntRange(lo=1, hi=100)},
 )
