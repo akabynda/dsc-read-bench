@@ -1,0 +1,5 @@
+exo-spelling:   # item 84, draw stage
+  on: false
+  p: 1
+  # Word of the exo note, the endo word spelled alike: the item's list. было: exo.
+  word: [exo, Exo, EXO, exotherm, Exothermic]
