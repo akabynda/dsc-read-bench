@@ -184,9 +184,16 @@ def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts"
     return scene.texts.add(group, artist, curve, event)
 
 
+def _inverted(scene, axes, which):
+    """Whether an axis will run the other way: set for the main axes in spec.limits, applied after the texts."""
+    return axes == "main" and scene.spec.limits[which].inverted
+
+
 def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", **kw):
     """A text at a curve's start or end of recording (start: the left end on heating, the right end on cooling),
-    outside the curve, stacked when several texts go there. Other keywords go to matplotlib's annotate."""
+    inside the frame: it starts at the end's x and runs inward, above the end when the end is in the lower half of
+    the drawn data and below it when in the upper half. Several texts at one end stack away from it by their measured
+    boxes. Other keywords go to matplotlib's annotate."""
     from .marks import start_index
     if end not in ("start", "end"):
         raise ValueError(f"end is 'start' or 'end', not {end!r}")
@@ -194,9 +201,16 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     if end == "end":
         i = len(curve.x) - 1 - i
     y = curve.y if np.isfinite(curve.y[i]) else curve.y_clean
-    at_left = i == 0
-    k = scene.texts.next_in_stack(("curve", curve.index, end))
-    artist = scene.axes[curve.axes_name].annotate(
-        text, xy=(curve.x[i], y[i]), xycoords="data", xytext=(-gap_pt if at_left else gap_pt, -k * _line_height(kw)),
-        textcoords="offset points", ha="right" if at_left else "left", va="center", **kw)
+    ax = scene.axes[curve.axes_name]
+    at_left = (i == 0) != _inverted(scene, curve.axes_name, "x")
+    lo, hi = ax.dataLim.intervaly
+    upper = (y[i] - lo > (hi - lo) / 2) != _inverted(scene, curve.axes_name, "y")  # on the screen
+    key = ("curve", curve.index, end)
+    scene.texts.next_in_stack(key)
+    dy = (gap_pt + scene.texts.stacked_height(key, ax.figure)) * (-1 if upper else 1)
+    artist = ax.annotate(text, xy=(curve.x[i], y[i]), xycoords="data", xytext=(0.0, dy), textcoords="offset points",
+                         ha="left" if at_left else "right", va="top" if upper else "bottom", **kw)
+    if scene.texts.styles[group]:
+        artist.set(**scene.texts.styles[group])
+    scene.texts._stacked.setdefault(key, []).append(artist)
     return scene.texts.add(group, artist, curve)
