@@ -305,6 +305,12 @@ class Scene:
         gen_events.py then place and lift events."""
         return len(self.curves) > 1 or any(c.count > 1 for c in self.curves)
 
+    def number(self, value, decimals):
+        """A number for a text on the plot, in the plot's number style (spec.numbers): decimal comma, minus sign."""
+        from .numbers import NumberStyle
+        style = self.spec.numbers if self.spec is not None else NumberStyle()
+        return style.text(value, decimals)
+
     def on(self, point, fn):
         if point not in self._hooks:
             raise KeyError(f"unknown hook point {point!r}; points are {list(HOOKS)}")

@@ -13,6 +13,8 @@ import numpy as np
 from matplotlib.colors import to_hex
 from PIL import Image
 
+from . import numbers
+
 
 @dataclass
 class Label:
@@ -170,6 +172,8 @@ class DrawSpec:
     rc: dict = field(default_factory=dict)  # matplotlib rcParams for the whole drawing
     corners_taken: set = field(default_factory=set)  # corners of the axes already holding a text block
     exo: ExoNote | None = None        # the exo note from fields; the core sets it at the layout stage
+    numbers: numbers.NumberStyle = field(default_factory=numbers.NumberStyle)  # style of every number on the plot
+    ticks: dict = field(default_factory=lambda: {"x": numbers.TickChain(), "y": numbers.TickChain()})  # main axes
 
 
 def render(scene):
@@ -208,6 +212,7 @@ def _draw(scene, spec, fig, ax):
         ax.set_facecolor(spec.facecolor)
     if spec.legend is not None:
         ax.legend(**spec.legend)
+    numbers.install(ax, spec.ticks, spec.numbers)
     scene.fire("draw_curves", fig, scene.axes)
     scene.close("draw_curves")
     note = spec.exo
