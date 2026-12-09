@@ -105,7 +105,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 
 ## Outputs
 
-`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list; for a figure with panels that of panel 0, with `grid` and `panels`, the same record of each further panel with its `panel` index and the `tries` it took, without seed, path and image), `failed.csv` (seed and reason of each plot that raised `PlotFailed`, a figure whose panel failed on every try included; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
+`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points with their flags and, for event points, `covered`; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list; for a figure with panels that of panel 0, with `grid` and `panels`, the same record of each further panel with its `panel` index and the `tries` it took, without seed, path and image), `failed.csv` (seed and reason of each plot that raised `PlotFailed`, a figure whose panel failed on every try included; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
 
 | Columns | Meaning |
 |:---|:---|
@@ -115,6 +115,7 @@ Turning a mutator on or changing its `p` changes no other draw. The same config 
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
+| `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0; empty for a point the event has not. The boxes are measured after the final layout, their corners kept as points named `cover_tl_k` … `cover_bl_k` that the image stage moves with the others, and the flag is judged on the final image, as `inside_box` is |
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
