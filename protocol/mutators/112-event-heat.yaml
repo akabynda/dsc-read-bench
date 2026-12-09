@@ -1,0 +1,10 @@
+event-heat:   # item 112, draw stage
+  on: false
+  p: 1
+  # Digits after the point. было: no heat printed; pictures: 1 ("30.5 J/g", event-heat_1.png). One digit either side
+  # of the picture's, a proposal.
+  decimals: [0, 2]
+  # Every peak, or one at random on each curve. было: none; pictures: every peak.
+  events: [all, one per curve]
+  # Horizontal or along the vertical. было: none; pictures: horizontal. Both options of the item.
+  rotation: [horizontal, vertical]
