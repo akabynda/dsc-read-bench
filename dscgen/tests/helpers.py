@@ -299,9 +299,10 @@ def _names(scene, m):
     scene.spec.names = m.draw("place")
 
     def keep(scene, fig, axes):
-        scene.info["legend"] = axes["main"].get_legend() is not None
-        scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names")
-                               if axes["main"].get_legend() is None]
+        legend = axes["main"].get_legend()
+        scene.info["legend"] = legend is not None
+        scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
+        scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
     scene.on("draw_final", keep)
 
 

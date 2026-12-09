@@ -74,3 +74,19 @@ def test_an_inset_has_no_rows_and_keeps_the_main_columns():
             assert (r["xlim0"], r["ylim1"]) == (s.geometry["xlim"][0], s.geometry["ylim"][1])
             assert s.info["inset_ticks"] == {5.0}  # styles reach every axes
             assert "upper left" in s.texts.corners["inset"] and "upper left" not in s.spec.corners_taken
+
+
+def test_the_legend_lists_curves_on_every_axes():
+    with with_test_mutators() as cfg:
+        cfg = cfg.only(["test-curves", "test-right-axis", "test-names"]).set("test-curves", k=[2, 2])
+        cfg = cfg.set("test-names", place="legend")
+        found = 0
+        for seed in range(12):
+            s = make_plot(cfg, seed)
+            if not s.layout["legend"]:
+                continue
+            found += 1
+            assert s.spec.lines[1].axes == "right"
+            assert s.info["legend"] and [c.label for c in s.curves] == [c.name for c in s.curves]
+            assert s.info["legend_texts"] == [c.name for c in s.curves]  # the right-axis curve too
+        assert found
