@@ -1,0 +1,6 @@
+curve-colors:   # item 94, layout stage
+  on: false
+  p: 1
+  # The set of colors. было: different of 7, close shades of one or all the same; pictures: shades of gray
+  # (curve-colors_1.png) and pale (curve-colors_2.png); the item's list.
+  palette: [bright, pale, shades of gray, one black, shades of one color]
