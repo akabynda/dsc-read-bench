@@ -1,0 +1,6 @@
+legend-place:   # item 103, layout stage
+  on: false
+  p: 1
+  # Where the legend stands. было: in a corner; pictures: inside at a random place (legend-place_1.png) and right of
+  # the frame (legend-place_2.png); the item's list.
+  place: [inside, outside right, below]
