@@ -1,0 +1,6 @@
+event-number:   # item 1, events stage
+  on: false
+  p: 1
+  # Events per curve, at most 8 (the author's survey of 198 panels). было: 1 to 3 (cnn_reader/gen_events.py,
+  # MAX_EVENTS = 3); pictures: 0 (event-none_1.png) and 6 (event-number_2.png).
+  count: [0, 6]
