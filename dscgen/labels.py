@@ -12,7 +12,8 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
-                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min"])
+                + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min",
+                   "noise_sigma"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -100,6 +101,12 @@ def rows(scene, path, cols):
     return out
 
 
+def noise_sigma(line):
+    """The noise sd of a curve (or branch) as the curve stage set it, as a share of the height of its curve's highest
+    event: 0.005, 0.02 or 0.05 for the base knob levels."""
+    return line.noise_sd / (line.parent or line).highest.height
+
+
 def line_rows(scene, c, line, plot, pts, cols):
     """Rows of the drawn events of one line of curve c: the curve itself or one of its branches."""
     out = []
@@ -115,7 +122,7 @@ def line_rows(scene, c, line, plot, pts, cols):
         row = dict(plot, curve=c.index, branch=line.branch, event_number=j, n_events=len(drawn),
                    color=line.color or c.color, label=c.label, noise=line.noise, baseline=line.baseline,
                    event=ev.kind, direction=line.direction, mass_mg=line.mass_mg,
-                   rate_K_per_min=line.rate_K_per_min, onset_C=t["onset_C"],
+                   rate_K_per_min=line.rate_K_per_min, noise_sigma=noise_sigma(line), onset_C=t["onset_C"],
                    peak_C=t["peak_C"], dH=t["dH"], tg_C=t["tg_C"], event_y=top[1] if top else None,
                    T_start_C=float(line.T[0]), **line.extra, **ev.extra)
         for kind in POINTS:
@@ -155,7 +162,7 @@ def record(scene, path):
         return {"index": c.index, "branch": c.branch, "noise": c.noise, "baseline": c.baseline,
                 "direction": c.direction, "rate_K_per_min": c.rate_K_per_min, "mass_mg": c.mass_mg, "count": c.count,
                 "n_events": len(c.drawn_events),
-                "noise_sd": c.noise_sd, "shift_W_per_g": c.shift, "color": c.color, "name": c.name,
+                "noise_sd": c.noise_sd, "noise_sigma": noise_sigma(c), "shift_W_per_g": c.shift, "color": c.color, "name": c.name,
                 "label": c.label, "T_start_C": c.T[0], "T_end_C": c.T[-1], "n_points": c.T.size,
                 "extra": c.extra, "info": c.info, "events": events}
 
