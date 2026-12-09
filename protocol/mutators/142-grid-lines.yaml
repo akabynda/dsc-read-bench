@@ -1,0 +1,5 @@
+grid-lines:   # item 142, draw stage
+  on: false
+  p: 1
+  # Grid lines drawn: the item's list. было: both directions in two of the three looks, none in the third.
+  lines: [none, vertical, horizontal, both]
