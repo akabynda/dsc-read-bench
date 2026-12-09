@@ -248,6 +248,26 @@ def _texts(scene, m):
     scene.on("draw_final", measure)
 
 
+EXO_VARIANTS = ("label-arrow", "under", "inside", "along", "above", "nowhere", "direct")
+
+
+def _exo(scene, m):
+    """Sets the exo note's fields as the option says; "direct" writes the label's exo text itself."""
+    variant = m.draw("variant")
+    note = scene.spec.exo
+    if variant == "label-arrow":
+        note.form, note.side = "thin arrow", "both"
+    elif variant == "direct":
+        scene.spec.ylabel.exo = "EXO ->"
+    else:
+        note.place = variant
+
+    def keep(scene, fig, axes):
+        scene.info["ylabel"] = axes["main"].get_ylabel()
+        scene.info["other"] = [(t.get_text(), t.get_rotation()) for t in scene.texts.artists("other")]
+    scene.on("draw_final", keep)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -285,10 +305,11 @@ TEST_MUTATORS = [
     Mutator(9025, "test-mirror", "events", {}, _mirror),
     Mutator(9026, "test-units", "layout", {}, _units),
     Mutator(9027, "test-texts", "draw", {}, _texts),
+    Mutator(9028, "test-exo", "draw", {"variant": Choice(EXO_VARIANTS)}, _exo),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
-                 "test-words": {"word": ["no", "off", "on", "010"]}}
+                 "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]}}
 
 
 @contextlib.contextmanager
