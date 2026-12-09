@@ -1,0 +1,8 @@
+record-step:   # item 27, curve stage
+  on: false
+  p: 1
+  # Spacing of the recorded points in shares of the width of the curve's narrowest event (base peaks are 2 to 15 K
+  # wide, steps 3 to 10 K). было: 0.1 K, which is 0.05 of the narrowest possible event. Pictures: 1.5 K between
+  # points (record-step_1.png, a polyline that still follows the peak) and 3 K (record-step_2.png, a peak of 3 to 4
+  # segments), which are 0.25 and 0.5 of a 6 K event; the lower end 0.05 is the base's 0.1 K on a 2 K event.
+  step: [0.05, 0.5]
