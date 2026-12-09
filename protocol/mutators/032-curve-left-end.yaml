@@ -1,0 +1,8 @@
+curve-left-end:   # item 32, curve stage
+  on: false
+  p: 1
+  # Share of the way from a window edge to the curve's nearest event by which that end of the curve moves inward,
+  # drawn for each end of each curve. было: 0, every curve from edge to edge. Pictures: 0 to about 0.4 at the left
+  # (curve-left-end_1.png) and about 0.3 to 0.95 at the right (curve-right-end_1.png); 1 starts a curve where its
+  # first event starts.
+  shift: [0, 1]
