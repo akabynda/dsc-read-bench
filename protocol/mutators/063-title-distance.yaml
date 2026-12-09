@@ -1,0 +1,6 @@
+title-distance:   # item 63, draw stage
+  on: false
+  p: 1
+  # Distance from the numbers to the label, points, drawn for each axis. было: 4. Pictures: title-distance_1.png
+  # overlaps the numbers (about -8), title-distance_2.png stands about 30 points off.
+  distance: [-8, 30]
