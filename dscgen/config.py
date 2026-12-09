@@ -1,8 +1,9 @@
 """Configs: the protocol and dataset configs, which are the protocol with overrides.
 
 The protocol is protocol/default.yaml (the base knobs) and one file per mutator, protocol/mutators/NNN-key.yaml (its
-section, off), read in item order. A config has two sections:
+section, off), read in item order. A config has three sections:
   base       the allowed levels of each knob of the base plot (gen_data.factors draws them all)
+  words      word lists shared by mutators, by name (substances: names of measured materials)
   mutators   per mutator key: on (true/false), p (share of the plots it is applied to) and its parameters
 Configs are values: update(), only() and set() return a new config and leave the old one as it was.
 """
@@ -13,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from ._bench import PROTOCOL, generator, render
-from .params import ConfigError
+from .params import ConfigError, Words
 
 PROTOCOL_MUTATORS = PROTOCOL.parent / "mutators"
 KNOBS = {"noise": tuple(generator.NOISE_LEVELS), "baseline": tuple(generator.BASELINES),
@@ -75,15 +76,18 @@ class Config:
     def __init__(self):
         self.base = {k: list(v) for k, v in KNOBS.items()}
         self.mutators = {}
+        self.words = {}    # name -> list of words, shared by mutators
 
     def update(self, d, where="config"):
         """A new config: this one overlaid by a dict with the layout of a config file. A mutator new to the config must
         be given in full; a rejected value raises ConfigError."""
         new = self.copy()
         d = _mapping(d, where)
-        unknown = set(d) - {"base", "mutators"}
+        unknown = set(d) - {"base", "words", "mutators"}
         if unknown:
-            raise ConfigError(f"{where}: unknown sections {sorted(unknown)}; expected 'base' and 'mutators'")
+            raise ConfigError(f"{where}: unknown sections {sorted(unknown)}; expected 'base', 'words' and 'mutators'")
+        for name, value in _mapping(d.get("words"), f"{where}: words").items():
+            new.words[name] = Words().validate(value, f"{where}: words.{name}")
         for name, value in _mapping(d.get("base"), f"{where}: base").items():
             new.base[name] = _knob_levels(name, value)
         registry = _registry()
@@ -148,7 +152,8 @@ class Config:
         return copy.deepcopy(self)
 
     def to_dict(self):
-        return {"base": copy.deepcopy(self.base), "mutators": copy.deepcopy(self.mutators)}
+        return {"base": copy.deepcopy(self.base), "words": copy.deepcopy(self.words),
+                "mutators": copy.deepcopy(self.mutators)}
 
     def to_yaml(self):
         """YAML that any reader reads back the same: words such as on, no and off are quoted."""

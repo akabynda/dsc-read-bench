@@ -13,3 +13,10 @@ base:
   convention: [exo_up, exo_down]
   units: [C_mW, K_Wg]
   style: [plain, printout, report]
+
+words:
+  # Names of measured materials, shared by the mutators that write them (curve names, titles, captions). A proposal:
+  # polymers, drugs, sugars and calibration metals often measured by DSC; the author reviews it.
+  substances: [PET, PLA, PP, HDPE, LDPE, PA6, PA66, PS, PMMA, PC, PEEK, PCL, PBT, PVDF, POM, PVC, PEO, PHB,
+               indium, tin, zinc, sucrose, glucose, lactose, indomethacin, paracetamol, ibuprofen, carbamazepine,
+               nifedipine, griseofulvin, stearic acid, paraffin wax, epoxy resin]
