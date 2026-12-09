@@ -3,5 +3,6 @@ grid-style:   # item 143, draw stage
   p: 1
   # Dash of the grid lines: the item's list. было: solid (plain) or dashed (report).
   line: [solid, dashed, dotted]
-  # Opacity of the grid lines. было: 0.3 (plain) and 0.5 (report); picture grid-style_2.png: pale; upper end 0.9 for dark lines.
+  # Opacity of the black grid lines. было: gray lines at 0.3 (plain) and 0.5 (report); pictures: pale in grid-style_2.png,
+  # dark in grid-style_1.png, so up to 0.9; lower end 0.15 keeps a line visible at 150 dpi.
   density: [0.15, 0.9]
