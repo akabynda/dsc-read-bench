@@ -132,6 +132,8 @@ def record(scene, path):
         "units": {"x": scene.units.x_unit, "y": scene.units.y_unit, "per_mass": scene.units.per_mass,
                   "y_factor": scene.units.y_factor, "exo_up": scene.units.exo_up},
         "title": scene.title_text,
+        "limits": {name: {"margins": lim.margins, "limits": lim.limits, "cut": lim.cut}
+                   for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,
         "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "W": scene.image.size[0],
                   "H": scene.image.size[1]},

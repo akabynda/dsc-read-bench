@@ -147,6 +147,27 @@ def wrap_title(title, width_of, max_width):
 
 
 @dataclass
+class AxisLimits:
+    """The limits of one axis of the main axes, as data. margins: shares of the drawn data's range added below and
+    above it (matplotlib's 0.05 each); limits: explicit (low, high) in plot units, None for "from the data and the
+    margin"; cut: the sides, "low" and "high", whose limit cuts into the drawn data, kept in the per-plot record.
+    Left as they are, matplotlib scales the axis itself; changed, the renderer sets resolve() of the drawn data."""
+    margins: tuple = (0.05, 0.05)
+    limits: tuple = (None, None)
+    cut: tuple = ()
+
+    def is_default(self):
+        return tuple(self.margins) == (0.05, 0.05) and tuple(self.limits) == (None, None)
+
+    def resolve(self, data_low, data_high):
+        """(low, high) for data from data_low to data_high, as matplotlib's margins compute them."""
+        span = data_high - data_low
+        low = data_low - self.margins[0] * span if self.limits[0] is None else self.limits[0]
+        high = data_high + self.margins[1] * span if self.limits[1] is None else self.limits[1]
+        return low, high
+
+
+@dataclass
 class LineSpec:
     curve: int | None     # index of the curve it draws; None for a line that is not a curve (decoration)
     x: np.ndarray
@@ -174,6 +195,7 @@ class DrawSpec:
     exo: ExoNote | None = None        # the exo note from fields; the core sets it at the layout stage
     numbers: numbers.NumberStyle = field(default_factory=numbers.NumberStyle)  # style of every number on the plot
     ticks: dict = field(default_factory=lambda: {"x": numbers.TickChain(), "y": numbers.TickChain()})  # main axes
+    limits: dict = field(default_factory=lambda: {"x": AxisLimits(), "y": AxisLimits()})  # main axes
 
 
 def render(scene):
@@ -215,6 +237,7 @@ def _draw(scene, spec, fig, ax):
     numbers.install(ax, spec.ticks, spec.numbers)
     scene.fire("draw_curves", fig, scene.axes)
     scene.close("draw_curves")
+    apply_limits(ax, spec.limits)
     note = spec.exo
     if note is not None and spec.ylabel.exo == note.label_text:  # not replaced by a text of its own
         rotation = 90 if spec.ylabel.rotation is None else spec.ylabel.rotation
@@ -250,6 +273,15 @@ def _draw(scene, spec, fig, ax):
     scene.geometry = capture(fig, ax, size)
     scene.points = event_points(scene, fig, spec.dpi, size)
     return png
+
+
+def apply_limits(ax, limits):
+    """Set the limits of each axis of ax whose AxisLimits differ from matplotlib's defaults, from the data drawn on ax
+    so far (ax.dataLim)."""
+    for name, interval, setter in (("x", ax.dataLim.intervalx, ax.set_xlim), ("y", ax.dataLim.intervaly, ax.set_ylim)):
+        lim = limits.get(name)
+        if lim is not None and not lim.is_default():
+            setter(*lim.resolve(*interval))
 
 
 def capture(fig, ax, size):
