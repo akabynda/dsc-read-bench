@@ -1,0 +1,6 @@
+name-color:   # item 102, draw stage
+  on: false
+  p: 1
+  # Which texts take their curve's color, the others black. было: names black; picture: names in the legend in their
+  # curve's colors (name-color_1.png); the item's list.
+  colored: [name, event texts, all]
