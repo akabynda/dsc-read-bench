@@ -1,0 +1,7 @@
+calculated-curve:   # item 45, draw stage
+  on: false
+  p: 1
+  # ζ: factor of each event's height. было: no calculated curve. Picture (calculated-curve_1.png): about 0.7 and 0.9.
+  height: [0.7, 1.3]
+  # υ: shift of each event, in its widths. Picture: about -0.25 and +0.15.
+  shift: [-0.3, 0.3]
