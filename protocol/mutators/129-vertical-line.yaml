@@ -1,0 +1,10 @@
+vertical-line:   # item 129, draw stage
+  on: false
+  p: 1
+  # Which events: every peak and step, or one random event of each curve. было: no vertical lines; pictures: every
+  # event (vertical-line_1.png, vertical-line_2.png).
+  events: [all, one per curve]
+  # Length. Pictures: edge to edge (vertical-line_1.png), curve to axis (vertical-line_2.png).
+  length: [edge to edge, curve to axis]
+  # Line style. Pictures: dotted (vertical-line_1.png), dashed (vertical-line_2.png); solid is the item's third.
+  line: [solid, dashed, dotted]
