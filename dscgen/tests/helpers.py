@@ -387,6 +387,26 @@ def _noise_sd(scene, m):
         c.noise_sd = 0.1 * c.highest.height
 
 
+def _bump(scene, m):
+    """A curve part tied to each step, as item 14 makes one: its size drawn with the step, the step's reach extended
+    to the right by the part, and the part added to the baseline once the curve is prepared."""
+    def drawn(scene, curve, ev, j):
+        if not ev.is_step:
+            return
+        size = m.draw("size", into=ev)
+        old = ev.reach
+        ev.reach = lambda span, level: (old(span, level)[0], old(span, level)[1] + 3 * ev.p["width_K"])
+        ev.info["bump"] = size
+
+    def prepared(scene, c):
+        for ev in c.drawn_events:
+            if ev.is_step:
+                h, w, at = ev.info["bump"] * ev.height, ev.p["width_K"], lambda e=ev: e.center + 1.5 * e.p["width_K"]
+                c.baseline_parts.append(lambda T, h=h, w=w, at=at: h * np.exp(-0.5 * ((T - at()) / (w / 2)) ** 2))
+    scene.on("event_drawn", drawn)
+    scene.on("curve_prepared", prepared)
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -437,11 +457,12 @@ TEST_MUTATORS = [
     Mutator(9038, "test-inset", "draw", {}, _inset),
     Mutator(9039, "test-rates", "curve", {}, _rates),
     Mutator(9040, "test-noise-sd", "curve", {}, _noise_sd),
+    Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
                  "test-words": {"word": ["no", "off", "on", "010"]}, "test-exo": {"variant": ["direct"]},
-                 "test-names": {"place": ["start"]}}
+                 "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]}}
 
 
 @contextlib.contextmanager
