@@ -2,7 +2,7 @@
 import numpy as np
 
 # cnn_reader/gen_events.COLUMNS (which holds gen_data.COLUMNS) with the curve's direction of recording, then the event
-# points and axes corners in pixels of the final image, each with its two flags, and the image size.
+# points and axes corners in pixels of the final image, each with its two flags, the image size, and the units drawn.
 POINTS = ("onset", "peak", "tg")
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
 FLAGS = ("inside_box", "inside_image")
@@ -12,7 +12,7 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                  "xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "W", "H",
                  "y_offset_text", "x_step", "y_step"]
                 + [f"{name}_{part}" for name in POINTS + CORNERS for part in ("x", "y") + FLAGS]
-                + ["img_W", "img_H"])
+                + ["img_W", "img_H", "x_unit", "y_unit"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -62,7 +62,8 @@ def rows(scene, path, cols):
                 xlim0=g["xlim"][0], xlim1=g["xlim"][1], ylim0=g["ylim"][0], ylim1=g["ylim"][1],
                 ax_left=g["pos"][0], ax_bottom=g["pos"][1], ax_w=g["pos"][2], ax_h=g["pos"][3],
                 W=g["size"][0], H=g["size"][1], y_offset_text=g["y_offset_text"], x_step=g["x_step"],
-                y_step=g["y_step"], img_W=W_img, img_H=H_img, **scene.extra)
+                y_step=g["y_step"], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
+                y_unit=scene.units.y_unit, **scene.extra)
     for corner in CORNERS:
         plot.update(zip([f"{corner}_{part}" for part in ("x", "y") + FLAGS], pts[(corner,)]))
     out = []
