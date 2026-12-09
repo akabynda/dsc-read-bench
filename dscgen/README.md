@@ -22,7 +22,7 @@ if __name__ == "__main__":                                # needed for worker pr
 
 ## Config
 
-The protocol is `protocol/default.yaml` (base knobs) and `protocol/mutators/NNN-key.yaml`, one per mutator (off, `p: 1`, proposed values with their source), read in item order. A dataset config holds only overrides:
+The protocol is `protocol/default.yaml` (base knobs and shared word lists) and `protocol/mutators/NNN-key.yaml`, one per mutator (off, `p: 1`, proposed values with their source), read in item order. A dataset config holds only overrides:
 
 ```yaml
 base:
@@ -30,6 +30,8 @@ base:
 mutators:
   jpeg: {on: true, p: 0.5, quality: [40, 90]}   # p: share of the plots it is applied to
 ```
+
+`words` holds word lists that several mutators read, by name: `words.substances`, names of measured materials, is read from `scene.cfg.words["substances"]`. A dataset config may replace a list; each must be non-empty, without repeats.
 
 | Parameter kind | Value | Draw |
 |:---|:---|:---|
