@@ -129,3 +129,16 @@ def test_a_wrapper_appended_after_a_set_reach_is_measured():
     assert np.allclose(measured, fine_reach(ev), atol=0.06)  # on the 0.05 K grid
     ev.wrappers.pop()
     assert ev.reach(100, LEVEL) == mapped
+
+
+def test_exponnorm_pdf_and_unit_peak():
+    from scipy.stats import exponnorm
+    rng = np.random.default_rng(11)
+    for K in np.concatenate([rng.uniform(0.3, 1.0, 40), rng.uniform(0.01, 10, 40), [0.999999, 1.0, 1.000001]]):
+        x = np.concatenate([np.arange(-20, 40, 0.37), [1 / K, 0.0]])
+        assert np.array_equal(shapes.exponnorm_pdf(x, float(K)), exponnorm.pdf(x, K=float(K))), K
+    for k in (0.3, 0.55, 1.0, 3.0):
+        u = shapes.unit_peak(k)
+        assert (u.before, u.after) == shapes.half_widths(k) and u.before + u.after == pytest.approx(1)
+        y = shapes.peak_shape(np.array([0.0, -u.before * 8, u.after * 8]), 0.0, 8.0, k)
+        assert y[0] == pytest.approx(1) and y[1:] == pytest.approx([0.5, 0.5], abs=2e-3)
