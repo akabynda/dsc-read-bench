@@ -17,6 +17,7 @@ def _probe(scene, m):
     """What the figure shows, measured after the last hook: texts, rotations, alignments, boxes in figure fractions."""
     def keep(scene, fig, axes):
         ax = axes["main"]
+        fig.canvas.draw()  # the labels' places are updated when drawn
         renderer = fig.canvas.get_renderer()
         to_frac = fig.transFigure.inverted().transform
 
@@ -28,13 +29,18 @@ def _probe(scene, m):
             return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                     max(b[3] for b in boxes)) if boxes else None
 
+        def shown(labels, values, view):  # the numbers inside the axis's limits
+            lo, hi = sorted(view)
+            return [t for t, v in zip(labels, values) if lo <= v <= hi]
+
         xl, yl = ax.xaxis.label, ax.yaxis.label
         scene.info["probe"] = dict(
             xlabel=xl.get_text(), ylabel=yl.get_text(), xbox=box(xl), ybox=box(yl),
             yrotation=yl.get_rotation(), yalign=(yl.get_horizontalalignment(), yl.get_verticalalignment()),
             xposition=xl.get_position(), yposition=yl.get_position(),
             axes=tuple(float(v) for v in ax.get_position().extents),
-            xticks=union(ax.get_xticklabels()), yticks=union(ax.get_yticklabels()),
+            xticks=union(shown(ax.get_xticklabels(), ax.get_xticks(), ax.get_xlim())),
+            yticks=union(shown(ax.get_yticklabels(), ax.get_yticks(), ax.get_ylim())),
             other=[(t.get_text(), t.get_rotation()) for t in scene.texts.artists("other")],
             texts=[t.get_text() for t in fig.findobj(Text) if t.get_text() and t.get_visible()],
             size=tuple(float(v) for v in fig.get_size_inches()), dpi=fig.dpi)
