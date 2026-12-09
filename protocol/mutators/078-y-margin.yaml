@@ -1,0 +1,6 @@
+y-margin:   # item 78, draw stage
+  on: false
+  p: 1
+  # Margin below the curves and above them, in shares of their height range, drawn for each side. было: 0.05 each
+  # (matplotlib's margin). Pictures: 0 (y-margin_1.png) and about 0.15 below, 0.7 above (y-margin_2.png).
+  margin: [0, 0.7]
