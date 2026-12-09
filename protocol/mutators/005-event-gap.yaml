@@ -1,0 +1,10 @@
+event-gap:   # item 5, events stage
+  on: false
+  p: 1
+  # δ: how close two neighbours may stand, as a share of the distance at which one ends where the other begins.
+  # было: 1, events do not overlap. Pictures: about 0.34 (event-gap_2.png, one peak a shoulder of the other) and
+  # 0.53 (event-gap_1.png). Measured on [0.3, 0.55], one curve: with 6 events (event-number's B here) none of 150
+  # curves failed; the median draws of placed curves were 36 (82 with peaks only), about 0.4 s a plot. With 8 events
+  # 22 of 90 curves failed in 10000 draws (40 of 90 with peaks only); the median draws of placed curves were 870
+  # (2160), about 2 s (3 s) a plot.
+  share: [0.3, 0.55]
