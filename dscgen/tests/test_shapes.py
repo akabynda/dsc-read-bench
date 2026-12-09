@@ -117,3 +117,15 @@ def test_placement_with_wrapped_shapes_keeps_the_rules():
                 assert spans[0][0] >= w.mid - w.width / 2 + r.margin_K - 0.01
                 assert spans[-1][1] <= w.mid + w.width / 2 - r.margin_K + 0.01
                 assert all(left[1] <= right[0] + 0.01 for left, right in zip(spans, spans[1:])), seed
+
+
+def test_a_wrapper_appended_after_a_set_reach_is_measured():
+    ev = skewed()
+    mirror(ev)
+    mapped = ev.reach(100, LEVEL)
+    ev.wrappers.append(lambda T, y, e: y * np.abs(y) / e.height)  # a narrower profile
+    measured = ev.reach(100, LEVEL)
+    assert measured != pytest.approx(mapped, abs=0.5)
+    assert np.allclose(measured, fine_reach(ev), atol=0.06)  # on the 0.05 K grid
+    ev.wrappers.pop()
+    assert ev.reach(100, LEVEL) == mapped
