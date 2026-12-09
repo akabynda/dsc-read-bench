@@ -111,3 +111,17 @@ def test_noise_sigma_is_the_noise_as_a_share_of_the_highest_event(tmp_path):
         assert all(float(r["noise_sigma"]) == pytest.approx(levels[r["noise"]], rel=1e-12) for r in rows)
         rows = read_csv(generate(cfg.only(["test-noise-sd"]), 3, 60, tmp_path / "set") / "labels.csv")
         assert all(float(r["noise_sigma"]) == pytest.approx(0.1, rel=1e-12) for r in rows)
+
+
+def test_t_start_is_the_window_start_and_noise_sigma_ignores_plot_units(tmp_path):
+    with with_test_mutators() as cfg:
+        cfg = cfg.set("base", event=["melting", "crystallization"])
+        base = read_csv(generate(cfg, 4, 80, tmp_path / "base") / "labels.csv")
+        records = [json.loads(line) for line in open(tmp_path / "base" / "plots.jsonl", encoding="utf-8")]
+        starts = {rec["seed"]: rec["window"]["start_C"] for rec in records}
+        assert all(float(r["T_start_C"]) == starts[int(r["seed"])] for r in base)
+        for mutators in (["test-late-start"], ["test-branch"]):  # a curve starting later; a branch on cooling
+            rows = read_csv(generate(cfg.only(mutators), 4, 80, tmp_path / mutators[0]) / "labels.csv")
+            assert all(float(r["T_start_C"]) == starts[int(r["seed"])] for r in rows), mutators
+        scaled = read_csv(generate(cfg.only(["test-y-map"]), 4, 80, tmp_path / "y-map") / "labels.csv")
+        assert [r["noise_sigma"] for r in scaled] == [r["noise_sigma"] for r in base]  # plot units do not count

@@ -407,6 +407,12 @@ def _bump(scene, m):
     scene.on("curve_prepared", prepared)
 
 
+def _late_start(scene, m):
+    """Each curve recorded from 10 K after the window's start, at the curve stage."""
+    for c in scene.curves:
+        c.T = c.T[c.T >= c.T[0] + 10]
+
+
 def _shape(scene, m):
     def drawn(scene, curve, ev, j):
         old = ev.shape
@@ -458,6 +464,7 @@ TEST_MUTATORS = [
     Mutator(9039, "test-rates", "curve", {}, _rates),
     Mutator(9040, "test-noise-sd", "curve", {}, _noise_sd),
     Mutator(9041, "test-bump", "events", {"size": FloatRange(lo=0)}, _bump),
+    Mutator(9042, "test-late-start", "curve", {}, _late_start),
 ]
 TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "test-events": {"k": [1, 3]},
                  "test-curves": {"k": [1, 3]}, "test-per-event": {"v": [0, 1]}, "test-placement": {"name": ["custom"]},
