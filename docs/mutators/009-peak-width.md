@@ -1,0 +1,3 @@
+# 9 `peak-width`: peak width
+
+The width at half height of each peak is a random share of the window's width, drawn for every peak from `width` = [A, B], with 0 < A ≤ B < 1; steps keep their width. The bend of the baseline drawn with a peak follows its new width by the generator's rule: a peak wider than 10 K gets its bend times (10 K / width)². A curve's events that do not fit the window side by side are drawn again, and a peak alone on the plot is placed the same way, whole inside the window at least 5 K from its edges; if they do not fit in 10000 draws, the plot is skipped and listed in `failed.csv`.
