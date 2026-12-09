@@ -1,0 +1,6 @@
+base-level:   # item 18, curve stage
+  on: false
+  p: 1
+  # Shift after a peak, in shares of the peak's height. было: none; pictures: about 0.12 (base-level_1.png) and 0.25
+  # (base-level_2.png).
+  shift: [0.05, 0.4]
