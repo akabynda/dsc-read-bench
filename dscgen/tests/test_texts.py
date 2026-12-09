@@ -32,6 +32,10 @@ def test_helpers_place_and_stack_texts():
                 assert (b[1] >= a[3] - 1e-6) if side == "up" else (b[3] <= a[1] + 1e-6)  # stacked outward
             assert info["name_box"][2] <= info["start"][0] + 1e-6  # left of the start on heating
             assert info["labels"] == [(13.0, "bold"), (13.0, "bold")] and info["ticks"] == [6.0]
+            owners = info["owners"]
+            assert owners["events"] == [(0, ev.index) for ev in s.curves[0].drawn_events for _ in "ab"]
+            assert owners["per_event"] == [["a", "b"]] * len(s.curves[0].drawn_events)
+            assert owners["name"] == [(0, None)] and owners["corner"] == [(None, None)] * 2
 
 
 def test_free_corner_avoids_the_legend():

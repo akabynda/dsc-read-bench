@@ -244,6 +244,12 @@ def _texts(scene, m):
         scene.info["name_box"] = scene.texts.boxes("curve names", fig)[-1][1]
         scene.info["labels"] = [(t.get_fontsize(), t.get_fontweight()) for t in scene.texts.artists("axis labels")]
         scene.info["ticks"] = sorted({t.get_fontsize() for t in scene.texts.artists("tick numbers") if t.get_text()})
+        texts = scene.texts
+        scene.info["owners"] = {
+            "events": [texts.owner(a) for a in texts.artists("event texts")],
+            "per_event": [[a.get_text() for a in texts.artists("event texts", curve=c, event=ev)] for ev in c.drawn_events],
+            "name": [texts.owner(a) for a in texts.artists("curve names", curve=0)],
+            "corner": [texts.owner(a) for a in texts.artists("corner texts")]}
     scene.on("draw_curves", place)
     scene.on("draw_final", measure)
 
@@ -303,6 +309,7 @@ def _names(scene, m):
         scene.info["legend"] = legend is not None
         scene.info["legend_texts"] = [t.get_text() for t in legend.get_texts()] if legend is not None else []
         scene.info["texts"] = [t.get_text() for t in scene.texts.artists("curve names") if legend is None]
+        scene.info["owners"] = [scene.texts.owner(t)[0] for t in scene.texts.artists("curve names")]
     scene.on("draw_final", keep)
 
 

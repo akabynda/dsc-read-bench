@@ -89,4 +89,5 @@ def test_the_legend_lists_curves_on_every_axes():
             assert s.spec.lines[1].axes == "right"
             assert s.info["legend"] and [c.label for c in s.curves] == [c.name for c in s.curves]
             assert s.info["legend_texts"] == [c.name for c in s.curves]  # the right-axis curve too
+            assert s.info["owners"] == [0, 1]
         assert found

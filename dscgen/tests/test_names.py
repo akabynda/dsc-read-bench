@@ -21,6 +21,9 @@ def test_name_places():
                 assert not plots[place][i].info["legend"]
             assert plots["none"][i].info["texts"] == plots["custom"][i].info["texts"] == []
             assert plots["start"][i].info["texts"] == names == plots["end"][i].info["texts"]
+            for place in ("legend", "start", "end"):  # each name belongs to its curve, the legend's too
+                if plots[place][i].info["texts"] or plots[place][i].info["legend"]:
+                    assert plots[place][i].info["owners"] == list(range(len(names)))
 
 
 def test_unknown_place():
