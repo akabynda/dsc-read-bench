@@ -39,7 +39,6 @@ def test_panels_share_the_look_and_draw_the_rest_on_their_own():
             assert len({p.knobs["style"] for p in s.panels}) == 1
             differ += any({k: v for k, v in p.knobs.items() if k != "style"}
                           != {k: v for k, v in s.knobs.items() if k != "style"} for p in s.panels[1:])
-            assert all(p.texts.styles is s.texts.styles for p in s.panels)
             # panel 0 is the plot alone: the same curve and right answers, drawn smaller
             assert np.array_equal(s.curves[0].noisy, alone.curves[0].noisy)
             assert [e.truth for e in s.curves[0].drawn_events] == [e.truth for e in alone.curves[0].drawn_events]
@@ -62,6 +61,24 @@ def test_panels_share_the_look_and_draw_the_rest_on_their_own():
                     if p // 2 < q // 2:
                         assert y1 < v0
         assert differ  # the other knobs are the panels' own
+
+
+def test_text_styles_are_each_panels_own_and_the_record_matches_the_image():
+    """A style mutator not declared shared draws a size per panel, and each panel shows its own; a shared one draws one
+    size, shown in every panel."""
+    with with_test_mutators() as cfg:
+        differ = 0
+        for key in ("test-own-size", "test-shared-size"):
+            for seed in range(3):
+                s = make_plot(cfg.only(["test-panels", key]), seed)
+                assert all(p.texts.styles is not s.texts.styles for p in s.panels[1:])
+                rec = record(s, "x.png")
+                recorded = [rec["mutators"][key]["size"][0]] + [q["mutators"][key]["size"][0] for q in rec["panels"]]
+                assert [p.info["drawn_sizes"] for p in s.panels] == [[float(v)] for v in recorded], (key, seed)
+                if key == "test-shared-size":
+                    assert len(set(recorded)) == 1
+                differ += len(set(recorded)) > 1
+        assert differ  # a style not shared differs between panels
 
 
 def test_shared_mutators_draw_the_same_in_every_panel():

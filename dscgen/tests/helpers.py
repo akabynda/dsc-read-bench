@@ -446,10 +446,15 @@ def _panels(scene, m):
     scene.grid = (m.draw("rows"), m.draw("cols"))
 
 
-def _shared_size(scene, m):
-    """One size of the tick numbers; the size drawn goes to scene.info."""
+def _tick_size(scene, m):
+    """A size of the tick numbers; the size drawn and the sizes on the panel's axes go to scene.info."""
     scene.info["size"] = size = m.draw("size")
     scene.texts.style("tick numbers", fontsize=size)
+
+    def keep(scene, fig, axes):
+        ticks = scene.texts.artists("tick numbers")
+        scene.info["drawn_sizes"] = sorted({t.get_fontsize() for t in ticks if t.get_text()})
+    scene.on("draw_final", keep)
 
 
 def _panel_fails(scene, m):
@@ -532,7 +537,8 @@ TEST_MUTATORS = [
     Mutator(9045, "test-invert-x", "layout", {}, _invert_x),
     Mutator(9046, "test-twin-diagonals", "draw", {}, _twin_diagonals),
     Mutator(9047, "test-panels", "plot", {"rows": IntRange(lo=1), "cols": IntRange(lo=1)}, _panels, shared=True),
-    Mutator(9048, "test-shared-size", "draw", {"size": IntRange(lo=4, hi=20)}, _shared_size, shared=True),
+    Mutator(9048, "test-shared-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size, shared=True),
+    Mutator(9051, "test-own-size", "draw", {"size": IntRange(lo=4, hi=20)}, _tick_size),
     Mutator(9049, "test-panel-fails", "events", {"tries": IntRange(lo=0)}, _panel_fails),
     Mutator(9050, "test-image-column", "image", {}, _image_column, columns=("t_image",)),
 ]
@@ -542,6 +548,7 @@ TEST_DEFAULTS = {"test-float": {"x": [0.2, 0.7]}, "test-int": {"k": [1, 50]}, "t
                  "test-names": {"place": ["start"]}, "test-bump": {"size": [0.5, 0.5]},
                  "test-printed": {"how": ["offset"]}, "test-texts": {"rotation": [0]},
                  "test-panels": {"rows": [2, 2], "cols": [2, 2]}, "test-shared-size": {"size": [5, 15]},
+                 "test-own-size": {"size": [5, 15]},
                  "test-panel-fails": {"tries": [2, 2]}}
 
 
