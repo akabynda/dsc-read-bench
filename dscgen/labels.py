@@ -131,7 +131,7 @@ def record(scene, path):
         "n_curves": len(scene.curves), "curves": curves, "layout": scene.layout,
         "units": {"x": scene.units.x_unit, "y": scene.units.y_unit, "per_mass": scene.units.per_mass,
                   "y_factor": scene.units.y_factor, "exo_up": scene.units.exo_up},
-        "title": scene.title_text,
+        "title": scene.title_text, "names": scene.spec.names,
         "limits": {name: {"margins": lim.margins, "limits": lim.limits, "cut": lim.cut}
                    for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,

@@ -167,6 +167,26 @@ class AxisLimits:
         return low, high
 
 
+NAME_PLACES = ("legend", "none", "start", "end", "custom")
+
+
+def draw_names(scene, ax):
+    """Curve names at their place (spec.names): "legend", in the legend when spec.legend is set; "none"; "start" or
+    "end", a text at each named curve's start or end of recording (group "curve names"); "custom", none drawn by the
+    core, for a mutator that draws them itself."""
+    from .texts import text_at_curve
+    spec = scene.spec
+    if spec.names not in NAME_PLACES:
+        raise ValueError(f"unknown place of curve names {spec.names!r}; places are {NAME_PLACES}")
+    if spec.names == "legend":
+        if spec.legend is not None:
+            ax.legend(**spec.legend)
+    elif spec.names in ("start", "end"):
+        for c in scene.curves:
+            if c.name:
+                text_at_curve(scene, c, c.name, spec.names, color=c.color)
+
+
 @dataclass
 class LineSpec:
     curve: int | None     # index of the curve it draws; None for a line that is not a curve (decoration)
@@ -196,6 +216,7 @@ class DrawSpec:
     numbers: numbers.NumberStyle = field(default_factory=numbers.NumberStyle)  # style of every number on the plot
     ticks: dict = field(default_factory=lambda: {"x": numbers.TickChain(), "y": numbers.TickChain()})  # main axes
     limits: dict = field(default_factory=lambda: {"x": AxisLimits(), "y": AxisLimits()})  # main axes
+    names: str = "legend"             # where curve names show: a place of NAME_PLACES
 
 
 def render(scene):
@@ -232,8 +253,7 @@ def _draw(scene, spec, fig, ax):
         ax.tick_params(**spec.tick_params)
     if spec.facecolor is not None:
         ax.set_facecolor(spec.facecolor)
-    if spec.legend is not None:
-        ax.legend(**spec.legend)
+    draw_names(scene, ax)
     numbers.install(ax, spec.ticks, spec.numbers)
     scene.fire("draw_curves", fig, scene.axes)
     scene.close("draw_curves")
