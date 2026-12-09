@@ -1,0 +1,3 @@
+# 118 `plot-title-visible`: title
+
+The title over the plot is made from the template `template` drawn from its list: `none`, `DSC curve`, `DSC thermogram of {substance}`, `{substance}`, `{substance}, {mass} mg` or `{substance}, {rate} K/min`. {substance} is a word drawn from the shared list `words.substances`, {mass} the curves' masses and {rate} their rates, as the core's title writes them (in the plot's number style, one rate if all are equal). `lines` sets `one` or `two` lines: two break the title after its comma, else at the space nearest its middle, and a title of one word stays on one line. With `none` the title is empty and the axes take its room.
