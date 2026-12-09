@@ -1,0 +1,3 @@
+# 11 `peak-skew`: peak skew
+
+The top of each peak splits its width at half height into two parts. The part recorded first, the low-temperature side on heating, takes a random share of the width, drawn for every peak from `share` = [A, B], with 0 < A ≤ B < 1, and the part after the top the rest. Each slope is stretched or squeezed along the temperature to its part, so the slope before the top can be long and the one after it a cliff, or the other way round; the top, the height and the whole width stay. A curve's events that do not fit the window side by side are drawn again, and a peak alone on the plot is placed the same way, whole inside the window at least 5 K from its edges; if they do not fit in 10000 draws, the plot is skipped and listed in `failed.csv`.
