@@ -1,0 +1,8 @@
+y-unit:   # item 47, layout stage
+  on: false
+  p: 1
+  # Unit of heat flow: the item's list. было: mW or W/g (the base knob `units`).
+  unit: [W/g, mW/mg, mW, µV/mg, a.u.]
+  # λ, the factor of every curve for µV/mg and a.u.: the survey has no scales of these units; a wide span around 1
+  # (the base peaks are 0.2-2 W/g; y-unit_2.png shows µV/mg numbers of 0.15 for a 0.4 W/g peak).
+  factor: [0.1, 100]
