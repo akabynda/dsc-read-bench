@@ -10,6 +10,8 @@ one included, whose vertical axis shows numbers or a label right of the frame. T
 spine moved outward past their extent. The curves move to the right axes when the lines exist (layout_done), and the
 axes is made when the figure is (draw_axes) only if a line is still on it then: an item that later puts every curve
 elsewhere leaves no empty scale."""
+from dataclasses import replace
+
 import numpy as np
 
 from ..axes import line_range
@@ -94,7 +96,8 @@ def apply(scene, m):
     def label(scene, fig, axes):
         right, main = made["ax"], axes["main"]
         rotation = main.yaxis.label.get_rotation()
-        right.set_ylabel(main.get_ylabel(), rotation=rotation, **({"ha": "left"} if text_turn(rotation) == 0 else {}))
+        text = replace(scene.spec.ylabel, exo=None).text()
+        right.set_ylabel(text, rotation=rotation, **({"ha": "left"} if text_turn(rotation) == 0 else {}))
         scene.texts.apply_styles()  # measured with the fonts it is drawn in
         offset = beyond(scene, fig, right)
         if offset:
