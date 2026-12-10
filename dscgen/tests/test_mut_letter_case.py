@@ -6,7 +6,8 @@ import pytest
 
 from dscgen import PlotFailed, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, label_rows, probe, probing
+from .helpers_labels import label_rows, probe, probing
+from .helpers_pixels import check_on_ink
 
 LABEL_ITEMS = ["x-unit", "y-unit", "x-name", "y-title-visible", "unit-separator", "title-along", "y-title-turn",
                "title-distance", "exo-visible", "exo-side", "exo-spelling", "exo-arrow", "letter-case"]
@@ -39,7 +40,7 @@ def test_with_other_names_units_separators_and_notes():
             p, b = probe(s), probe(off)
             units = [s.units.x_unit, s.units.y_unit, "dq/dt"]
             assert p["xlabel"] == capitals(b["xlabel"], units), (p["xlabel"], b["xlabel"])
-            assert p["ylabel"] == capitals(b["ylabel"], units).replace("EXO ^", "exo ^").replace(" V", " v"), \
+            assert p["ylabel"] == capitals(b["ylabel"], units), \
                 (p["ylabel"], b["ylabel"])
             assert s.units.x_unit in p["xlabel"] and s.units.y_unit in p["ylabel"]
             tick_texts = [t for t in p["texts"] if t not in (p["xlabel"], p["ylabel"])]

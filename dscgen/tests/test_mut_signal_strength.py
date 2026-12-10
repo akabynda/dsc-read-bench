@@ -1,16 +1,13 @@
 """Item 8, signal-strength; and the placement items 5-8 on together with event-number and curve-count."""
 import csv
-import io
 import json
 
 import numpy as np
 import pytest
-from matplotlib.colors import to_rgb
-from PIL import Image
 
 from dscgen import ConfigError, generate, load, make_plot
 
-from .helpers import ink
+from .helpers_pixels import tops_on_ink
 
 TEMPERATURES = ("onset_C", "peak_C", "tg_C", "T_start_C", "xlim0", "xlim1")
 PLOT_UNITS = ("event_y", "ylim0", "ylim1")
@@ -27,17 +24,6 @@ def read_rows(out):
 def factors(out):
     return {rec["seed"]: rec["mutators"]["signal-strength"]["factor"][0]
             for rec in map(json.loads, open(out / "plots.jsonl", encoding="utf-8"))}
-
-
-def tops_on_ink(image, points):
-    """How many of the pixel points (x, y, color of their curve) lie within 2 px of at least half the ink of that color
-    (light shades of the close colors have little ink); image: PNG bytes or a path."""
-    a = ink(Image.open(io.BytesIO(image) if isinstance(image, bytes) else image))
-    for x, y, color in points:
-        col, row = int(np.floor(x)), int(np.floor(y))
-        full = 1 - min(to_rgb(color))
-        assert a[max(row - 2, 0):row + 3, max(col - 2, 0):col + 3].max() > 0.5 * full, (x, y, color)
-    return len(points)
 
 
 def test_right_answers_follow_the_drawn_curves(tmp_path):

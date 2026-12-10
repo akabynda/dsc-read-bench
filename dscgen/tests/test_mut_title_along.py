@@ -3,26 +3,10 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, probe, probing
+from .helpers_labels import check_places, probe, probing
+from .helpers_pixels import check_on_ink
 
 PLACES = ("start", "middle", "end")
-
-
-def flush(box_low, box_high, axes_low, axes_high, place, tol):
-    """The label's extent along its axis sits at the start, the middle or the end of the axis, within tol."""
-    if place == "start":
-        return abs(box_low - axes_low) < tol
-    if place == "end":
-        return abs(box_high - axes_high) < tol
-    return abs((box_low + box_high) / 2 - (axes_low + axes_high) / 2) < tol
-
-
-def check_places(s, x_place, y_place):
-    p = probe(s)
-    width, height = (v * p["dpi"] for v in p["size"])
-    x0, y0, x1, y1 = p["axes"]
-    assert flush(p["xbox"][0], p["xbox"][2], x0, x1, x_place, 2 / width), (x_place, p["xbox"], p["axes"])
-    assert flush(p["ybox"][1], p["ybox"][3], y0, y1, y_place, 2 / height), (y_place, p["ybox"], p["axes"])
 
 
 def test_each_label_sits_where_its_place_says():

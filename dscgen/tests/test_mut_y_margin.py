@@ -5,7 +5,7 @@ import pytest
 from dscgen import ConfigError, PlotFailed, load, make_plot
 from dscgen.draw import AxisLimits
 
-from .test_mut_x_margin import blue, box
+from .helpers_pixels import blue, box
 
 KEY = "y-margin"
 

@@ -4,7 +4,7 @@ import pytest
 from dscgen import MUTATORS, ConfigError, load, make_plot
 from dscgen.mutator import Mutator
 
-from .test_mut_unit_at_end import PROBE, probed, with_probe
+from .helpers_ticks import PROBE, probed, with_probe
 from .test_points import check_scene
 
 KEY = "y-numbers"

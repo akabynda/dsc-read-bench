@@ -11,8 +11,8 @@ from dscgen.labels import final_points
 from dscgen.mutator import Mutator
 
 from .helpers import ink
-from .test_mut_x_margin import box
-from .test_mut_y_offset import with_on
+from .helpers_pixels import box
+from .helpers_scale import with_on
 from .test_points import check_scene, ink_near
 
 KEY = "axis-line-place"

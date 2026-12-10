@@ -1,28 +1,16 @@
 """Item 77, x-margin."""
-import io
-
 import numpy as np
 import pytest
-from PIL import Image
 
 from dscgen import ConfigError, PlotFailed, load, make_plot
+
+from .helpers_pixels import blue, box
 
 KEY = "x-margin"
 
 
 def cfg_with(margin, *more):
     return load().only([KEY, *more]).set(KEY, margin=margin).set("base", style="plain", noise="low")
-
-
-def blue(s):
-    """Pixels of the plain style's blue line."""
-    a = np.asarray(Image.open(io.BytesIO(s.output)).convert("RGB"), float)
-    return (a[..., 2] - a[..., 0] > 60) & (a[..., 2] > 120)
-
-
-def box(s):
-    pts = dict(zip(s.points["names"], s.image.xy))
-    return pts[("box_tl",)][0], pts[("box_tr",)][0], pts[("box_tl",)][1], pts[("box_bl",)][1]
 
 
 def test_limits_are_the_window_with_the_drawn_margins():

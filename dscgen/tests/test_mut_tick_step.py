@@ -8,7 +8,8 @@ import pytest
 from dscgen import ConfigError, generate, load, make_plot
 from dscgen.mutators.tick_step import round_steps, tick_count
 
-from .test_mut_unit_at_end import PROBE, probed, with_probe
+from .helpers_math import is_round
+from .helpers_ticks import PROBE, probed, with_probe
 from .test_points import check_scene
 
 KEY = "tick-step"
@@ -17,11 +18,6 @@ KEY = "tick-step"
 def cfg_with(a, b, **base):
     cfg = load().only([KEY]).set(KEY, ticks=[a, b])
     return cfg.set("base", **base) if base else cfg
-
-
-def is_round(step):
-    mantissa = step / 10 ** math.floor(math.log10(step) + 1e-9)
-    return any(math.isclose(mantissa, d, rel_tol=1e-9) for d in (1, 2, 2.5, 5))
 
 
 def test_round_steps_against_known_answers():

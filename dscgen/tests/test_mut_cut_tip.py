@@ -11,7 +11,7 @@ from dscgen.draw import AxisLimits
 from dscgen.labels import final_points
 
 from .helpers import ink
-from .test_mut_x_margin import blue, box
+from .helpers_pixels import blue, box
 from .test_points import ink_near
 
 KEY = "cut-tip"

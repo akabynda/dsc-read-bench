@@ -3,7 +3,8 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, probe, probing
+from .helpers_labels import probe, probing
+from .helpers_pixels import check_on_ink
 
 SHOWN = ("name and unit", "name only", "nothing")
 
@@ -36,7 +37,7 @@ def test_the_exo_note_stays_where_the_label_was_or_goes_with_its_place():
 
 
 def test_the_units_column_keeps_the_plot_unit_and_the_label_column_says_what_is_drawn():
-    from .test_mut_x_unit import label_rows
+    from .helpers_labels import label_rows
     for shown in SHOWN:
         s = make_plot(load().only(["y-title-visible"]).set("y-title-visible", shown=[shown]), 4)
         (r,) = label_rows(s)

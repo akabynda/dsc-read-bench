@@ -3,8 +3,8 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_title_along import check_places
-from .test_mut_x_unit import check_on_ink, probe, probing
+from .helpers_labels import check_places, probe, probing
+from .helpers_pixels import check_on_ink
 
 TURNS = {"bottom to top": 90, "top to bottom": 270, "horizontal": 0}
 

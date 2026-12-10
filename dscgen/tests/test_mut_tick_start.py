@@ -7,8 +7,8 @@ import pytest
 
 from dscgen import ConfigError, generate, load, make_plot
 
-from .test_mut_tick_step import is_round
-from .test_mut_unit_at_end import PROBE, probed, with_probe
+from .helpers_math import is_round
+from .helpers_ticks import PROBE, probed, with_probe
 from .test_points import check_scene
 
 KEY = "tick-start"

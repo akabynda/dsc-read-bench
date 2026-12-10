@@ -3,7 +3,8 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, probe, probing
+from .helpers_labels import probe, probing
+from .helpers_pixels import check_on_ink
 
 # the marks of an up and a down note in a label read bottom to top, and in a horizontal text
 GLYPHS = {"thin arrow": {90: ("→", "←"), 0: ("↑", "↓")}, "hollow arrow": {90: ("⇨", "⇦"), 0: ("⇧", "⇩")},

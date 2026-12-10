@@ -4,7 +4,8 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, label_rows
+from .helpers_labels import label_rows
+from .helpers_pixels import check_on_ink
 
 UNITS = ("W/g", "mW/mg", "mW", "µV/mg", "a.u.")
 

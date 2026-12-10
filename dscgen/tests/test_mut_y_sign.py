@@ -5,7 +5,9 @@ import pytest
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
 
 from .helpers import with_test_mutators
-from .test_mut_y_offset import SPREAD, in_box, label_rows, printed_scale, probed, with_on
+from .helpers_labels import label_rows
+from .helpers_pixels import in_box
+from .helpers_scale import SPREAD, printed_scale, probed, with_on
 
 KEY = "y-sign"
 

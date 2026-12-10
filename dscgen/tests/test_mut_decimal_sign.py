@@ -5,7 +5,7 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_unit_at_end import PROBE, probed, with_probe
+from .helpers_ticks import PROBE, probed, with_probe
 from .test_points import check_scene
 
 KEY = "decimal-sign"

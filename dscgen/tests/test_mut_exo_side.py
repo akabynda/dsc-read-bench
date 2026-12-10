@@ -3,7 +3,8 @@ import pytest
 
 from dscgen import ConfigError, load, make_plot
 
-from .test_mut_x_unit import check_on_ink, probe, probing
+from .helpers_labels import probe, probing
+from .helpers_pixels import check_on_ink
 
 
 def test_the_named_side_has_the_same_meaning_as_exo():
