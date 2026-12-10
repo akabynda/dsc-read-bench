@@ -9,6 +9,7 @@ TickFormatter, matplotlib's ScalarFormatter with the chain, formats the numbers 
 """
 from dataclasses import dataclass, field
 
+import numpy as np
 from matplotlib.ticker import ScalarFormatter
 
 MINUS = "−"  # the minus matplotlib prints in tick numbers
@@ -55,14 +56,34 @@ def unit_after_last(unit, separator=" "):
 class TickFormatter(ScalarFormatter):
     """matplotlib's ScalarFormatter, through a TickChain and a NumberStyle."""
 
-    def __init__(self, chain, style):
+    def __init__(self, chain, style, precision=None):
         super().__init__()
         self.chain, self.style = chain, style
+        # Optional decimal accuracy relative to the tick step, after scaling and offset.
+        self.precision = precision
+
+    def _set_format(self):
+        super()._set_format()
+        if self.precision is None or not len(self._locs):
+            return
+        values = (np.asarray(self._locs) - self.offset) / 10. ** self._orderOfMagnitude
+        gaps = np.diff(np.unique(values))
+        step = float(gaps.min()) if gaps.size else 1.0
+        tolerance = max(step * 10. ** -self.precision,
+                        4 * np.finfo(float).eps * max(1.0, float(np.abs(values).max())))
+        decimals = next((p for p in range(16)
+                         if np.max(np.abs(values - np.round(values, p))) <= tolerance), 15)
+        self._format = f"%1.{decimals}f"
+        if self._usetex or self._useMathText:
+            self._format = r"$\mathdefault{%s}$" % self._format
 
     def _comma(self, text):
         return text.replace(".", ",") if self.style.decimal_comma else text
 
     def __call__(self, x, pos=None):
+        if self.precision is not None and len(self._locs):
+            value = (x - self.offset) / 10. ** self._orderOfMagnitude
+            return self._comma(self._format_maybe_minus_and_locale(self._format, value))
         return self._comma(super().__call__(x, pos))
 
     def format_ticks(self, values):
@@ -80,6 +101,32 @@ class TickFormatter(ScalarFormatter):
 
     def get_offset(self):
         return self._comma(super().get_offset())
+
+
+def tick_precision(axis, style, precision=10):
+    """Keep scalar tick locations accurate through text wrappers, preserving custom formatters.
+
+    precision is the number of decimal digits of the tick step retained in the printed numbers.
+    The formatter still chooses only as many decimal places as those locations need.
+    """
+    formatter = axis.get_major_formatter()
+    parent = None
+    while hasattr(formatter, "inner"):
+        parent, formatter = formatter, formatter.inner
+    if isinstance(formatter, TickFormatter):
+        formatter.precision = precision
+    elif type(formatter) is ScalarFormatter:
+        new = TickFormatter(TickChain(), style, precision=precision)
+        new.set_useOffset(formatter.get_useOffset() or formatter.offset)
+        new.set_scientific(formatter._scientific)
+        new.set_powerlimits(formatter._powerlimits)
+        new.set_useMathText(formatter.get_useMathText())
+        new.set_useLocale(formatter.get_useLocale())
+        if parent is None:
+            axis.set_major_formatter(new)
+        else:
+            new.set_axis(axis)
+            parent.inner = new
 
 
 def install(ax, chains, style):

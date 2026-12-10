@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.ticker import Locator, NullLocator
 
 from ..mutator import Mutator
+from ..numbers import tick_precision
 from ..params import Choice
 
 LAST = 10_000  # order within the draw stage: after the mutators that add axes
@@ -52,7 +53,8 @@ def apply(scene, m):
                     continue
                 if group not in shares:
                     shares[group] = m.draw("shift")
-                axis.set_major_locator(ShiftedLocator(axis.get_major_locator(), shares[group]))
+                    axis.set_major_locator(ShiftedLocator(axis.get_major_locator(), shares[group]))
+                    tick_precision(axis, scene.spec.numbers)
     scene.on("draw_labels", shift)
 
 
