@@ -110,7 +110,7 @@ Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`
 
 `texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows; event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. If the required text cannot fit, generation records `PlotFailed`.
 
-`marks.register_direction_mark(scene, line, artist)` records an artist in `line.direction_marks` and registers direction words as owned texts. Cooling, return-loop and direction-arrow use this registry to avoid duplicate marks. Covered-point boxes include inset ticks and labels and text frames; a transparent twin on the main box does not cover the plot.
+`marks.register_direction_mark(scene, line, artist)` records an artist in `line.direction_marks` and registers direction words as owned texts. Cooling, return-loop and direction-arrow use this registry to avoid duplicate marks. `marks.place_direction_words(scene, fig, words)` fits direction-arrow words near their recording starts after layout, clear of drawn lines and other texts; it raises `PlotFailed` when no position fits. Covered-point boxes include inset ticks and labels and text frames; a transparent twin on the main box does not cover the plot.
 
 ## Random streams
 
