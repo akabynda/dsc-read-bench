@@ -1,15 +1,19 @@
 """Item 106, text-backing."""
 import io
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_rgb
+from matplotlib.figure import Figure
 from PIL import Image
 
 from dscgen import MUTATORS, ConfigError, load, make_plot
 from dscgen.draw import fraction_to_pixels
 from dscgen.mutator import Mutator
+from dscgen.mutators.text_backing import back
+from dscgen.texts import Texts
 
 from .helpers import with_test_mutators
 
@@ -149,6 +153,54 @@ def test_densities_are_drawn_from_the_interval_and_shared_by_panels():
             densities = {p.runs[MUT].values["density"][0] for p in s.panels}
             alphas = {t.get_bbox_patch().get_facecolor()[3] for p in s.panels for t in p.texts.artists("corner texts")}
             assert len(densities) == 1 and len(alphas) == 1 and alphas.pop() == pytest.approx(densities.pop())
+
+
+def test_production_panels_use_final_axis_label_positions():
+    cfg = (load().only([MUT, "panels"]).set("base", style="plain", noise="low")
+           .set(MUT, density=[0.2, 0.6]).set("panels", rows=[1, 1], cols=[2, 2]))
+    s = make_plot(cfg, 1060004)
+    assert len(s.panels) == 2
+    for panel in s.panels:
+        ax = panel.curves[0].handle.axes
+        renderer = renderer_of(ax)
+        ax.figure.canvas.draw()  # savefig restores the figure DPI; refresh display-coordinate labels at this DPI
+        frame = ax.get_window_extent(renderer)
+        for label in (ax.xaxis.label, ax.yaxis.label):
+            box = label.get_window_extent(renderer)
+            assert not frame.contains((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
+            assert label.get_bbox_patch() is None
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_backing_refreshes_axis_positions_without_changing_layout(side):
+    fig = Figure(figsize=(6, 4))
+    FigureCanvasAgg(fig)
+    old_x, new_x = (0.45, 0.15) if side == "left" else (0.15, 0.45)
+    ax = fig.add_axes([old_x, 0.2, 0.4, 0.6])
+    ax.set_ylabel("External label")
+    ax.yaxis.set_label_position(side)
+    ax.yaxis.tick_left() if side == "left" else ax.yaxis.tick_right()
+    fig.canvas.draw()
+    ax.set_position([new_x, 0.2, 0.4, 0.6])
+    scene = SimpleNamespace(axes={"main": ax})
+    scene.texts = Texts(scene)
+    internal = scene.texts.add("other", ax.text(0.5, 0.5, "Inside", transform=ax.transAxes))
+    free = ax.text(0.5, 0.7, "Unregistered", transform=ax.transAxes)
+    renderer = fig.canvas.get_renderer()
+    stale = ax.yaxis.label.get_window_extent(renderer)
+    assert ax.bbox.contains((stale.x0 + stale.x1) / 2, (stale.y0 + stale.y1) / 2)
+    position, limits = ax.get_position().bounds, (ax.get_xlim(), ax.get_ylim())
+    back(scene, fig, 0.4)
+    assert ax.yaxis.label.get_bbox_patch() is None
+    assert internal.get_bbox_patch().get_facecolor() == pytest.approx((1, 1, 1, 0.4))
+    assert free.get_bbox_patch() is None
+    assert ax.get_position().bounds == position and (ax.get_xlim(), ax.get_ylim()) == limits
+    final = ax.yaxis.label.get_position()
+    fig.canvas.draw()
+    assert ax.yaxis.label.get_position() == final
+    ax.yaxis.set_label_coords(0.25, 0.5)
+    back(scene, fig, 0.4)
+    assert ax.yaxis.label.get_bbox_patch().get_facecolor() == pytest.approx((1, 1, 1, 0.4))
 
 
 def test_limits():

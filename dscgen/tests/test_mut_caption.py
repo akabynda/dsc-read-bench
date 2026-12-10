@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from dscgen import ConfigError, generate, load, make_plot
+from dscgen import ConfigError, PlotFailed, generate, load, make_plot
 
 from .helpers import with_test_mutators
 
@@ -93,7 +93,63 @@ def test_lines_are_broken_into_nearly_equal_lengths():
             lines = break_lines(text, n)
             assert len(lines) == n and " ".join(lines) == text
             assert max(map(len, lines)) <= len(text) / n + 12
-    assert break_lines("one two", 5) == ["one", "two"]  # never more lines than words
+    assert break_lines("one two", 2) == ["one", "two"]
+
+
+@pytest.mark.parametrize("text", [
+    "Figure 1. DSC thermogram of PET.",
+    "Fig. 12. DSC curves of stearic acid and paraffin wax.",
+    "  αβ\tPET.\nrésine  ",
+    "thermogram",
+    "a b c",
+])
+def test_every_feasible_line_count_preserves_nonspace_characters(text):
+    characters = "".join(text.split())
+    for n in range(1, len(characters) + 1):
+        lines = break_lines(text, n)
+        assert len(lines) == n
+        assert all(line.strip() for line in lines)
+        assert "".join("".join(lines).split()) == characters
+        if n <= len(text.split()):
+            assert " ".join(lines) == " ".join(text.split())
+
+
+@pytest.mark.parametrize("text,n", [("one two", 7), ("PET.", 1000000), (" \t\n", 1)])
+def test_impossible_line_count_raises(text, n):
+    with pytest.raises(PlotFailed, match="caption:.*nonspace characters"):
+        break_lines(text, n)
+
+
+@pytest.mark.parametrize("panels", [False, True])
+def test_audit_ten_lines_are_visible_without_changing_the_plot(panels):
+    seed = 1560000
+    cfg = cfg_with(["PET"], template=[TEMPLATES[0]], number=[1, 1], lines=[10, 10])
+    if panels:
+        cfg = cfg.only(["caption", "panels"]).set("panels", rows=2, cols=2)
+    base = make_plot(cfg.only(["panels"] if panels else []), seed)
+    s = make_plot(cfg, seed)
+    if panels:
+        assert s.grid == (2, 2) and len(s.panels) == 4
+    lines = s.runs["caption"].values["text"][0]
+    assert s.runs["caption"].values["lines"] == [10]
+    assert len(lines) == 10 and all(line.strip() for line in lines)
+    assert "".join("".join(lines).split()) == "Figure1.DSCthermogramofPET."
+    w, h = base.image.size
+    assert s.image.size == (w, h + band_of((w, h), 10))
+    assert np.array_equal(s.image.xy, base.image.xy)
+    original, rendered = grey(base.output), grey(s.output)
+    assert np.array_equal(rendered[:h], original)
+    band = rendered[h:]
+    ink_rows = np.flatnonzero((band < 128).any(axis=1))
+    assert 1 + np.count_nonzero(np.diff(ink_rows) > 1) == 10
+    assert text_rows(band, s.runs["caption"].values["font_size"][0], n_max=11) == 10
+
+
+@pytest.mark.parametrize("n", [28, 1000000])
+def test_impossible_caption_fails_the_plot(n):
+    cfg = cfg_with(["PET"], template=[TEMPLATES[0]], number=[1, 1], lines=[n, n])
+    with pytest.raises(PlotFailed, match="caption:.*nonspace characters"):
+        make_plot(cfg, 1560000)
 
 
 def test_the_text_follows_the_template_with_drawn_number_and_substances():

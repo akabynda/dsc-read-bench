@@ -57,7 +57,8 @@ def test_shared_axis_is_shifted_once_and_the_record_matches():
         draws.append(name)
         return 0.25
 
-    scene = SimpleNamespace(on=lambda name, callback: hooks.update({name: callback}),
+    scene = SimpleNamespace(on_axes_ready=lambda callback: hooks.update({"draw_labels": callback}),
+                            axes={"main": ax, "right": right},
                             spec=SimpleNamespace(numbers=NumberStyle()))
     apply(scene, SimpleNamespace(draw=draw))
     hooks["draw_labels"](scene, fig, {"main": ax, "right": right})

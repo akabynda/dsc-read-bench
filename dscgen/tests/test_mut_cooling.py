@@ -6,6 +6,7 @@ import json
 
 import numpy as np
 import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_hex, to_rgb
 from PIL import Image
 
@@ -237,6 +238,32 @@ def test_registered_marks_are_drawn_and_item_116_takes_ownership():
             for *_, (x0, y0, x1, y1) in s.info["texts"]:
                 inside |= (cols >= x0 - 1) & (cols <= x1 + 1) & (rows >= y0 - 1) & (rows <= y1 + 1)
             assert len(s.info["texts"]) == 2 and rows.size > 50 and inside.all()
+
+
+@pytest.mark.parametrize("panels", [False, True])
+def test_audit_words_fit_final_frames_and_clear_their_curves(panels):
+    cfg = (cfg_with(scope=["per curve"], more=["curve-count", "plot-title-visible"])
+           .set("base", noise="high", baseline="flat", event="crystallization",
+                convention="exo_down", units="K_Wg", style="plain")
+           .set("curve-count", count=[3, 3]).set("plot-title-visible", template="none"))
+    if panels:
+        cfg = cfg.set("panels", on=True, rows=[1, 1], cols=[2, 2])
+    s = make_plot(cfg, 360004)
+    for panel in s.panels or [s]:
+        fig = panel.curves[0].handle.figure
+        FigureCanvasAgg(fig)
+        renderer = fig.canvas.get_renderer()
+        for c in panel.curves:
+            (word,) = c.direction_marks
+            assert word in panel.texts.artists("other")
+            assert panel.texts.owner(word) == (c.index, None)
+            box = word.get_window_extent(renderer)
+            frame = word.axes.get_window_extent(renderer)
+            assert frame.x0 <= box.x0 < box.x1 <= frame.x1
+            assert frame.y0 <= box.y0 < box.y1 <= frame.y1
+            path = c.handle.get_transform().transform_path(c.handle.get_path())
+            stroke = c.handle.get_linewidth() * fig.dpi / 144
+            assert not path.intersects_bbox(box.padded(stroke), filled=False)
 
 
 def own_colour_in_words(s, tolerance=40):

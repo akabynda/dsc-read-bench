@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from dscgen import ConfigError, generate, load, make_plot
+from dscgen import ConfigError, PlotFailed, generate, load, make_plot
+from dscgen.mutators import neighbour
 
 from .helpers import with_test_mutators
 
@@ -161,3 +162,71 @@ def test_limits():
         with pytest.raises(ConfigError):
             cfg_with(**bad)
     cfg_with(size=[0.01, 1.0])
+
+
+@pytest.mark.parametrize("size", [(1350, 360), (720, 750), (150, 900), (900, 100), (120, 120)])
+@pytest.mark.parametrize("seed", [1080000, 1080003, 5])
+def test_spectrum_labels_and_ticks_fit_the_requested_raster(monkeypatch, size, seed):
+    raster = neighbour._raster
+
+    def checked_raster(fig, nw, nh):
+        image = raster(fig, nw, nh)
+        renderer = fig.canvas.get_renderer()
+        ax, = fig.axes
+        box = ax.get_tightbbox(renderer)
+        assert 0 <= box.x0 < box.x1 <= nw
+        assert 0 <= box.y0 < box.y1 <= nh
+        assert ax.xaxis.label.get_text() == "2θ (°)"
+        assert ax.yaxis.label.get_text() == "Intensity (a.u.)"
+        assert image.size == size
+        return image
+
+    monkeypatch.setattr(neighbour, "_raster", checked_raster)
+    neighbour.spectrum(np.random.default_rng(seed), *size)
+
+
+@pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
+@pytest.mark.parametrize("picture", ["scheme", "grainy field"])
+def test_one_pixel_neighbour_keeps_requested_extent_and_point_geometry(side, picture):
+    seed = 1080004
+    base = make_plot(load(), seed)
+    w, h = base.image.size
+    # The audit's 0.001 share of 1200 pixels rounds to one; exercise both dimensions.
+    size = 0.001 if side in ("left", "right") else 1 / h
+    s = make_plot(cfg_with(side=[side], size=size, picture=[picture]), seed)
+    expected = (w + 1, h) if side in ("left", "right") else (w, h + 1)
+    assert s.image.size == expected
+    assert s.runs["neighbour"].values["size"] == [size]
+    shift = {"left": (1, 0), "right": (0, 0), "top": (0, 1), "bottom": (0, 0)}[side]
+    original = np.asarray(Image.open(io.BytesIO(base.output)))
+    result = np.asarray(Image.open(io.BytesIO(s.output)))
+    assert np.array_equal(result[shift[1]:shift[1] + h, shift[0]:shift[0] + w], original)
+    np.testing.assert_allclose(s.image.xy, base.image.xy + shift, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
+def test_zero_rounded_extent_fails_explicitly(side):
+    with pytest.raises(PlotFailed, match="neighbour:.*rounds to zero"):
+        make_plot(cfg_with(side=[side], size=1e-6, picture=["scheme"]), 1080004)
+
+
+@pytest.mark.parametrize("size", [(1, 750), (1200, 1), (8, 8)])
+def test_spectrum_too_small_for_its_labels_fails_explicitly(size):
+    with pytest.raises(PlotFailed, match="neighbour:.*spectrum.*fit"):
+        neighbour.spectrum(np.random.default_rng(1080004), *size)
+
+
+@pytest.mark.parametrize("side", ["left", "bottom"])
+def test_spectrum_beside_real_panels_preserves_plot_pixels_and_points(side):
+    cfg = load().only(["panels"]).set("panels", rows=1, cols=2)
+    base = make_plot(cfg, 1080005)
+    s = make_plot(cfg.only(["panels", "neighbour"]).set(
+        "neighbour", picture=["spectrum"], side=[side], size=0.6), 1080005)
+    w, h = base.image.size
+    extent = round(0.6 * (w if side == "left" else h))
+    shift = (extent, 0) if side == "left" else (0, 0)
+    assert s.image.size == ((w + extent, h) if side == "left" else (w, h + extent))
+    original = np.asarray(Image.open(io.BytesIO(base.output)))
+    result = np.asarray(Image.open(io.BytesIO(s.output)))
+    assert np.array_equal(result[shift[1]:shift[1] + h, shift[0]:shift[0] + w], original)
+    np.testing.assert_allclose(s.image.xy, base.image.xy + shift, atol=1e-10, rtol=0)
