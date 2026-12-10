@@ -176,18 +176,28 @@ def test_rows_carry_the_right_axes(tmp_path):
     assert right >= 8
 
 
-def test_the_label_is_the_left_ones_and_the_ticks_are_the_right_scales():
+def test_the_label_uses_the_left_name_and_unit_without_exo_and_has_its_own_ticks():
     with probes(load()) as cfg:
         cfg = cfg.only([KEY, "curve-count", "t53-keep"]).set("curve-count", count=[2, 3])
         styles = set()
         for seed in range(8):
             s = make_plot(cfg, seed)
-            assert s.info["right_label"] == s.info["main_label"] != ""
+            assert s.info["right_label"] != ""
+            assert s.info["main_label"] == s.info["right_label"] + ", " + s.spec.ylabel.exo
             assert not s.info["main_right_ticks"]  # the frame's right side shows the right scale's ticks only
             assert s.info["right_spine"] == ("outward", 0.0)
             assert s.info["right_box"][1] <= 1.0  # inside the figure
             styles.add(s.knobs["style"])
         assert len(styles) > 1
+
+
+def test_hidden_name_and_unit_leave_no_right_label_even_when_left_keeps_exo():
+    with probes(load()) as cfg:
+        cfg = cfg.only([KEY, "curve-count", "t53-keep", "y-title-visible", "letter-case"])
+        cfg = cfg.set("curve-count", count=2).set("y-title-visible", shown="nothing")
+        s = make_plot(cfg, 0)
+        assert s.info["right_label"] == ""
+        assert "EXO" in s.info["main_label"]
 
 
 def test_it_stands_beyond_a_scale_already_on_the_right():
