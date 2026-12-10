@@ -12,6 +12,7 @@ axes is made when the figure is (draw_axes) only if a line is still on it then: 
 elsewhere leaves no empty scale."""
 import numpy as np
 
+from ..axes import line_range
 from ..draw import text_turn
 from ..mutator import Mutator
 from ..params import FloatRange, IntRange
@@ -76,8 +77,8 @@ def apply(scene, m):
         if right is None:
             return
         on = {line.curve for line in scene.spec.lines if line.axes == AXES and line.curve is not None}
-        ys = [np.asarray(line.y, float) for i in sorted(on) for line in scene.curves[i].lines]  # whole lines
-        low, high = float(min(np.nanmin(y) for y in ys)), float(max(np.nanmax(y) for y in ys))
+        ranges = [line_range(scene.curves[i]) for i in sorted(on)]
+        low, high = min(lo for lo, hi in ranges), max(hi for lo, hi in ranges)
         if not high > low:
             raise PlotFailed("the curves of the right scale are flat: no scale gives them a share of the height")
         right.set_ylim(*limits_for(low, high, share, place, scene.spec.limits["y"].inverted))

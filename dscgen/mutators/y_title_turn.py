@@ -3,9 +3,9 @@ top to bottom and horizontal. A horizontal label is broken into lines after each
 numbers. The exo note in the label turns with it (arrows and signs follow the way the text runs)."""
 import textwrap
 
+from ..draw import fit_y_label
 from ..mutator import Mutator
 from ..params import Choice
-from .title_along import fit_y_label
 
 TURNS = {"bottom to top": 90, "top to bottom": 270, "horizontal": 0}
 LINE = 12  # characters of a line of a horizontal label

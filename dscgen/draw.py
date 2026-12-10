@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_hex
+from matplotlib.transforms import Bbox
 from PIL import Image
 
 from . import numbers
@@ -54,6 +55,27 @@ def text_turn(rotation):
     """0, 90 or 270: the way a text at this rotation runs, to the nearest quarter turn (180 counts as 0)."""
     q = int(round((rotation or 0) / 90)) % 4
     return {0: 0, 1: 90, 2: 0, 3: 270}[q]
+
+
+def fit_y_label(label):
+    """Align a y label at its start, middle or end for its rotation, clear of the tick numbers."""
+    i = round(label.get_position()[1] * 2)
+    turn = text_turn(label.get_rotation())
+    if turn == 90:
+        label.set_horizontalalignment(("left", "center", "right")[i])
+        label.set_verticalalignment("bottom")
+    elif turn == 270:
+        label.set_horizontalalignment(("right", "center", "left")[i])
+        label.set_verticalalignment("top")
+    else:
+        label.set_horizontalalignment("right")
+        label.set_verticalalignment(("bottom", "center", "top")[i])
+
+
+def add_decoration(ax, artist):
+    """Add an artist without feeding autoscaling or layout. Its transform and clipping are the caller's choice."""
+    artist.set_in_layout(False)
+    return ax.add_artist(artist)
 
 
 @dataclass
@@ -199,7 +221,7 @@ def draw_names(scene, ax):
     elif spec.names in ("start", "end"):
         for c in scene.curves:
             if c.name:
-                text_at_curve(scene, c, c.name, spec.names, color=c.color)
+                text_at_curve(scene, c, c.name, spec.names, color="black")
 
 
 def legend_axes(scene, ax):
@@ -253,6 +275,7 @@ class DrawSpec:
     names: str = "legend"             # where curve names show: a place of NAME_PLACES
     make_figure: object = None        # f(spec) -> (fig, {name: axes}) with "main"; None: plt.subplots(figsize=...)
     axes_meta: dict = field(default_factory=dict)  # axes name -> {"panel": int, "rows": bool} for make_figure's axes
+    labelpad: tuple | None = None     # x, y distances in points, applied after tight_layout with room to fit
 
 
 def render(scene):
@@ -370,6 +393,8 @@ def _finish(scenes, fig, dpi):
     """The figure's tight_layout, then each scene's texts kept apart, draw_final hooks and text styles; the figure saved
     once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
     fig.tight_layout()
+    update_axes_locators(scenes, fig)
+    place_axis_labels(scenes, fig)
     for scene in scenes:
         scene.texts.separate(fig)
         scene.fire("draw_final", fig, scene.axes)
@@ -385,6 +410,76 @@ def _finish(scenes, fig, dpi):
                                   for name, a in scene.axes.items()}
         scene.points = add_covers(scene, fig, dpi, size, event_points(scene, fig, dpi, size))
     return png
+
+
+def update_axes_locators(scenes, fig):
+    """Refresh axes positioned relative to another axes after tight_layout, without drawing an unchanged base."""
+    renderer = fig.canvas.get_renderer()
+    for scene in scenes:
+        for ax in scene.axes.values():
+            locator = ax.get_axes_locator()
+            if locator is not None:
+                ax.apply_aspect(locator(ax, renderer))
+
+
+def _separate_label_panels(scenes, fig, pad):
+    """Expand gaps between panel rows and columns, translating axes without scaling their contents."""
+    renderer = fig.canvas.get_renderer()
+    boxes = [Bbox.union([ax.get_tightbbox(renderer) for ax in scene.axes.values() if ax.get_visible()])
+             for scene in scenes]
+    nrows, ncols = scenes[0].grid
+    columns = [Bbox.union([b for s, b in zip(scenes, boxes) if s.panel % ncols == col]) for col in range(ncols)]
+    # Bottom row first: positive shifts move higher rows up and later columns right.
+    rows = [Bbox.union([b for s, b in zip(scenes, boxes) if s.panel // ncols == row])
+            for row in reversed(range(nrows))]
+
+    def shifts(groups, low, high):
+        out = [0.0]
+        for a, b in zip(groups, groups[1:]):
+            out.append(out[-1] + max(0.0, getattr(a, high) + pad - getattr(b, low)))
+        return out
+
+    xs, ys = shifts(columns, "x0", "x1"), shifts(rows, "y0", "y1")
+    width, height = fig.bbox.size
+    positions = {ax: ax.get_position().frozen() for ax in fig.axes}
+    for scene in scenes:
+        dx, dy = xs[scene.panel % ncols], ys[nrows - 1 - scene.panel // ncols]
+        if dx or dy:
+            for ax in scene.axes.values():
+                if ax in positions:  # child insets follow their parent's locator
+                    ax.set_position(positions[ax].translated(dx / width, dy / height))
+
+
+def place_axis_labels(scenes, fig):
+    """Apply explicit label distances together, then fit the full drawing by expanding gaps and canvas edges.
+    Axes keep their pixel dimensions; inset locators and label-anchored annotations follow their parents."""
+    if not any(scene.spec.labelpad is not None for scene in scenes):
+        return
+    for scene in scenes:
+        if scene.spec.labelpad is not None:
+            ax = scene.axes["main"]
+            ax.xaxis.labelpad, ax.yaxis.labelpad = scene.spec.labelpad
+    fig.canvas.draw()
+    pad = 1.08 * 10 * fig.dpi / 72  # the base tight_layout padding: 1.08 times the 10 pt font size
+    if len(scenes) > 1:
+        _separate_label_panels(scenes, fig, pad)
+        fig.canvas.draw()
+    box = fig.get_tightbbox(fig.canvas.get_renderer()).transformed(fig.dpi_scale_trans)
+    width, height = fig.bbox.size
+    tolerance = 0.5  # subpixel differences at tight_layout's existing pad do not grow the base
+    left = max(0.0, pad - box.x0 - tolerance)
+    bottom = max(0.0, pad - box.y0 - tolerance)
+    right = max(0.0, box.x1 + pad - width - tolerance)
+    top = max(0.0, box.y1 + pad - height - tolerance)
+    if not (left or bottom or right or top):
+        return
+    new_width, new_height = width + left + right, height + bottom + top
+    positions = [(ax, ax.get_position().bounds) for ax in fig.axes]
+    fig.set_size_inches(new_width / fig.dpi, new_height / fig.dpi)
+    for ax, (x, y, w, h) in positions:
+        ax.set_position(((x * width + left) / new_width, (y * height + bottom) / new_height,
+                         w * width / new_width, h * height / new_height))
+    fig.canvas.draw()  # refresh inset positions and label-anchored letters before final hooks measure them
 
 
 def apply_limits(ax, limits):
@@ -432,18 +527,30 @@ def to_pixels(fig, ax, xy, dpi, size):
 
 
 def cover_boxes(scene, fig):
-    """Boxes (display pixels) drawn over the plot that may hide a point: every legend, every axes without rows (an
-    inset) and every registered text drawn (scene.texts' own, of every group). Call after the final layout."""
-    from matplotlib.transforms import Bbox
+    """Boxes (display pixels) drawn over the plot: legends, tight boxes of axes without rows (except transparent
+    twins), and registered texts including their frames. Call after the final layout."""
     renderer = fig.canvas.get_renderer()
     boxes = [a.get_legend().get_window_extent(renderer) for a in scene.axes.values()
              if a.get_legend() is not None and a.get_legend().get_visible()]
-    boxes += [a.get_window_extent(renderer) for name, a in scene.axes.items() if not scene.axes_meta[name]["rows"]]
+    main = scene.axes["main"]
+    for name, ax in scene.axes.items():
+        if scene.axes_meta[name]["rows"] or not ax.get_visible():
+            continue
+        same_box = np.allclose(ax.get_position().bounds, main.get_position().bounds, rtol=0, atol=1e-12)
+        if same_box and (not ax.patch.get_visible() or ax.patch.get_facecolor()[3] == 0):
+            continue  # a transparent twin's box is not a cover (its legend and registered texts still are)
+        box = ax.get_tightbbox(renderer)
+        if box is not None:
+            boxes.append(box)
     for group in scene.texts._added.values():
         for artist in group:
             if artist.get_visible() and artist.get_text():
                 box = artist.get_window_extent(renderer)
                 if not np.array_equal(box.get_points(), Bbox.unit().get_points()):  # an annotation not drawn
+                    frame = artist.get_bbox_patch()
+                    if frame is not None and frame.get_visible():
+                        artist.update_bbox_position_size(renderer)
+                        box = Bbox.union([box, frame.get_window_extent(renderer)])
                     boxes.append(box)
     return boxes
 

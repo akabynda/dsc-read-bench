@@ -117,8 +117,7 @@ def apply(scene, m):
     spec.lines.append(LineSpec(None, scene.units.x(T), mass(T, steps, w.start), kw, axes=AXES))
 
     def add(scene, fig, axes):
-        # no curve is on it, so it has no rows; registered without rows it would count as a box over every point
-        ax = scene.register_axes(AXES, axes["main"].twinx())
+        ax = scene.register_axes(AXES, axes["main"].twinx(), rows=False)
         ax.set_ylabel(LABEL)
         install(ax, {}, scene.spec.numbers)
 

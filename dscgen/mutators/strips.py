@@ -9,7 +9,9 @@ height S above the one below, where S is the largest range of a curve plus matpl
 bottom curve stays where it was drawn. The strips' limits then cut that scale into pieces of S: a curve's strip is its
 place in the stack. Item 49's offset and item 50's sign change, which wrap the placement, act after the stacking; an
 inverted axis puts the lowest numbers on top. Own scales: the curves keep their own numbers (no vertical placement)
-and each strip's limits come from its own curve, from its lowest to its highest point with matplotlib's margins.
+and each strip's limits come from its own curve, from its lowest to its highest point with matplotlib's margins or
+the configured y margins. One scale keeps its fixed margins; both modes record explicit combined-axis limits as
+overridden because they do not describe the separate strips. The actual limits are recorded for every strip.
 
 The strips are made inside the main axes, which keeps the frame, the temperature axis at the bottom, the title, the
 legend and the one label of the vertical axis for the whole height, placed left of every strip's numbers (the strips
@@ -20,6 +22,7 @@ and moved to the strips when these are made (draw_axes). With one curve there ar
 import numpy as np
 from matplotlib.ticker import FixedLocator, Locator, NullLocator
 
+from ..axes import align_strip_labels, label_groups, line_range
 from ..mutator import Mutator
 from ..params import Choice
 
@@ -30,12 +33,6 @@ NUMBER_HEIGHT = 1.2  # a tick number's box in font sizes: 1.0 measured (DejaVu S
 
 def strip_name(band):
     return f"strip {band}"
-
-
-def line_range(c, y_of):
-    """Lowest and highest value of every line of curve c (the curve and its branches), y_of(line) giving its values."""
-    ys = [np.asarray(y_of(line), float) for line in c.lines]
-    return float(min(np.nanmin(y) for y in ys)), float(max(np.nanmax(y) for y in ys))
 
 
 class InsideStrip(Locator):
@@ -78,17 +75,6 @@ class InsideStrip(Locator):
                 multiple = np.isclose(np.round(kept / step) % k, 0)
                 kept = kept[multiple] if multiple.any() else kept[::k]
         return kept
-
-
-def label_groups(fig):
-    """matplotlib's grouper of the figure's vertical labels to align (Figure._align_label_groups["y"], a private
-    attribute of matplotlib 3.11 that Figure.align_ylabels fills): a label is placed left of the numbers of every axes
-    of its group. A clear error if a matplotlib version has none."""
-    groups = getattr(fig, "_align_label_groups", None)
-    if not isinstance(groups, dict) or "y" not in groups or not hasattr(groups["y"], "join"):
-        raise RuntimeError("strips: matplotlib's Figure._align_label_groups['y'] is missing, so the vertical label "
-                           "cannot be placed left of the strips' numbers; this matplotlib version needs another way")
-    return groups["y"]
 
 
 def moved(y_map, offset):
@@ -170,6 +156,16 @@ def apply(scene, m):
 
     def look(scene, fig, axes):
         spec, main = scene.spec, axes["main"]
+        lim = spec.limits["y"]
+        overridden = {}
+        if scales == "one scale" and tuple(lim.margins) != (MARGIN, MARGIN):
+            overridden["margins"] = list(lim.margins)
+        if any(v is not None for v in lim.limits):
+            overridden.update(limits=list(lim.limits), cut=list(lim.cut))
+        if overridden:
+            overridden["reason"] = ("continuous strips keep equal pieces of the stacked scale" if scales == "one scale"
+                                    else "combined-axis limits do not describe individual curve scales")
+            m.record("overridden_limits", overridden)
         grid = {k: v for k, v in (spec.grid or {}).items() if k not in ("visible", "which", "axis")}
         for band, ax in strips.items():
             ax.patch.set_visible(False)  # the main axes' face and vertical grid lines show through
@@ -182,13 +178,16 @@ def apply(scene, m):
             ax.tick_params(axis="x", which="both", bottom=False, top=False, labelbottom=False, labeltop=False)
             if scales == "one scale":
                 ax.set_ylim(*plan["limits"][band])
-            elif spec.limits["y"].inverted:
-                ax.invert_yaxis()
-        # The main label left of every strip's numbers: the strips join its alignment group. Their own labels are
-        # empty and fixed, so only the main label measures the group (else each strip would, n² measurements).
-        for ax in strips.values():
-            ax.yaxis.set_label_coords(0, 0.5)
-        label_groups(fig).join(main, *strips.values())
+            else:
+                ax.margins(y=MARGIN)  # retain matplotlib's handling of flat curves with default margins
+                if tuple(lim.margins) != (MARGIN, MARGIN):
+                    low, high = ax.dataLim.intervaly
+                    span = high - low
+                    ax.set_ylim(low - lim.margins[0] * span, high + lim.margins[1] * span)
+                if lim.inverted:
+                    ax.invert_yaxis()
+        m.record("y_limits", {strip_name(band): list(ax.get_ylim()) for band, ax in strips.items()})
+        align_strip_labels(main, strips.values())
         for locator in (main.yaxis.set_major_locator, main.yaxis.set_minor_locator):
             locator(NullLocator())  # no ticks of its own: items that set ticks pass it by
         scene.on("draw_labels", finish)  # registered now: after the draw_labels hooks of the draw stage

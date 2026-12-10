@@ -60,7 +60,16 @@ def through_zero(ax):
 def apply(scene, m):
     if m.draw("place") == "outside":
         spines, distance = SPINES[m.draw("which")], m.draw("distance")
-        scene.on("draw_labels", lambda scene, fig, axes: move_outward(axes["main"], spines, distance))
+
+        def move(scene, fig, axes):
+            main = axes["main"]
+            move_outward(main, spines, distance)
+            if "left" in spines:
+                for name, ax in axes.items():
+                    if (ax in main.child_axes and scene.axes_meta[name]["rows"]
+                            and ax.get_shared_x_axes().joined(main, ax)):
+                        move_outward(ax, ("left",), distance)
+        scene.on("draw_labels", move)
     else:
         scene.on("draw_labels", lambda scene, fig, axes: m.record("at_zero", through_zero(axes["main"])))
 
