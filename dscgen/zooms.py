@@ -1,8 +1,16 @@
 """Sampling and placement shared by zoom views and insets."""
 import numpy as np
+from matplotlib.transforms import Bbox, TransformedBbox
 
 CELLS = 200
 EDGE = 0.015
+
+
+def position_inset(inset, parent, bounds):
+    """Move an already configured inset, keeping its bounds relative to its parent through layout changes."""
+    inset.set_axes_locator(lambda ax, renderer: TransformedBbox(
+        Bbox.from_bounds(*bounds), parent.transAxes - ax.figure.transSubfigure))
+    inset.apply_aspect(inset.get_axes_locator()(inset, inset.figure.canvas.get_renderer()))
 
 
 def drawn_events(scene):

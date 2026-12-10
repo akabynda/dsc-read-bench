@@ -5,7 +5,7 @@ final, after the other items' draw_labels callbacks: the lines, texts, legends a
 on a grid over the axes, and the corner whose place, with the inset's tick numbers, holds the fewest marked cells wins.
 The inset is an axes without rows (scene.add_inset): it repeats the curves (decisions.md, point 10), and the core flags
 the points it covers."""
-from ..zooms import drawn_events, stretch, copy_lines, drawn_grid, corner_bounds, taken
+from ..zooms import drawn_events, stretch, copy_lines, drawn_grid, corner_bounds, taken, position_inset
 import numpy as np
 
 from ..mutator import Mutator
@@ -47,14 +47,14 @@ def apply(scene, m):
         main, source = axes["main"], axes[line.axes_name]
         renderer = fig.canvas.get_renderer()
         main.get_xlim(), main.get_ylim()  # final limits
-        probe = main.inset_axes((0.3, 0.3, size, size))  # measures how far the tick numbers reach out of the box
-        fill(scene, probe, source)
-        to_axes = main.transAxes.inverted().transform
-        (bx0, by0), (bx1, by1) = to_axes(probe.get_window_extent(renderer).get_points())
-        (tx0, ty0), (tx1, ty1) = to_axes(probe.get_tightbbox(renderer).get_points())
-        probe.remove()
-        over = (max(bx0 - tx0, 0), max(by0 - ty0, 0), max(tx1 - bx1, 0), max(ty1 - by1, 0))
         grid = drawn_grid(scene, fig, main)
+        inset = scene.add_inset(AXES, (0.3, 0.3, size, size))
+        fill(scene, inset, source)
+        scene.configure_axes(AXES, temperature=True)
+        to_axes = main.transAxes.inverted().transform
+        (bx0, by0), (bx1, by1) = to_axes(inset.get_window_extent(renderer).get_points())
+        (tx0, ty0), (tx1, ty1) = to_axes(inset.get_tightbbox(renderer).get_points())
+        over = (max(bx0 - tx0, 0), max(by0 - ty0, 0), max(tx1 - bx1, 0), max(ty1 - by1, 0))
         places = {corner: corner_bounds(corner, size, over)[1] for corner in CORNERS}
         scores = {corner: taken(grid, places[corner]) for corner in CORNERS}
         corner = min(order, key=lambda k: scores[k])
@@ -62,8 +62,7 @@ def apply(scene, m):
         m.record("drawn_cells", [scores[k] for k in CORNERS])
         m.record("places", [[float(v) for v in places[k]] for k in CORNERS])
         bounds, footprint = corner_bounds(corner, size, over)
-        inset = scene.add_inset(AXES, bounds)
-        fill(scene, inset, source)
+        position_inset(inset, main, bounds)
         if arrow == "yes":
             target = event_point(scene, line, ev)
             fx, fy = to_axes(source.transData.transform(target))

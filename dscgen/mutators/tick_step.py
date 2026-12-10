@@ -42,11 +42,14 @@ def axis_groups(axes, name):
 
 def apply(scene, m):
     a, b = m.settings["ticks"]
+    chosen = {name: {} for name in ("x", "y")}
 
     def place(scene, fig, axes):
         for name in ("x", "y"):
-            steps = {}
-            for ax, group in axis_groups(axes, name):
+            steps = chosen[name]
+            for ax, group in axis_groups(scene.axes, name):
+                if ax not in axes.values():
+                    continue
                 axis = getattr(ax, f"{name}axis")
                 if isinstance(axis.get_major_locator(), NullLocator):
                     continue
@@ -57,8 +60,8 @@ def apply(scene, m):
                         raise PlotFailed(f"no round tick step gives {a:g} to {b:g} ticks on {name} within {lo:g}…{hi:g}")
                     steps[group] = options[int(m.rng.integers(len(options)))]
                     m.record(f"step_{name}", steps[group])
-                axis.set_major_locator(MultipleLocator(steps[group]))
-    scene.on("draw_labels", place)
+                    axis.set_major_locator(MultipleLocator(steps[group]))
+    scene.on_axes_ready(place)
 
 
 MUTATOR = Mutator(

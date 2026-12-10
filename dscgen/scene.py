@@ -22,6 +22,7 @@ HOOKS = {
     "draw_axes": ("draw", "(fig, axes): the figure and its axes exist, no curve is drawn yet"),
     "draw_curves": ("draw", "(fig, axes): curves, grid, ticks, background and legend are drawn"),
     "draw_labels": ("draw", "(fig, axes): axis labels and title are set; tight_layout comes next"),
+    "axes_ready": ("draw", "(fig, axes): newly added axes have their data, limits and formatters; before measuring"),
     "draw_layout": ("draw", "(fig, axes): tight_layout and label distances are set; before canvas fitting"),
     "draw_final": ("draw", "(fig, axes): after tight_layout, just before saving"),
 }
@@ -337,6 +338,7 @@ class Scene:
         self.base_rng = None
         self._hooks = {name: [] for name in HOOKS}
         self._closed = set()
+        self.temperature_axes = set()  # copied DSC views without their own curve rows
 
     @property
     def several(self):
@@ -357,6 +359,25 @@ class Scene:
         """An axes inside another, at bounds (x0, y0, width, height) in fractions of that axes,
         registered without rows: the rows and their box columns stay the main axes'. From a draw hook."""
         return self.register_axes(name, self.axes[axes].inset_axes(bounds), rows=False)
+
+    def on_axes_ready(self, fn):
+        """Configure existing axes at draw_labels and later axes when configure_axes is called.
+
+        The callback receives only the axes being configured; scene.axes holds the whole drawing. Callbacks that
+        draw per shared-axis group must keep their draws between calls, so a late twin takes its group's value.
+        """
+        self.on("draw_labels", fn)
+        self.on("axes_ready", fn)
+
+    def configure_axes(self, name, *, temperature=False):
+        """Apply axis settings to a late axes after filling it, before measuring its labels for placement.
+
+        temperature marks a copied DSC view whose x axis uses the plot's temperature unit, even without row curves.
+        """
+        if temperature:
+            self.temperature_axes.add(name)
+        ax = self.axes[name]
+        self.fire("axes_ready", ax.figure, {name: ax})
 
     def number(self, value, decimals):
         """A number for a text on the plot, in the plot's number style (spec.numbers): decimal comma, minus sign."""

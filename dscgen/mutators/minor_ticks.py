@@ -20,10 +20,14 @@ def axis_groups(axes, name):
 
 
 def apply(scene, m):
+    chosen = {name: {} for name in ("x", "y")}
+
     def place(scene, fig, axes):
         for name in ("x", "y"):
-            counts = {}
-            for ax, group in axis_groups(axes, name):
+            counts = chosen[name]
+            for ax, group in axis_groups(scene.axes, name):
+                if ax not in axes.values():
+                    continue
                 axis = getattr(ax, f"{name}axis")
                 if isinstance(axis.get_major_locator(), NullLocator):
                     continue
@@ -31,7 +35,7 @@ def apply(scene, m):
                     counts[group] = m.draw("minor")
                 n = counts[group]
                 axis.set_minor_locator(AutoMinorLocator(n + 1) if n else NullLocator())
-    scene.on("draw_labels", place)
+    scene.on_axes_ready(place)
 
 
 MUTATOR = Mutator(number=72, key="minor-ticks", stage="draw", title="Minor ticks", apply=apply, order=LAST,

@@ -50,8 +50,8 @@ def apply(scene, m):
     scene.spec.ticks["x"].texts.append(unit_after_last(scene.units.x_unit))
 
     def other_axes(scene, fig, axes):
-        main = axes["main"]
-        with_curves = {line.axes for line in scene.spec.lines if line.curve is not None}
+        main = scene.axes["main"]
+        with_curves = {line.axes for line in scene.spec.lines if line.curve is not None} | scene.temperature_axes
         for name, ax in axes.items():
             # only axes whose x axis is temperature: those that share the main x axis or draw curves
             if name == "main" or not (ax.get_shared_x_axes().joined(ax, main) or name in with_curves):
@@ -62,7 +62,7 @@ def apply(scene, m):
                 formatter.chain = scene.spec.ticks["x"]
             elif not isinstance(formatter, UnitAfterLast):
                 ax.xaxis.set_major_formatter(UnitAfterLast(formatter, scene.spec.ticks["x"]))
-    scene.on("draw_labels", other_axes)
+    scene.on_axes_ready(other_axes)
 
 
 MUTATOR = Mutator(number=60, key="unit-at-end", stage="draw", title="Unit in the row of numbers", apply=apply,

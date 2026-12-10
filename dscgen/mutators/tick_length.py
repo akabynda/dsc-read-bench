@@ -14,7 +14,7 @@ def apply(scene, m):
         for ax in axes.values():
             ax.tick_params(axis="both", which="major", length=major)
             ax.tick_params(axis="both", which="minor", length=minor)
-    scene.on("draw_labels", size)
+    scene.on_axes_ready(size)
 
 
 MUTATOR = Mutator(

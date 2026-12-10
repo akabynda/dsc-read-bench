@@ -44,10 +44,14 @@ def axis_groups(axes, name):
 
 
 def apply(scene, m):
+    chosen = {name: {} for name in ("x", "y")}
+
     def shift(scene, fig, axes):
         for name in ("x", "y"):
-            shares = {}
-            for ax, group in axis_groups(axes, name):
+            shares = chosen[name]
+            for ax, group in axis_groups(scene.axes, name):
+                if ax not in axes.values():
+                    continue
                 axis = getattr(ax, f"{name}axis")
                 if isinstance(axis.get_major_locator(), NullLocator):
                     continue
@@ -55,7 +59,7 @@ def apply(scene, m):
                     shares[group] = m.draw("shift")
                     axis.set_major_locator(ShiftedLocator(axis.get_major_locator(), shares[group]))
                     tick_precision(axis, scene.spec.numbers)
-    scene.on("draw_labels", shift)
+    scene.on_axes_ready(shift)
 
 
 MUTATOR = Mutator(number=70, key="tick-start", stage="draw", title="Start of the ticks", apply=apply, order=LAST,

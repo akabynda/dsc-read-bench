@@ -21,7 +21,7 @@ def apply(scene, m):
                 formatter.set_useOffset(False)
                 formatter.set_scientific(False)
             ax.yaxis.get_offset_text().set_visible(False)
-    scene.on("draw_labels", hide)
+    scene.on_axes_ready(hide)
 
 
 MUTATOR = Mutator(number=67, key="y-numbers", stage="draw", title="Vertical axis without numbers", apply=apply,

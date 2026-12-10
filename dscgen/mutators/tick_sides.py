@@ -15,14 +15,14 @@ def apply(scene, m):
 
     def place(scene, fig, axes):
         home = {}  # axes -> {axis name: its home side}
-        for ax in axes.values():
+        for ax in scene.axes.values():
             home[ax] = {"x": "top" if ax.xaxis.get_label_position() == "top" else "bottom",
                         "y": "right" if ax.yaxis.get_label_position() == "right" else "left"}
         for ax in axes.values():
             for axis, sides in (("x", ("bottom", "top")), ("y", ("left", "right"))):
                 mine = home[ax][axis]
                 # a side that holds the numbers of an axes in the same box (a twin) keeps that axes' ticks only
-                taken = {home[o][axis] for o in axes.values()
+                taken = {home[o][axis] for o in scene.axes.values()
                          if o is not ax and o.get_position().bounds == ax.get_position().bounds}
                 on = {}
                 for side in sides:
@@ -31,7 +31,7 @@ def apply(scene, m):
                     else:
                         on[side] = option == "all four" and side not in taken
                 ax.tick_params(axis=axis, which="both", **on)
-    scene.on("draw_labels", place)
+    scene.on_axes_ready(place)
 
 
 MUTATOR = Mutator(number=74, key="tick-sides", stage="draw", title="Sides with ticks", apply=apply, order=LAST,

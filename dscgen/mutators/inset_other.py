@@ -4,7 +4,7 @@ plot's axes. The corner is chosen once the axes' limits are final, after the oth
 lines, texts, legends and other insets drawn by then are marked on a grid over the axes, and the corner whose place,
 with the inset's numbers and labels, holds the fewest marked cells wins. The inset is an axes without rows
 (scene.add_inset); the core flags the points it covers."""
-from ..zooms import drawn_grid, corner_bounds, taken
+from ..zooms import drawn_grid, corner_bounds, taken, position_inset
 import numpy as np
 
 from ..mutator import Mutator
@@ -65,21 +65,21 @@ def apply(scene, m):
         main = axes["main"]
         renderer = fig.canvas.get_renderer()
         main.get_xlim(), main.get_ylim()  # final limits
-        probe = main.inset_axes((0.3, 0.3, size, size))  # measures how far numbers and labels reach out of the box
-        fill(scene, probe)
-        to_axes = main.transAxes.inverted().transform
-        (bx0, by0), (bx1, by1) = to_axes(probe.get_window_extent(renderer).get_points())
-        (tx0, ty0), (tx1, ty1) = to_axes(probe.get_tightbbox(renderer).get_points())
-        probe.remove()
-        over = (max(bx0 - tx0, 0), max(by0 - ty0, 0), max(tx1 - bx1, 0), max(ty1 - by1, 0))
         grid = drawn_grid(scene, fig, main)
+        inset = scene.add_inset(AXES, (0.3, 0.3, size, size))
+        fill(scene, inset)
+        scene.configure_axes(AXES)
+        to_axes = main.transAxes.inverted().transform
+        (bx0, by0), (bx1, by1) = to_axes(inset.get_window_extent(renderer).get_points())
+        (tx0, ty0), (tx1, ty1) = to_axes(inset.get_tightbbox(renderer).get_points())
+        over = (max(bx0 - tx0, 0), max(by0 - ty0, 0), max(tx1 - bx1, 0), max(ty1 - by1, 0))
         places = {corner: corner_bounds(corner, size, over)[1] for corner in CORNERS}
         scores = {corner: taken(grid, places[corner]) for corner in CORNERS}
         corner = min(order, key=lambda k: scores[k])
         m.record("corner", corner)
         m.record("drawn_cells", [scores[k] for k in CORNERS])
         m.record("places", [[float(v) for v in places[k]] for k in CORNERS])
-        fill(scene, scene.add_inset(AXES, corner_bounds(corner, size, over)[0]))
+        position_inset(inset, main, corner_bounds(corner, size, over)[0])
 
     # placed after every other draw_labels callback registered by then, so that it sees what they draw
     scene.on("draw_curves", lambda scene, fig, axes: scene.on("draw_labels", place))

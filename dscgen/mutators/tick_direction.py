@@ -17,14 +17,18 @@ def axis_groups(axes, name):
 
 
 def apply(scene, m):
+    chosen = {name: {} for name in ("x", "y")}
+
     def point(scene, fig, axes):
         for name in ("x", "y"):
-            directions = {}
-            for ax, group in axis_groups(axes, name):
+            directions = chosen[name]
+            for ax, group in axis_groups(scene.axes, name):
+                if ax not in axes.values():
+                    continue
                 if group not in directions:
                     directions[group] = m.draw("direction")
                 ax.tick_params(axis=name, which="both", direction=directions[group])
-    scene.on("draw_labels", point)
+    scene.on_axes_ready(point)
 
 
 MUTATOR = Mutator(number=73, key="tick-direction", stage="draw", title="Direction of the ticks", apply=apply,
