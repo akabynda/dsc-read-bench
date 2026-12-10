@@ -5,16 +5,16 @@ heating frame: this mutator runs last in the events stage, so its event_drawn ca
 peaks are renamed crystallization only once the events are placed, so redraws keep their heating type. The core takes
 the truth in the order of recording (onset on the hot edge, decisions.md point 10) and writes the direction into the
 title. When the title does not name the direction or the curves were recorded in different directions, each curve is
-marked as item 116 marks it when that item is applied, or else by the word at its start, above the line under it."""
+marked by the word at its start, above the line under it, unless its line already has a direction mark. Curves with
+branches are left to the item that makes the loop, which marks both lines."""
 import numpy as np
 
-from ..marks import mark_direction
+from ..marks import mark_direction, register_direction_mark
 from ..mutator import Mutator
 from ..params import Choice
 
 DIRECTIONS = ("heating", "cooling")
 SCOPES = ("one for all", "per curve")
-MARKS_KEY = "direction-arrow"  # item 116: marks the direction of every curve when applied
 
 
 def swap(reach):
@@ -61,11 +61,7 @@ def rename_peaks(scene):
 
 
 def needs_marks(scene):
-    """True when the title does not name the direction of the curves or they were recorded in different directions,
-    and item 116 is not applied to mark them."""
-    marks = scene.runs.get(MARKS_KEY)
-    if marks is not None and marks.applied:
-        return False
+    """True when the title does not name the direction of the curves or they were recorded in different directions."""
     directions = {c.direction for c in scene.curves}
     return len(directions) > 1 or directions.pop() not in (scene.title_text or "").lower()
 
@@ -99,8 +95,8 @@ def apply(scene, m):
     def mark(scene, fig, axes):
         if needs_marks(scene):
             for c in scene.curves:
-                if c.handle is not None:
-                    mark_word(fig, axes[c.axes_name], c)
+                if c.handle is not None and not c.branches and not c.direction_marks:
+                    register_direction_mark(scene, c, mark_word(fig, axes[c.axes_name], c))
                     m.record("mark", "word", into=c)
 
     scene.on("event_drawn", to_cooling)

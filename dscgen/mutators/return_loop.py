@@ -13,15 +13,13 @@ start, outside the loop where there is room. Φ, Δ, L and the start are drawn o
 answers of each line in its own direction (on cooling the onset is on the hot edge)."""
 import numpy as np
 
-from ..marks import start_index
+from ..marks import register_direction_mark, start_index
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 from ..scene import Event
 
 OTHER = {"heating": "cooling", "cooling": "heating"}
 STARTS = ("closed", "open")
-MARKS_KEY = "direction-arrow"  # item 116: marks the direction of every line when applied
-MARKED_BY = "cooling"          # item 36 records the curves it marked itself (info["cooling"]["mark"])
 WORD_GAP_PT = 3.0              # between a direction word and the line under or over it
 
 
@@ -119,8 +117,7 @@ def place_word(scene, fig, ax, line, other, word):
     point under the word, on the side away from the other line of the loop. When there it would leave the axes, it
     stands on the other side if it clears the other line there; else it moves along the line from the start, by up to
     0.45 of its points, to the first place where, on either side, it stays inside the axes and clears the other line;
-    if there is none, at the start on the far side. Registered in the group "other" with its curve; returns it and
-    whether it stands above."""
+    if there is none, at the start on the far side. Returns the word and whether it stands above."""
     renderer = fig.canvas.get_renderer()
     ax.get_xlim(), ax.get_ylim()  # autoscale now: transData uses stale limits until they are read
 
@@ -165,7 +162,7 @@ def place_word(scene, fig, ax, line, other, word):
     else:
         i, up = tries[0]
         put(i, up)
-    return scene.texts.add("other", artist, curve=line.index), up
+    return artist, up
 
 
 def keep_apart(fig, placed):
@@ -233,25 +230,24 @@ def apply(scene, m):
             b.baseline_parts.append(Meet(edge, length * scene.window.width, g))
 
     def mark(scene, fig, axes):
-        marks = scene.runs.get(MARKS_KEY)
-        if marks is not None and marks.applied:
-            return
         placed = []
         for c in scene.curves:
             for b in c.branches:
                 if id(b) not in mine or c.handle is None or b.handle is None:
                     continue
                 for line, other in ((c, b), (b, c)):
-                    if line is c and "mark" in c.info.get(MARKED_BY, {}):
-                        continue  # item 36 marked the curve already
-                    placed.append(place_word(scene, fig, axes[line.axes_name], line, other, line.direction))
+                    if line.direction_marks:
+                        continue
+                    artist, up = place_word(scene, fig, axes[line.axes_name], line, other, line.direction)
+                    register_direction_mark(scene, line, artist)
+                    placed.append((artist, up))
                     m.record("mark", "word", into=line)
         scene.on("draw_final", lambda scene, fig, axes: keep_apart(fig, placed))
 
     scene.on("event_drawn", reserve_mirror)
     scene.on("events_placed", add)
     scene.on("curve_prepared", prepared)
-    # the marks are registered once every mutator of the events stage has run, so that they come after item 36's
+    # Mark after the lines and labels exist; earlier direction marks are kept per line.
     scene.on("layout_done", lambda scene: scene.on("draw_labels", mark))
 
 

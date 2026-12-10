@@ -3,11 +3,11 @@ marked with the way it was recorded: a word at its start (text_at_curve), an arr
 above the highest point of the line under the arrow), an arrowhead on the line itself, or the word and an arrow beside.
 The word is one of the heating words or one of the cooling words, each spelling drawn once for the plot. An arrow
 stands at a random place of its line and points the way the temperature went: to higher temperatures on heating, to
-lower on cooling. Marks take the colour of their line. With this item applied, item 36 (cooling) adds no words of its
-own."""
+lower on cooling. Marks take the colour of their line. The core records every mark per line, so items 36 and 37 add
+no words of their own to a line marked here; lines already marked by another drawing hook are left as they are."""
 import numpy as np
 
-from ..marks import mark_direction
+from ..marks import mark_direction, register_direction_mark
 from ..mutator import Mutator
 from ..params import Choice
 from ..texts import text_at_curve
@@ -54,17 +54,21 @@ def apply(scene, m):
 
     def place(scene, fig, axes):
         for line in drawn_lines(scene):
+            if line.direction_marks:
+                continue
             ax = axes[line.axes_name]
             if kind in ("word", "word and arrow beside"):
                 word = words[line.direction]
-                text_at_curve(scene, line, word, "start", group="other", color=line.color)
+                artist = text_at_curve(scene, line, word, "start", group="other", color=line.color)
+                register_direction_mark(scene, line, artist)
                 m.record("word", word, into=line)
             if kind != "word":
                 at = float(m.rng.uniform(*AT))
                 if kind == "head on curve":
-                    head_on_curve(ax, line, at)
+                    artist = head_on_curve(ax, line, at)
                 else:
-                    arrow_beside(scene, ax, line, at)
+                    artist = arrow_beside(scene, ax, line, at)
+                register_direction_mark(scene, line, artist)
                 m.record("arrow_at", at, into=line)
     scene.on("draw_curves", place)
 

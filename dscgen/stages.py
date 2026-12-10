@@ -11,7 +11,7 @@ from . import streams
 from ._bench import generator, render
 from .config import KNOBS
 from .draw import DrawSpec, ExoNote, Label, Title
-from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units
+from .scene import Curve, Event, PlotFailed, QuadraticBaseline, Units, line_range
 
 
 # ---------------------------------------------------------------- plot: knob levels, mass, number of curves
@@ -304,14 +304,15 @@ def curve_names(fmt, n):
 
 def place_by_steps(scene):
     """gen_multi.place_vertically: curves move apart by the layout's step, in a random order, each centered between its
-    top and bottom; the overlaid layout leaves them where the generator put them. Sets each curve's shift, W/g, and
-    returns the layout's name for the label column."""
+    top and bottom over all its lines, branches included; the overlaid layout leaves them where the generator put
+    them. Sets each curve's shift, W/g, and returns the layout's name for the label column."""
     name = scene.layout["drawn_layout"]
     step = LAYOUTS[name]
     if step != 0:
-        widest = max(np.nanmax(c.noisy) - np.nanmin(c.noisy) for c in scene.curves)
-        for c, level in zip(scene.curves, scene.layout["levels"]):
-            c.shift = -(np.nanmax(c.noisy) + np.nanmin(c.noisy)) / 2 + level * step * widest
+        ranges = [line_range(c, lambda line: line.noisy) for c in scene.curves]
+        widest = max(high - low for low, high in ranges)
+        for c, (low, high), level in zip(scene.curves, ranges, scene.layout["levels"]):
+            c.shift = -(high + low) / 2 + level * step * widest
     return name
 
 

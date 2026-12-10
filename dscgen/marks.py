@@ -5,6 +5,15 @@ from matplotlib.transforms import ScaledTranslation
 DIRECTIONS = ("heating", "cooling")
 
 
+def register_direction_mark(scene, line, artist):
+    """Record a direction word or arrow on this line. Words also belong to the text group "other", with the line
+    as their owner; a word already registered by a text helper keeps that registration."""
+    line.direction_marks.append(artist)
+    if artist.get_text() and artist not in scene.texts.artists("other"):
+        scene.texts.add("other", artist, curve=line)
+    return artist
+
+
 def start_index(x, direction):
     """Index of the point where the recording starts: the left end on heating, the right end on cooling (x ascending)."""
     if direction not in DIRECTIONS:

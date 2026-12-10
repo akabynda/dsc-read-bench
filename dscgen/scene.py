@@ -222,6 +222,7 @@ class Curve:
     color: str = ""           # hex color of its first line
     handle: object = None     # its first matplotlib line
     axes_name: str = "main"   # axes of its first line
+    direction_marks: list = field(default_factory=list)  # artists marking this line's recording direction
     extra: dict = field(default_factory=dict)  # values of label columns that mutators declare
     info: dict = field(default_factory=dict)   # values for the per-plot record only
     # branches: second lines of this curve (a return loop), each a Curve with branch = 1, 2, ... and parent = this
@@ -269,6 +270,12 @@ class Curve:
             y = ev.profile(T)
             total = y if total is None else total + y
         return total
+
+
+def line_range(curve, y_of):
+    """Lowest and highest value over a curve and all its branches; y_of(line) gives each line's values."""
+    ys = [np.asarray(y_of(line), float) for line in curve.lines]
+    return float(min(np.nanmin(y) for y in ys)), float(max(np.nanmax(y) for y in ys))
 
 
 @dataclass

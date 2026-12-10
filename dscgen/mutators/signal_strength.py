@@ -13,9 +13,10 @@ def apply(scene, m):
     factor = m.draw("factor")
     for c in scene.curves:
         c.y_map = scaled(c.y_map, factor)  # lines, points and event_y all reach plot units through y_map
-        for ev in c.drawn_events:
-            if ev.truth["dH"] is not None:
-                ev.truth["dH"] *= factor
+        for line in c.lines:
+            for ev in line.drawn_events:
+                if ev.truth["dH"] is not None:
+                    ev.truth["dH"] *= factor
 
 
 MUTATOR = Mutator(
