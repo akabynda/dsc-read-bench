@@ -99,8 +99,22 @@ def apply(scene, m):
         ax, legend = axes["main"], the_legend(axes)
         if legend is None:
             return
-        axis = ax.xaxis.get_tightbbox(fig.canvas.get_renderer())
-        under = GAP_PT + (0 if axis is None else max(ax.bbox.y0 - axis.y0, 0) * 72 / fig.dpi)
+        renderer = fig.canvas.get_renderer()
+        axis = ax.xaxis.get_tightbbox(renderer)
+        low = ax.bbox.y0 if axis is None else min(axis.y0, ax.bbox.y0)
+        half = legend.get_window_extent(renderer).width / 2
+        center = (ax.bbox.x0 + ax.bbox.x1) / 2
+        legend_texts = legend.get_texts()
+        for group in ("other", "corner texts", "curve names", "event texts"):
+            for artist in scene.texts.artists(group):
+                if artist in legend_texts or not artist.get_visible() or not artist.get_text():
+                    continue
+                if artist.get_window_extent(renderer).bounds == (0.0, 0.0, 1.0, 1.0):
+                    continue  # clipped annotations have no drawn text
+                box = text_box(artist, renderer)
+                if box.y0 < ax.bbox.y0 and box.x0 < center + half and box.x1 > center - half:
+                    low = min(low, box.y0)
+        under = GAP_PT + (ax.bbox.y0 - low) * 72 / fig.dpi
         legend.set_bbox_to_anchor((0.5, 0), transform=ax.transAxes + ScaledTranslation(0, -under / 72,
                                                                                         fig.dpi_scale_trans))
 

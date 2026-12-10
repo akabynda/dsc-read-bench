@@ -454,6 +454,7 @@ def place_axis_labels(scenes, fig):
     """Apply explicit label distances together, then fit the full drawing by expanding gaps and canvas edges.
     Axes keep their pixel dimensions; inset locators and label-anchored annotations follow their parents."""
     distances = any(scene.spec.labelpad is not None for scene in scenes)
+    has_callbacks = any(scene._hooks["draw_layout"] for scene in scenes)
     for scene in scenes:
         if scene.spec.labelpad is not None:
             ax = scene.axes["main"]
@@ -463,7 +464,7 @@ def place_axis_labels(scenes, fig):
     for scene in scenes:
         scene.fire("draw_layout", fig, scene.axes)
         scene.close("draw_layout")
-    if not distances:
+    if not (distances or has_callbacks):
         return
     fig.canvas.draw()
     pad = 1.08 * 10 * fig.dpi / 72  # the base tight_layout padding: 1.08 times the 10 pt font size
