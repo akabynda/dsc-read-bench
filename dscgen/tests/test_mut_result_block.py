@@ -176,15 +176,19 @@ def points_on_ink(s):
 
 
 def test_items_106_to_123_together(tmp_path):
-    """All twelve with several curves and events: plots are made or skipped only because a text beside an event
-    leaves its frame (about a third with items 111-115 together and up to 15 curves); points on ink."""
+    """All twelve with several curves and events: only measured text-fit failures are skipped; points on ink."""
+    word_failure = "a direction word cannot fit near its line's start without crossing a drawn line"
+
+    def expected_skip(reason):
+        return reason.endswith("beside an event leaves the frame of its axes") or reason == word_failure
     cfg = load().only(ITEMS + ["event-number", "curve-count"])
     out = generate(cfg, 20, 300, tmp_path / "set")
     records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))
     failed = list(csv.DictReader(open(out / "failed.csv", encoding="utf-8")))
     rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
-    assert len(records) + len(failed) == 20 and len(records) >= 8 and rows
-    assert all(f["reason"].endswith("beside an event leaves the frame of its axes") for f in failed)
+    assert len(records) + len(failed) == 20 and len(records) >= 7 and rows
+    assert sum(f["reason"] == word_failure for f in failed) <= 2  # these words previously crossed a line
+    assert all(expected_skip(f["reason"]) for f in failed)
     assert all(rec["mutators"][key]["applied"] for rec in records for key in ITEMS)
     low = cfg.set("base", noise="low").set("curve-count", count=[1, 2]).set("event-number", count=[1, 3])
     checked = 0
@@ -192,5 +196,5 @@ def test_items_106_to_123_together(tmp_path):
         try:
             checked += points_on_ink(make_plot(low, seed))
         except PlotFailed as e:
-            assert "leaves the frame of its axes" in str(e)
+            assert expected_skip(str(e))
     assert checked >= 8

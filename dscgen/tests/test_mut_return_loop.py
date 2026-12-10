@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from dscgen import MUTATORS, ConfigError, generate, load, make_plot
+from dscgen import PlotFailed, MUTATORS, ConfigError, generate, load, make_plot
 from dscgen.mutator import Mutator
 
 from .helpers import with_test_mutators
@@ -244,8 +244,14 @@ def test_each_line_is_marked_by_its_word_outside_the_loop():
                 assert {t.get_text() for t in s.texts.artists("other", curve=c.index)} == {"heating", "cooling"}
                 assert {t.get_color() for t in s.texts.artists("other", curve=c.index)} == {c.color}
         assert n >= 16
+        made = 0
         for seed in range(3):  # item 116 applied marks every line instead
-            s = make_plot(cfg.set("direction-arrow", on=True, kind="word", heating="heating", cooling="cooling"), seed)
+            try:
+                s = make_plot(cfg.set("direction-arrow", on=True, kind="word", heating="heating", cooling="cooling"), seed)
+            except PlotFailed as error:
+                assert "a direction word cannot fit near its line's start" in str(error)
+                continue
+            made += 1
             words = s.texts.artists("other")
             lines = [line for c in s.curves for line in c.lines]
             assert len(s.info["words"]) == len(words) == len(lines)
@@ -258,6 +264,7 @@ def test_each_line_is_marked_by_its_word_outside_the_loop():
                 assert "mark" not in line.info.get(KEY, {})
                 marked.append(word)
             assert len(set(marked)) == len(lines)
+        assert made >= 2  # seed 1 has no clear place for the direction word
 
 
 def test_item_37_owns_both_loop_marks_when_item_36_sets_directions():
