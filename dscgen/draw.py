@@ -535,6 +535,7 @@ def to_pixels(fig, ax, xy, dpi, size):
 def cover_boxes(scene, fig):
     """Boxes (display pixels) drawn over the plot: legends, tight boxes of axes without rows (except transparent
     twins), and registered texts including their frames. Call after the final layout."""
+    from .texts import text_box
     renderer = fig.canvas.get_renderer()
     boxes = [a.get_legend().get_window_extent(renderer) for a in scene.axes.values()
              if a.get_legend() is not None and a.get_legend().get_visible()]
@@ -553,11 +554,7 @@ def cover_boxes(scene, fig):
             if artist.get_visible() and artist.get_text():
                 box = artist.get_window_extent(renderer)
                 if not np.array_equal(box.get_points(), Bbox.unit().get_points()):  # an annotation not drawn
-                    frame = artist.get_bbox_patch()
-                    if frame is not None and frame.get_visible():
-                        artist.update_bbox_position_size(renderer)
-                        box = Bbox.union([box, frame.get_window_extent(renderer)])
-                    boxes.append(box)
+                    boxes.append(text_box(artist, renderer))
     return boxes
 
 

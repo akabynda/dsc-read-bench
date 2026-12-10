@@ -64,12 +64,13 @@ def keep_apart(scene, artist, c, up):
     from earlier names by the core once the layout is final, moving up or down (scene.texts.separate)."""
     if scene.texts.styles["curve names"]:
         artist.set(**scene.texts.styles["curve names"])
-    scene.texts._apart.append(("curve names", artist, 1 if up else -1))  # what text_at_curve registers
-    return scene.texts.add("curve names", artist, c)
+    scene.texts.add("curve names", artist, c)
+    return scene.texts.keep_apart("curve names", artist, up)
 
 
 def inverted(scene, c, which):
-    return c.axes_name == "main" and scene.spec.limits[which].inverted
+    from ..texts import _inverted
+    return _inverted(scene, c.axes_name, which)
 
 
 def on_line(c, share):
