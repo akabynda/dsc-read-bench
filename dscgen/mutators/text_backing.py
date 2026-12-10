@@ -17,6 +17,11 @@ def inside_texts(scene, fig):
     """The registered texts (every group of scene.texts) with something to show whose centre, at its place after the
     final layout, lies inside an axes of the scene; without the legends' own names."""
     renderer = fig.canvas.get_renderer()
+    # Axis labels and scientific offsets retain display coordinates from the last layout/draw.
+    # Measuring the axes refreshes these positions without another layout or rendering pass.
+    for ax in scene.axes.values():
+        ax.xaxis.get_tightbbox(renderer)
+        ax.yaxis.get_tightbbox(renderer)
     frames = [a.get_window_extent(renderer) for a in scene.axes.values()]
     legends = [a.get_legend() for a in scene.axes.values() if a.get_legend() is not None]
     found, seen = [], {id(t) for legend in legends for t in legend.get_texts()}
