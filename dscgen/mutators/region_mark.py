@@ -11,6 +11,7 @@ from ..constructions import center, fwhm
 import numpy as np
 from matplotlib.patches import Ellipse, Rectangle
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -57,9 +58,8 @@ def apply(scene, m):
             artist = Rectangle((x - w / 2, y - h / 2), w, h, ls=style, **STYLE)
         else:
             artist = Ellipse((x, y), w, h, ls=style, **STYLE)
-        artist.set_in_layout(False)
         ax = axes[line.axes_name]
-        ax.add_artist(artist)
+        add_decoration(ax, artist)
         ax.update_datalim([(x - w / 2, y - h / 2), (x + w / 2, y + h / 2)])  # its box, the oval's too
         ax.autoscale_view()  # also when the limits were read before: they take the box in, unless set by hand
         m.record("region", [x, y, w, h])

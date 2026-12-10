@@ -6,6 +6,7 @@ Decoration only: the line is an artist added at draw_final, once the axis limits
 clipped to the axes, so the axis limits, the curves, the right answers and the label rows stay as they were."""
 from matplotlib.lines import Line2D
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice
 
@@ -40,8 +41,7 @@ def apply(scene, m):
                 return
             ax, y = axes[curve.axes_name], start_level(curve)
         artist = Line2D([0, 1], [y, y], transform=ax.get_yaxis_transform(), ls=style, **STYLE)
-        artist.set_in_layout(False)
-        ax.add_artist(artist)  # not ax.plot or axhline: the data limits stay those of the curves
+        add_decoration(ax, artist)  # not ax.plot or axhline: the data limits stay those of the curves
         m.record("drawn", True)
         m.record("y", y)
 

@@ -22,6 +22,7 @@ HOOKS = {
     "draw_axes": ("draw", "(fig, axes): the figure and its axes exist, no curve is drawn yet"),
     "draw_curves": ("draw", "(fig, axes): curves, grid, ticks, background and legend are drawn"),
     "draw_labels": ("draw", "(fig, axes): axis labels and title are set; tight_layout comes next"),
+    "draw_layout": ("draw", "(fig, axes): tight_layout and label distances are set; before canvas fitting"),
     "draw_final": ("draw", "(fig, axes): after tight_layout, just before saving"),
 }
 
@@ -272,7 +273,7 @@ class Curve:
         return total
 
 
-def line_range(curve, y_of):
+def line_range(curve, y_of=lambda line: line.y):
     """Lowest and highest value over a curve and all its branches; y_of(line) gives each line's values."""
     ys = [np.asarray(y_of(line), float) for line in curve.lines]
     return float(min(np.nanmin(y) for y in ys)), float(max(np.nanmax(y) for y in ys))

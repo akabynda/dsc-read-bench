@@ -8,6 +8,7 @@ from ..constructions import chosen_peaks
 from matplotlib.lines import Line2D
 
 from ..draw import event_plot_points
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -26,8 +27,7 @@ def apply(scene, m):
                 continue
             x, y = event_plot_points(scene, line, ev)["peak"]
             artist = Line2D([x], [y], marker=mark, markersize=size, **STYLE)
-            artist.set_in_layout(False)
-            axes[line.axes_name].add_artist(artist)  # not ax.plot: the data limits stay those of the curves
+            add_decoration(axes[line.axes_name], artist)  # not ax.plot: the data limits stay those of the curves
             m.record("at", [float(x), float(y)], into=ev)
 
     scene.on("draw_final", draw)

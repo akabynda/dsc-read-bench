@@ -7,6 +7,7 @@ limits, the curves, the right answers and the label rows stay as they were."""
 from ..constructions import chosen_peaks, fwhm, center, bounds, ends, on_curve
 from matplotlib.lines import Line2D
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -26,8 +27,7 @@ def apply(scene, m):
             T = ends(line, ev, t1, t2)
             x, y = on_curve(scene, line, T)
             artist = Line2D(x, y, ls=style, **STYLE)
-            artist.set_in_layout(False)
-            axes[line.axes_name].add_artist(artist)  # not ax.plot: the data limits stay those of the curves
+            add_decoration(axes[line.axes_name], artist)  # not ax.plot: the data limits stay those of the curves
             m.record("ends_C", [float(v) for v in T], into=ev)
 
     scene.on("draw_final", draw)

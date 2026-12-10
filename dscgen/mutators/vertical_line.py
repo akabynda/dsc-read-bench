@@ -8,6 +8,7 @@ from ..constructions import chosen_events
 from matplotlib.lines import Line2D
 
 from ..draw import event_plot_points
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice
 
@@ -34,8 +35,7 @@ def apply(scene, m):
             else:
                 artist = Line2D([x, x], [y, bottom], ls=style, **STYLE)
                 ends = [float(y), bottom]
-            artist.set_in_layout(False)
-            ax.add_artist(artist)  # not ax.plot or axvline: the data limits stay those of the curves
+            add_decoration(ax, artist)  # not ax.plot or axvline: the data limits stay those of the curves
             m.record("x", float(x), into=ev)
             m.record("y_ends", ends, into=ev)
 

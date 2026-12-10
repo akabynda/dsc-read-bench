@@ -10,6 +10,7 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -48,8 +49,7 @@ def apply(scene, m):
                                 zorder=1.8)
             chord = Line2D(xy[[0, -1], 0], xy[[0, -1], 1], **LINE)
             for artist in (patch, chord):
-                artist.set_in_layout(False)
-                ax.add_artist(artist)  # not ax.fill or ax.plot: the data limits stay those of the curves
+                add_decoration(ax, artist)  # not ax.fill or ax.plot: the data limits stay those of the curves
             m.record("ends_C", [float(T1), float(T2)], into=ev)
 
     scene.on("draw_final", draw)

@@ -10,6 +10,7 @@ from ..constructions import chosen_peaks, fwhm, center, bounds
 import numpy as np
 from matplotlib.lines import Line2D
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -102,8 +103,7 @@ def apply(scene, m):
                     t, y = k[part]
                     x, yy = scene.units.x(t), line.y_map(y)
                     artist = Line2D(x, yy, ls=style, **STYLE)
-                    artist.set_in_layout(False)
-                    ax.add_artist(artist)  # not ax.plot: the data limits stay those of the curves
+                    add_decoration(ax, artist)  # not ax.plot: the data limits stay those of the curves
                     drawn[part] = [[float(x[0]), float(yy[0])], [float(x[1]), float(yy[1])]]
                 m.record("lines", {"edge": "low" if low_side else "high", "steep_C": k["steep_C"],
                                    "cross_C": k["cross_C"], "width_K": k["width_K"], **drawn}, into=ev)

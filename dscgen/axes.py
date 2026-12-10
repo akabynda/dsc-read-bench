@@ -1,11 +1,5 @@
 """Shared ranges and label alignment for axes holding curves or strips."""
-import numpy as np
-
-
-def line_range(curve, y_of=lambda line: line.y):
-    """Lowest and highest value over a curve and its branches; y_of gives each line's values."""
-    ys = [np.asarray(y_of(line), float) for line in curve.lines]
-    return float(min(np.nanmin(y) for y in ys)), float(max(np.nanmax(y) for y in ys))
+from .scene import line_range
 
 
 def label_groups(fig):

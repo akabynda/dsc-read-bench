@@ -9,6 +9,7 @@ from ..constructions import chosen_peaks, fwhm, center, bounds, ends, on_curve
 from matplotlib.lines import Line2D
 from matplotlib.path import Path
 
+from ..draw import add_decoration
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 
@@ -41,8 +42,7 @@ def apply(scene, m):
             for xi, yi, toward in zip(x, y, (hotter, -hotter)):  # the serifs point toward the peak
                 artist = Line2D([xi], [yi], marker="|" if mark == "tick" else bracket(toward), markersize=SIZE_PT,
                                 **STYLE)
-                artist.set_in_layout(False)
-                ax.add_artist(artist)  # not ax.plot: the data limits stay those of the curves
+                add_decoration(ax, artist)  # not ax.plot: the data limits stay those of the curves
             m.record("ends_C", [float(v) for v in T], into=ev)
 
     scene.on("draw_final", draw)

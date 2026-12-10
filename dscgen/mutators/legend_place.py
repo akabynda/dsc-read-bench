@@ -122,6 +122,7 @@ def apply(scene, m):
         scene.on("draw_final", inside)  # the axes changed size: whole inside again
     elif place == "below":
         scene.on("draw_labels", below)  # the axis label is set; tight_layout then keeps room for the legend
+        scene.on("draw_layout", below)  # label distance can change after tight_layout; fit the canvas afterwards
     else:
         scene.on("draw_labels", right)  # the title is set; tight_layout then keeps room for both
         scene.on("draw_final", right_fits)
