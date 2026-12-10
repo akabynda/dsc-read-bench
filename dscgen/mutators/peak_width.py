@@ -9,6 +9,7 @@ from .. import stages
 from .._bench import generator
 from ..mutator import Mutator
 from ..params import FloatRange
+from ..shapes import foot_reach as lone_reach
 
 BOW_WIDTH_K = 10  # generator.draw_params: the bow drawn with a peak wider than this is scaled by (10 K / width)²
 ROOM = 1 - 2 * stages.MARGIN_K / generator.WINDOW_K  # the window's share between the 5 K margins
@@ -40,7 +41,6 @@ def widest(cfg):
     foot = cfg.mutators.get("peak-foot-left")
     if not (foot and foot["on"]):
         return WIDEST, "a Gaussian peak"
-    from .peak_foot_left import lone_reach  # item 12, imported only when it is in the config
     u, k = foot["share"][1], foot["stretch"][1]
     return ROOM / lone_reach(u, k, stages.REACH), f"a Gaussian peak with peak-foot-left's longest feet ({u:g}, {k:g})"
 

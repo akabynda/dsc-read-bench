@@ -4,8 +4,7 @@ the share u, M(x) = (1 − u)·P(c ∓ x) + u·P(c ∓ x/k) at a distance x ≥ 
 The slope is then squeezed along the temperature so that its reach at half height stays: P(c ∓ x) → M(x·x₂/x₁), where
 P(c ∓ x₁) = M(x₂) = 1/2. Each slope draws its own u and k.
 
-The shape uses x₁ and x₂ as exact roots, found at once by item 11's fall_to on the generator's peak (item 11's
-unit_slope: shapes.unit_peak and shapes.exponnorm_pdf), or on the replaced shape itself if it is not the generator's.
+The shape uses x₁ and x₂ as exact roots, found at once by shapes.fall_to on the generator's peak (shapes.unit_slope: shapes.unit_peak and shapes.exponnorm_pdf), or on the replaced shape itself if it is not the generator's.
 The reach at half height is the old slopes' x₁, exact (item 11, following, builds its shape on it). The reach at the
 placement level, needed for every redraw of every event and for placement only, is read for the generator's peak from
 a table per unit width over the skew, u and k, built once per process and level (about 0.4 s), as the core tabulates
@@ -23,56 +22,13 @@ import numpy as np
 from ..mutator import Mutator
 from ..params import FloatRange
 from ..scene import generator_peak
-from .peak_skew import fall_to, half_height_parts, unit_slope
+from ..shapes import Slopes, half_height_parts, unit_slope, exact_foot_reach as exact_reach, foot_reach as lone_reach
 
-SIDES = np.array([-1.0, 1.0])  # before and after the top
 TABLE_SKEWS = np.round(np.linspace(0.3, 1.0, 15), 2)  # skews of skewed generator peaks, [0.3, 1]
 TABLE_SHARES = np.round(np.linspace(0.05, 0.5, 46), 2)
 TABLE_LN_STRETCH = np.linspace(0.0, math.log(8.0), 33)
 TABLE_ERROR = 2e-3  # the tabulated reach is within this share of the exact one (tests/test_mut_peak_foot_left.py)
 _tables = {}        # level -> (Gaussian slope [share, ln k], skewed slopes {side: [skew, share, ln k]}), per width
-
-
-class Slopes:
-    """Both slopes of a peak: the old ones P(∓x), P a function of signed distances from the top in some unit, each
-    mixed with itself stretched k times with the share u, then squeezed back to its old reach at half height. half: a
-    first guess of the old slopes' half-height distance in that unit; level: the first level whose reach is found."""
-
-    def __init__(self, P, u, k, half, level):
-        self.P, self.u, self.k = P, np.asarray(u, float), np.asarray(k, float)
-        # at once, before and after the top: x1 of the old slopes and x2 of the mixed ones at 1/2, the mixed at `level`
-        sides, u6, k6 = np.repeat(SIDES, 3), np.repeat(self.u, 3) * np.tile([0, 1, 1], 2), np.repeat(self.k, 3)
-        levels = np.tile([0.5, 0.5, level], 2)
-        x = fall_to(lambda x: self.mixed(x, sides, u6, k6), levels, half * np.tile([1, 1, 2.5], 2) * k6)
-        self.x1 = x[[0, 3]]
-        self.squeeze = x[[1, 4]] / self.x1
-        self.reaches = {0.5: self.x1, level: x[[2, 5]] / self.squeeze}
-
-    def mixed(self, x, sides, u, k):
-        """(1 − u)·P(s·x) + u·P(s·x/k), with one call of P."""
-        y = self.P(np.concatenate([sides * x, sides * x / k]))
-        return (1 - u) * y[:x.size] + u * y[x.size:]
-
-    def reach(self, level):
-        """(before, after): how far the new slopes reach before they fall to `level` (0 < level < 1)."""
-        if level not in self.reaches:
-            if not 0 < level < 1:
-                raise ValueError(f"a peak's reach is measured at a level between 0 and 1, not {level}")
-            x = fall_to(lambda x: self.mixed(x, SIDES, self.u, self.k), [level, level], self.x1 * self.k)
-            self.reaches[level] = x / self.squeeze
-        return self.reaches[level]
-
-
-def exact_reach(skew, side, u, k, level):
-    """The reach at `level` of one new slope (side −1 before the top, +1 after) of a generator peak of this skew, in
-    its widths at half height, for arrays u and k: roots, all at once."""
-    P, x1 = unit_slope(skew), half_height_parts(skew)[0 if side < 0 else 1]
-    u, k = np.asarray(u, float).ravel(), np.asarray(k, float).ravel()
-    uu, kk = np.tile(u, 2), np.tile(k, 2)
-    levels = np.repeat([0.5, level], u.size)  # x2 of each slope, then its reach before the squeeze
-    x = fall_to(lambda x: (1 - uu) * P(side * x) + uu * P(side * x / kk), levels,
-                x1 * kk * np.repeat([1.0, 2.5], u.size))
-    return x[u.size:] * x1 / x[:u.size]
 
 
 def table(level):
@@ -159,11 +115,6 @@ def apply(scene, m):
         ev.reach = reach  # the new slopes' own reach; wrap_shape alone would measure it on a grid
         scene.rules.place_lone_event = True
     scene.on("event_drawn", drawn)
-
-
-def lone_reach(share, stretch, level):
-    """Both sides' reach at `level` of a Gaussian generator peak with feet (u, k), in its widths: exact."""
-    return 2 * float(exact_reach(0.0, 1, [share], [stretch], level)[0])
 
 
 def warn(settings, cfg):

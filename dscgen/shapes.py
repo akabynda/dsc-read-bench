@@ -148,3 +148,104 @@ def generator_reach(ev, level):
         return float(half), float(half)
     left, right = skewed_reach_per_width(skew, level)
     return left * w, right * w
+
+
+def unit_slope(skew):
+    """P(t): the generator's peak of this skew and width 1 at half height, top 1 at t = 0, at signed distances t (an
+    array) from the top: shapes.peak_shape's stretch of its unit shape."""
+    if skew == 0:
+        a = 4 * np.log(2)  # generator.peak_shape's Gaussian, exp(−0.5 (x/σ)²) with σ = width / (2 √(2 ln 2))
+        return lambda t: np.exp(-a * t * t)
+    unit = unit_peak(skew)
+    return lambda t: exponnorm_pdf(unit.top + t * unit.width, skew) / unit.height
+
+
+def fall_to(f, levels, guess, rtol=1e-13):
+    """x ≥ 0 at which each of several functions, decreasing from 1 at x = 0, falls to its level (0 < level < 1), all
+    at once: f maps an array of x, one per function, to their values. guess: where to look first; doubled until the
+    function is at or below its level. Illinois iterations (regula falsi that halves a stale end), to rtol of x."""
+    levels = np.asarray(levels, float)
+    lo, g_lo = np.zeros(levels.size), 1 - levels
+    hi = np.array(guess, float)
+    g_hi = f(hi) - levels
+    for _ in range(200):
+        above = g_hi > 0
+        if not above.any():
+            break
+        lo[above], g_lo[above], hi[above] = hi[above], g_hi[above], 2 * hi[above]
+        g_hi = np.where(above, f(hi) - levels, g_hi)
+    else:
+        raise ValueError("a slope does not fall to its level")
+    x, last = hi.copy(), np.full(levels.size, -1)  # last: which end moved last, 0 the low one, 1 the high one
+    for _ in range(100):
+        new = np.where(g_hi != g_lo, hi - g_hi * (hi - lo) / np.where(g_hi != g_lo, g_hi - g_lo, 1), (lo + hi) / 2)
+        g = f(new) - levels
+        done = (np.abs(new - x) <= rtol * np.abs(new)) | (g == 0)
+        x = new
+        if done.all():
+            return x
+        up = g > 0  # the root lies above x
+        g_lo = np.where(up, g, np.where(last == 1, g_lo / 2, g_lo))
+        g_hi = np.where(up, np.where(last == 0, g_hi / 2, g_hi), g)
+        lo, hi, last = np.where(up, x, lo), np.where(up, hi, x), np.where(up, 0, 1)
+    raise ValueError("the slopes' roots did not converge")
+
+
+def half_height_parts(skew):
+    """(before, after): the exact distances from the top of the generator's peak of this skew to its half height, in
+    its widths at half height."""
+    if skew == 0:
+        return 0.5, 0.5
+    unit, P, sides = unit_peak(skew), unit_slope(skew), np.array([-1.0, 1.0])
+    before, after = fall_to(lambda x: P(sides * x), [0.5, 0.5], [unit.before + 0.01, unit.after + 0.01])
+    return float(before), float(after)
+
+
+_SLOPE_SIDES = np.array([-1.0, 1.0])
+
+
+class Slopes:
+    """Both slopes of a peak: the old ones P(∓x), P a function of signed distances from the top in some unit, each
+    mixed with itself stretched k times with the share u, then squeezed back to its old reach at half height. half: a
+    first guess of the old slopes' half-height distance in that unit; level: the first level whose reach is found."""
+
+    def __init__(self, P, u, k, half, level):
+        self.P, self.u, self.k = P, np.asarray(u, float), np.asarray(k, float)
+        # at once, before and after the top: x1 of the old slopes and x2 of the mixed ones at 1/2, the mixed at `level`
+        sides, u6, k6 = np.repeat(_SLOPE_SIDES, 3), np.repeat(self.u, 3) * np.tile([0, 1, 1], 2), np.repeat(self.k, 3)
+        levels = np.tile([0.5, 0.5, level], 2)
+        x = fall_to(lambda x: self.mixed(x, sides, u6, k6), levels, half * np.tile([1, 1, 2.5], 2) * k6)
+        self.x1 = x[[0, 3]]
+        self.squeeze = x[[1, 4]] / self.x1
+        self.reaches = {0.5: self.x1, level: x[[2, 5]] / self.squeeze}
+
+    def mixed(self, x, sides, u, k):
+        """(1 − u)·P(s·x) + u·P(s·x/k), with one call of P."""
+        y = self.P(np.concatenate([sides * x, sides * x / k]))
+        return (1 - u) * y[:x.size] + u * y[x.size:]
+
+    def reach(self, level):
+        """(before, after): how far the new slopes reach before they fall to `level` (0 < level < 1)."""
+        if level not in self.reaches:
+            if not 0 < level < 1:
+                raise ValueError(f"a peak's reach is measured at a level between 0 and 1, not {level}")
+            x = fall_to(lambda x: self.mixed(x, _SLOPE_SIDES, self.u, self.k), [level, level], self.x1 * self.k)
+            self.reaches[level] = x / self.squeeze
+        return self.reaches[level]
+
+
+def exact_foot_reach(skew, side, u, k, level):
+    """The reach at `level` of one new slope (side −1 before the top, +1 after) of a generator peak of this skew, in
+    its widths at half height, for arrays u and k: roots, all at once."""
+    P, x1 = unit_slope(skew), half_height_parts(skew)[0 if side < 0 else 1]
+    u, k = np.asarray(u, float).ravel(), np.asarray(k, float).ravel()
+    uu, kk = np.tile(u, 2), np.tile(k, 2)
+    levels = np.repeat([0.5, level], u.size)  # x2 of each slope, then its reach before the squeeze
+    x = fall_to(lambda x: (1 - uu) * P(side * x) + uu * P(side * x / kk), levels,
+                x1 * kk * np.repeat([1.0, 2.5], u.size))
+    return x[u.size:] * x1 / x[:u.size]
+
+
+def foot_reach(share, stretch, level):
+    """Both sides' reach at `level` of a Gaussian generator peak with feet (u, k), in its widths: exact."""
+    return 2 * float(exact_foot_reach(0.0, 1, [share], [stretch], level)[0])

@@ -9,6 +9,7 @@ from .. import stages
 from .._bench import generator
 from ..mutator import Mutator
 from ..params import FloatRange
+from ..step_bells import lone_reach
 
 ROOM = 1 - 2 * stages.MARGIN_K / generator.WINDOW_K  # the window's share between the 5 K margins
 # The widest step, as a share of the window, whose reach at the 2 % level (both sides: width · artanh(0.96)) fits
@@ -32,7 +33,6 @@ def widest(cfg):
     bell = cfg.mutators.get("step-overshoot")
     if not (bell and bell["on"]):
         return WIDEST, "a step"
-    from .step_overshoot import lone_reach  # item 14, imported only when it is in the config
     height, width = bell["height"][1], bell["width"][1]
     reach = max(lone_reach(height, place, width, stages.REACH) for place in bell["place"])
     return ROOM / reach, f"a step with step-overshoot's biggest bell (height {height:g}, width {width:g})"
