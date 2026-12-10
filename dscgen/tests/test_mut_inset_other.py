@@ -28,6 +28,8 @@ def _grab(scene, m):
     """After the final layout, in scene.info: the inset's lines (data and marker), labels and tick numbers."""
     def grab(scene, fig, axes):
         a = axes[KEY]
+        box = a.get_tightbbox(fig.canvas.get_renderer())
+        scene.info["cover_box"] = fig.transFigure.inverted().transform(box.get_points()).ravel()
         scene.info["lines"] = [(np.asarray(h.get_xydata(), float), h.get_marker(), h.get_linestyle())
                                for h in a.get_lines()]
         scene.info["labels"] = (a.get_xlabel(), a.get_ylabel())
@@ -112,16 +114,20 @@ def test_other_data_with_its_own_axes_numbers_and_labels():
 def test_no_rows_and_covered_points_flagged():
     cols = columns(MUTATORS)
     more = ["event-number", "curve-count"]
-    covered = uncovered = 0
+    covered = uncovered = beyond_frame = 0
     for seed in range(12):
         cfg = cfg_with(more, size=[0.4, 0.45]).set("event-number", count=[2, 4]).set("curve-count", count=[1, 3])
-        s = make_plot(cfg.set("base", noise="low"), seed)
+        with local(cfg.set("base", noise="low")) as probed:
+            s = make_plot(probed, seed)
         b = make_plot(load().only(more).set("event-number", count=[2, 4]).set("curve-count", count=[1, 3])
                       .set("base", noise="low"), seed)
         got, want = rows(s, "x.png", cols), rows(b, "x.png", cols)
         assert [{k: r[k] for k in KEPT} for r in got] == [{k: r[k] for k in KEPT} for r in want]
         assert s.geometry["axes"][KEY]["rows"] is False
-        left, top, right, bottom = box_pixels(s, KEY)
+        frame_left, frame_top, frame_right, frame_bottom = box_pixels(s, KEY)
+        x0, y0, x1, y1 = s.info["cover_box"]
+        W, H = s.geometry["size"]
+        left, top, right, bottom = x0 * W, H - y1 * H, x1 * W, H - y0 * H
         a = ink(Image.open(io.BytesIO(s.output)))
         for r in got:
             for k in ("onset", "peak", "tg"):
@@ -131,10 +137,11 @@ def test_no_rows_and_covered_points_flagged():
                 under = left <= x <= right and top <= y <= bottom
                 assert r[f"{k}_covered"] == int(under) or abs(x - left) < 2 or abs(x - right) < 2, (seed, k)
                 covered += under
+                beyond_frame += under and not (frame_left <= x <= frame_right and frame_top <= y <= frame_bottom)
                 if not under and k != "onset" and r[f"{k}_covered"] == 0:
                     uncovered += 1
                     assert a[int(y) - 2:int(y) + 3, int(x) - 2:int(x) + 3].max() > 0.5, (seed, k)  # on ink
-    assert covered and uncovered
+    assert covered and uncovered and beyond_frame  # ticks and labels cover points outside the inset frame too
 
 
 def test_limits():
