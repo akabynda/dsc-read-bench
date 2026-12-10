@@ -6,11 +6,27 @@ axes of scene.axes; texts placed with the helpers below are registered in their 
 they belong to when they belong to one. With no style set nothing is changed, so the base plot keeps its bytes.
 """
 import numpy as np
+from matplotlib.text import Text
+from matplotlib.transforms import Bbox
 
 GROUPS = ("axis labels", "tick numbers", "curve names", "event texts", "title", "corner texts", "other")
 CORNERS = ("upper left", "upper right", "lower left", "lower right")
-LINE_SPACING = 1.25  # stacked texts: lines apart, in font sizes
 STACK_GAP_PT = 2.0   # between texts stacked by their measured extent, in points
+
+
+def text_box(artist, renderer):
+    """The current text and its frame in display pixels, excluding an annotation's arrow. Also measures annotations
+    whose anchors are outside provisional limits, so stacking does not depend on when limits are applied."""
+    if hasattr(artist, "update_positions"):
+        artist.update_positions(renderer)
+    box = Text.get_window_extent(artist, renderer)
+    patch = artist.get_bbox_patch()
+    if patch is not None and patch.get_visible():
+        artist.update_bbox_position_size(renderer)
+        frame = patch.get_window_extent(renderer)
+        stroke = patch.get_linewidth() * artist.figure.dpi / 144 if patch.get_edgecolor()[3] else 0
+        box = Bbox.union([box, frame.padded(stroke)])
+    return box
 
 
 class Texts:
@@ -18,11 +34,14 @@ class Texts:
         self.scene = scene
         self.styles = {g: {} for g in GROUPS}   # Text properties per group: fontfamily, fontsize, fontweight, ...
         self._added = {g: [] for g in GROUPS}   # texts placed while drawing
-        self._owners = {}                       # text -> (curve index, event index), None where it has none
+        self._owners = {}                       # text -> (curve index, event index, branch), None without an owner
         self._stacks = {}                       # how many texts each anchor holds
         self._stacked = {}                      # the texts stacked at an anchor by their extent, in order
         self._apart = []                        # (group, text, +1 up or -1 down): kept off earlier texts of the group
+        self._event_shifts = {}                 # last collision displacement; refit event labels when scales change
         self._corner_stacks = {}                # (axes, corner) -> its texts from the corner out: kept off legends
+        self._corner_rows = {}                  # first cell -> all cells sharing a corner-stack row
+        self._corner_padding = {}               # extra points around a completed framed block
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
     def _check(self, group):
@@ -34,30 +53,38 @@ class Texts:
         self._check(group)
         self.styles[group].update(props)
 
-    def add(self, group, artist, curve=None, event=None):
+    def add(self, group, artist, curve=None, event=None, branch=None):
         """Register a text drawn by a mutator; it takes its group's style when the styles are applied. curve, event:
-        the curve and the event it belongs to (a Curve and an Event, or their indices; a branch has its curve's)."""
+        the curve and the event it belongs to (objects or indices). A Curve supplies its branch; indices default to 0.
+        branch can also be given explicitly."""
         self._check(group)
         self._added[group].append(artist)
-        self.own(artist, curve, event)
+        self.own(artist, curve, event, branch)
         return artist
 
-    def own(self, artist, curve=None, event=None):
+    def own(self, artist, curve=None, event=None, branch=None):
         """Record the curve and the event a text belongs to, for a text matplotlib made (a legend name)."""
         index = lambda v: getattr(v, "index", v)
-        self._owners[artist] = (index(curve), index(event))
+        if branch is None and curve is not None:
+            branch = getattr(curve, "branch", 0)
+        self._owners[artist] = (index(curve), index(event), branch)
 
     def owner(self, artist):
         """(curve index, event index) of a text, None where it belongs to none."""
-        return self._owners.get(artist, (None, None))
+        return self.owner_detail(artist)[:2]
 
-    def artists(self, group, curve=None, event=None):
+    def owner_detail(self, artist):
+        """(curve index, event index, branch) of a text; owner() retains the original pair API."""
+        return self._owners.get(artist, (None, None, None))
+
+    def artists(self, group, curve=None, event=None, branch=None):
         """The texts of a group on every axes of the drawing, with those registered; with curve (and event), only those
-        that belong to it (a Curve and an Event, or their indices)."""
+        that belong to it (objects or indices). Omit branch to include all lines of the curve, or give its number."""
         self._check(group)
-        if curve is not None or event is not None:
-            want = (getattr(curve, "index", curve), getattr(event, "index", event))
-            return [a for a in self.artists(group) if all(w is None or w == o for w, o in zip(want, self.owner(a)))]
+        if curve is not None or event is not None or branch is not None:
+            want = (getattr(curve, "index", curve), getattr(event, "index", event), branch)
+            return [a for a in self.artists(group)
+                    if all(w is None or w == o for w, o in zip(want, self.owner_detail(a)))]
         found = []
         for ax in self.scene.axes.values():
             if group == "axis labels":
@@ -101,45 +128,120 @@ class Texts:
         """Points the texts already stacked at an anchor take upward or downward: their measured heights (rotated
         texts by their rotated box), each with STACK_GAP_PT after it. The text's own box is measured (Text's extent):
         an annotation's extent is empty while its point is outside limits that are not final yet."""
-        from matplotlib.text import Text
         renderer = fig.canvas.get_renderer()
-        return sum(Text.get_window_extent(a, renderer).height * 72 / fig.dpi + STACK_GAP_PT
+        return sum(text_box(a, renderer).height * 72 / fig.dpi + STACK_GAP_PT
                    for a in self._stacked.get(key, []))
 
-    def separate(self, fig):
+    def keep_apart(self, group, artist, up):
+        """Keep a registered annotation beyond earlier texts of its group, moving up or down after layout."""
+        self._check(group)
+        self._apart.append((group, artist, 1 if up else -1))
+        return artist
+
+    def corner_row(self, first, cells):
+        """Measure and move a table row as one entry of first's corner stack, including an empty first cell."""
+        self._corner_rows[first] = list(cells)
+
+    def corner_block(self, rows, pad_pt=0.0):
+        """Keep a completed table's rows together in its corner stack, reserving room for an outer frame."""
+        first = rows[0][0]
+        rest = {row[0] for row in rows[1:]}
+        for stack in self._corner_stacks.values():
+            stack[:] = [a for a in stack if a not in rest]
+        self.corner_row(first, [a for row in rows for a in row])
+        self._corner_padding[first] = pad_pt
+
+    def _corner_box(self, first, renderer):
+        boxes = [text_box(a, renderer) for a in self._corner_rows.get(first, [first])
+                 if a.get_visible() and a.get_text()]
+        if not boxes:
+            return None
+        return Bbox.union(boxes).padded(self._corner_padding.get(first, 0) * first.figure.dpi / 72)
+
+    def stack_corners(self, fig):
+        """Restack styled corner rows by their measured boxes, frames included; safe to repeat after layout."""
+        renderer = fig.canvas.get_renderer()
+        gap = STACK_GAP_PT * fig.dpi / 72
+        for (_, corner), stack in self._corner_stacks.items():
+            upper = corner.startswith("upper")
+            edge = None
+            for first in stack:
+                cells = self._corner_rows.get(first, [first])
+                box = self._corner_box(first, renderer)
+                if box is None:
+                    continue
+                if edge is None:
+                    # The corner anchor is in axes fractions; a frame must stay inside it too.
+                    edge = first.axes.transAxes.transform(first.xy)[1]
+                shift = edge - (box.y1 if upper else box.y0)
+                for a in cells:
+                    dx, dy = a.xyann
+                    a.xyann = (dx, dy + shift * 72 / fig.dpi)
+                edge = (box.y0 + shift - gap) if upper else (box.y1 + shift + gap)
+
+    def separate(self, fig, group=None):
         """The renderer calls this after tight_layout, when the places on the screen are final. A stack of texts in a
         corner (text_in_corner's) whose box meets a legend's moves out of the corner, down from an upper corner and up
         from a lower one, as a whole, to STACK_GAP_PT past the legend: placed before or after the legend, the texts
         then start beyond it. Each text registered to keep apart (text_at_curve's) moves away from its anchor, up or
         down as it was placed, until its box is at least STACK_GAP_PT from the box of every text of its group placed
-        before it, whatever curve that one belongs to."""
+        before it, whatever curve that one belongs to. With group, only that group's annotations are separated;
+        event margin fitting uses this before the corner layout is final."""
         if not self._apart and not self._corner_stacks:
             return
         renderer = fig.canvas.get_renderer()
         gap = STACK_GAP_PT * fig.dpi / 72
+        if group in (None, "event texts"):
+            for artist, shift in self._event_shifts.items():
+                dx, dy = artist.xyann
+                artist.xyann = (dx, dy - shift)
+            self._event_shifts.clear()
+        if group is None:
+            self.stack_corners(fig)
         legends = [a.get_legend() for a in self.scene.axes.values() if a.get_legend() is not None]
         legends = [g.get_window_extent(renderer) for g in legends if g.get_visible()]
-        for (axes, corner), stack in self._corner_stacks.items():
+        for (axes, corner), stack in (self._corner_stacks.items() if group is None else []):
             down = corner.startswith("upper")
+            cells = [a for first in stack for a in self._corner_rows.get(first, [first])]
             for _ in range(len(legends) + 1):
-                boxes = [a.get_window_extent(renderer) for a in stack if a.get_visible() and a.get_text()]
+                boxes = [box for first in stack if (box := self._corner_box(first, renderer)) is not None]
                 hit = [g for g in legends for b in boxes
                        if b.x0 < g.x1 and g.x0 < b.x1 and b.y0 < g.y1 + gap and g.y0 < b.y1 + gap]
                 if not hit:
                     break
                 shift = (max(b.y1 for b in boxes) - (min(g.y0 for g in hit) - gap) if down
                          else max(g.y1 for g in hit) + gap - min(b.y0 for b in boxes))  # pixels
-                for artist in stack:
+                for artist in cells:
                     dx, dy = artist.xyann
                     artist.xyann = (dx, dy + (-shift if down else shift) * 72 / fig.dpi)
-        for group, artist, sign in self._apart:
+        measured = {}
+        visible = {}
+        unit = Bbox.unit().get_points()
+
+        def shown(artist):
+            if artist not in visible:
+                visible[artist] = (artist.get_visible() and bool(artist.get_text())
+                                  and not np.array_equal(artist.get_window_extent(renderer).get_points(), unit))
+            return visible[artist]
+
+        def measure(artist):
+            if artist not in measured:
+                measured[artist] = text_box(artist, renderer)
+            return measured[artist]
+
+        for name, artist, sign in self._apart:
+            if group is not None and name != group:
+                continue
+            if not shown(artist):
+                continue
             if artist.axes is not None:
                 artist.axes.get_xlim()  # the view limits as drawn, before measuring
-            placed = self._added[group]
-            earlier = [a for a in placed[:placed.index(artist)] if a.get_visible() and a.get_text()]
+            placed = self._added[name]
+            earlier = [a for a in placed[:placed.index(artist)] if shown(a)]
+            boxes = [measure(a) for a in earlier]
             for _ in range(len(earlier) + 1):
-                box = artist.get_window_extent(renderer)
-                hit = [b for b in (a.get_window_extent(renderer) for a in earlier)
+                box = measure(artist)
+                hit = [b for b in boxes
                        if box.x0 < b.x1 and b.x0 < box.x1 and box.y0 < b.y1 + gap and b.y0 < box.y1 + gap]
                 if not hit:
                     break
@@ -147,6 +249,9 @@ class Texts:
                          else box.y1 - (min(b.y0 for b in hit) - gap))  # pixels
                 dx, dy = artist.xyann
                 artist.xyann = (dx, dy + sign * shift * 72 / fig.dpi)
+                if name == "event texts":
+                    self._event_shifts[artist] = self._event_shifts.get(artist, 0) + sign * shift * 72 / fig.dpi
+                measured.pop(artist, None)
 
     def next_in_stack(self, key):
         """0 for the first text at an anchor, then 1, 2, ...: how many lines to move a new text off its anchor."""
@@ -155,23 +260,30 @@ class Texts:
         return k
 
 
-def _line_height(kw):
-    size = kw.get("fontsize", kw.get("size"))
-    if size is None:
-        import matplotlib
-        size = matplotlib.rcParams["font.size"]
-    return float(size) * LINE_SPACING
-
-
 def taken_corners(scene, axes="main"):
     """The set of corners of an axes that hold a text block: the legend's and the corner texts'."""
     return scene.spec.corners_taken if axes == "main" else scene.texts.corners.setdefault(axes, set())
 
 
 def free_corner(scene, rng, axes="main"):
-    """A corner of the axes not taken by another text block (legend, corner texts), at random; if every corner is
-    taken, any corner at random. rng: the mutator's stream."""
-    free = [c for c in CORNERS if c not in taken_corners(scene, axes)]
+    """A corner not taken by the legend or any registered text's centre, at random; if all are taken, any corner.
+    After the renderer releases its axes, only the recorded corner occupancy remains. rng: the mutator's stream."""
+    taken = set(taken_corners(scene, axes))
+    ax = scene.axes.get(axes)
+    if ax is None:
+        return str(rng.choice([c for c in CORNERS if c not in taken] or list(CORNERS)))
+    renderer = ax.figure.canvas.get_renderer()
+    for group in scene.texts._added.values():
+        for artist in group:
+            if not artist.get_visible() or not artist.get_text():
+                continue
+            if np.array_equal(artist.get_window_extent(renderer).get_points(), Bbox.unit().get_points()):
+                continue
+            box = text_box(artist, renderer)
+            x, y = ax.transAxes.inverted().transform(((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2))
+            if 0 <= x <= 1 and 0 <= y <= 1:
+                taken.add(("upper" if y >= 0.5 else "lower") + (" left" if x < 0.5 else " right"))
+    free = [c for c in CORNERS if c not in taken]
     return str(rng.choice(free or list(CORNERS)))
 
 
@@ -184,13 +296,14 @@ def text_in_corner(scene, text, corner, axes="main", group="corner texts", pad=0
         raise ValueError(f"unknown corner {corner!r}; corners are {CORNERS}")
     ax = scene.axes[axes]
     upper, left = corner.startswith("upper"), corner.endswith("left")
-    k = scene.texts.next_in_stack(("corner", axes, corner))
-    offset = -k * _line_height(kw) if upper else k * _line_height(kw)
     artist = ax.annotate(text, xy=(pad if left else 1 - pad, 1 - pad if upper else pad), xycoords="axes fraction",
-                         xytext=(0, offset), textcoords="offset points", ha="left" if left else "right",
+                         xytext=(0, 0), textcoords="offset points", ha="left" if left else "right",
                          va="top" if upper else "bottom", **kw)
+    if scene.texts.styles[group]:
+        artist.set(**scene.texts.styles[group])
     taken_corners(scene, axes).add(corner)
     scene.texts._corner_stacks.setdefault((axes, corner), []).append(artist)
+    scene.texts.stack_corners(ax.figure)
     return scene.texts.add(group, artist, curve, event)
 
 
@@ -217,7 +330,7 @@ def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts"
     ax = scene.axes[curve.axes_name]
     points = event_plot_points(scene, curve, event)
     up = (event_side(scene, curve, event) == "up") != _inverted(scene, curve.axes_name, "y")  # on the screen
-    key = ("event", curve.index, event.index)
+    key = ("event", curve.index, curve.branch, event.index)
     scene.texts.next_in_stack(key)
     dy = (gap_pt + scene.texts.stacked_height(key, ax.figure)) * (1 if up else -1)
     if event.is_step:
@@ -230,12 +343,16 @@ def text_beside_event(scene, curve, event, text, gap_pt=4.0, group="event texts"
     if scene.texts.styles[group]:
         artist.set(**scene.texts.styles[group])
     scene.texts._stacked.setdefault(key, []).append(artist)
-    return scene.texts.add(group, artist, curve, event)
+    scene.texts.add(group, artist, curve, event)
+    return scene.texts.keep_apart(group, artist, up)
 
 
 def _inverted(scene, axes, which):
-    """Whether an axis will run the other way: set for the main axes in spec.limits, applied after the texts."""
-    return axes == "main" and scene.spec.limits[which].inverted
+    """The axes' own direction, including pending main limits on axes sharing that scale."""
+    ax, main = scene.axes[axes], scene.axes["main"]
+    shared = getattr(ax, f"get_shared_{which}_axes")().joined(ax, main)
+    return getattr(ax, f"{which}axis_inverted")() or (
+        (ax is main or shared) and scene.spec.limits[which].inverted)
 
 
 def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", **kw):
@@ -256,7 +373,7 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     at_left = (i == 0) != _inverted(scene, curve.axes_name, "x")
     lo, hi = ax.dataLim.intervaly
     upper = (y[i] - lo > (hi - lo) / 2) != _inverted(scene, curve.axes_name, "y")  # on the screen
-    key = ("curve", curve.index, end)
+    key = ("curve", curve.index, curve.branch, end)
     scene.texts.next_in_stack(key)
     dy = (gap_pt + scene.texts.stacked_height(key, ax.figure)) * (-1 if upper else 1)
     artist = ax.annotate(text, xy=(curve.x[i], y[i]), xycoords="data", xytext=(0.0, dy), textcoords="offset points",
@@ -264,5 +381,5 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
     if scene.texts.styles[group]:
         artist.set(**scene.texts.styles[group])
     scene.texts._stacked.setdefault(key, []).append(artist)
-    scene.texts._apart.append((group, artist, -1 if upper else 1))
-    return scene.texts.add(group, artist, curve)
+    scene.texts.add(group, artist, curve)
+    return scene.texts.keep_apart(group, artist, not upper)

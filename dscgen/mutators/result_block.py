@@ -9,15 +9,17 @@ layout is final, the cells are set in columns by their measured widths, so the c
 item gives the corner texts. A frame may go round the block. With no peak on the plot there is no block."""
 from matplotlib.patches import Rectangle
 
+from ..event_texts import chosen_events
 from ..mutator import Mutator
 from ..params import Choice, IntRange
-from ..texts import free_corner, text_in_corner
+from ..texts import free_corner, text_box, text_in_corner
 
 FORMS = ("lines", "table")
 NUMBERS = {"onset and peak": ("Onset", "Peak"), "onset, peak and area": ("Onset", "Peak", "Area")}
 FONT = {"fontfamily": "monospace", "fontsize": 8}
 COLUMN_GAP_PT = 6.0   # between columns
 FRAME_PAD_PT = 3.0
+FRAME_LINE_PT = 0.8
 
 
 def numbers(scene, ev, names, decimals):
@@ -38,7 +40,7 @@ def table_block(scene, picks, names, decimals, named):
     named) and a column per number."""
     units = {"Onset": scene.units.x_unit, "Peak": scene.units.x_unit, "Area": "J/g"}
     rows = [(([""] if named else []) + [f"{n}, {units[n]}" for n in names], None, None)]
-    rows += [(([c.name] if named else []) + [v for _, v, _ in numbers(scene, ev, names, decimals)], c, ev)
+    rows += [(([(c.parent or c).name] if named else []) + [v for _, v, _ in numbers(scene, ev, names, decimals)], c, ev)
              for c, ev in picks]
     return rows, (("left",) if named else ()) + ("right",) * len(names)
 
@@ -46,7 +48,7 @@ def table_block(scene, picks, names, decimals, named):
 def names_shown(scene, curves):
     """Whether every curve's name is shown on the plot: a text of the group "curve names" belongs to it (a legend
     entry or a name at the curve)."""
-    return all(c.name and scene.texts.artists("curve names", curve=c) for c in curves)
+    return all((c.parent or c).name and scene.texts.artists("curve names", curve=c) for c in curves)
 
 
 def set_columns(fig, rows, align, upper, left):
@@ -54,7 +56,7 @@ def set_columns(fig, rows, align, upper, left):
     cell, COLUMN_GAP_PT apart, each cell aligned in its column; the block starts at the corner's anchor on a left
     corner and ends at it on a right one."""
     renderer = fig.canvas.get_renderer()
-    widths = [max(cells[k].get_window_extent(renderer).width for cells in rows) * 72 / fig.dpi
+    widths = [max(text_box(cells[k], renderer).width for cells in rows) * 72 / fig.dpi
               for k in range(len(align))]
     total = sum(widths) + COLUMN_GAP_PT * (len(widths) - 1)
     for cells in rows:
@@ -69,16 +71,16 @@ def set_columns(fig, rows, align, upper, left):
 def frame_round(fig, ax, cells):
     """A frame round the cells' boxes, FRAME_PAD_PT out, in figure fractions."""
     renderer, to_frac = fig.canvas.get_renderer(), fig.transFigure.inverted().transform
-    boxes = [a.get_window_extent(renderer) for a in cells]
+    boxes = [text_box(a, renderer) for a in cells]
     pad = FRAME_PAD_PT * fig.dpi / 72
     (x0, y0), (x1, y1) = to_frac([[min(b.x0 for b in boxes) - pad, min(b.y0 for b in boxes) - pad],
                                   [max(b.x1 for b in boxes) + pad, max(b.y1 for b in boxes) + pad]])
     ax.add_artist(Rectangle((x0, y0), x1 - x0, y1 - y0, transform=fig.transFigure, fill=False, edgecolor="black",
-                            linewidth=0.8, clip_on=False))
+                            linewidth=FRAME_LINE_PT, clip_on=False))
 
 
 def apply(scene, m):
-    peaks = [(c, ev) for c in scene.curves for ev in c.drawn_events if not ev.is_step]
+    peaks = chosen_events(scene, m, "all", keep=lambda ev: not ev.is_step)
     if not peaks:
         return
     form, names = m.draw("form"), NUMBERS[m.draw("numbers")]
@@ -87,10 +89,7 @@ def apply(scene, m):
     if form == "lines":
         picks.append(peaks[int(m.rng.integers(len(peaks)))])
     else:
-        for c in scene.curves:
-            own = [ev for ev in c.drawn_events if not ev.is_step]
-            if own:
-                picks.append((c, own[int(m.rng.integers(len(own)))]))
+        picks = chosen_events(scene, m, "one per curve", keep=lambda ev: not ev.is_step)
     placed, where = [], {}
 
     def place(scene, fig, axes):
@@ -108,6 +107,10 @@ def apply(scene, m):
             row = [first] + [scene.texts.add("corner texts", ax.annotate(
                 cell, xy=first.xy, xycoords="axes fraction", xytext=first.xyann, textcoords="offset points",
                 va=first.get_va(), **FONT), c, ev) for cell in cells[1:]]
+            for cell in row:
+                cell.set(**scene.texts.styles["corner texts"])
+            scene.texts.corner_row(first, row)
+            scene.texts.stack_corners(fig)
             placed.append(row)
             m.record("text", "  ".join(cells), into=ev)
         where.update(corner=corner, upper=upper, left=left, align=align)
@@ -115,6 +118,8 @@ def apply(scene, m):
 
     def finish(scene, fig, axes):
         set_columns(fig, placed, where["align"], where["upper"], where["left"])
+        scene.texts.corner_block(placed, pad_pt=FRAME_PAD_PT + FRAME_LINE_PT / 2 if frame else 0)
+        scene.texts.separate(fig)  # the full row width now determines whether it meets a legend
         if frame:
             frame_round(fig, axes["main"], [cell for row in placed for cell in row])
 

@@ -1,0 +1,143 @@
+"""Shared event selection, measured extents and bounded margin growth for event annotations (items 111-115)."""
+from contextlib import contextmanager
+
+import numpy as np
+from matplotlib.transforms import Bbox
+
+from .scene import PlotFailed
+from .texts import text_box
+
+ROOM_PAD_PT = 3.0   # room left between the texts and the frame, points
+MAX_MARGIN = 1.0    # a margin never grows beyond the drawn data's range
+LAYOUT_SHARE = 0.85  # the final layout may leave the axes this share of their size when the room is made
+
+
+def chosen_events(scene, m, which, keep=lambda ev: True):
+    """(line, event) pairs, including branches: all accepted events, or one across all lines of each curve."""
+    out = []
+    for c in scene.curves:
+        events = [(line, ev) for line in c.lines for ev in line.drawn_events if keep(ev)]
+        if events and which == "all":
+            out += events
+        elif events:
+            out.append(events[int(m.rng.integers(len(events)))])
+    return out
+
+
+def is_drawn(box):
+    """False for the 1 × 1 pixel box matplotlib gives a text it does not draw (its point outside the limits)."""
+    return not np.array_equal(box.get_points(), Bbox.unit().get_points())
+
+
+@contextmanager
+def drawn_view(scene, ax):
+    """The main axes as the renderer shows them once the draw_curves hooks are done (draw.apply_limits): limits from
+    spec.limits for the data drawn so far, inverted where they are; the axes are given back as they were after."""
+    saved = ax.get_xlim(), ax.get_ylim(), ax.get_autoscalex_on(), ax.get_autoscaley_on()
+    for name, interval, setter in (("x", ax.dataLim.intervalx, ax.set_xlim), ("y", ax.dataLim.intervaly, ax.set_ylim)):
+        if not np.isfinite(interval).all():  # a container axes (strips) has no data of its own
+            continue
+        lim = scene.spec.limits[name]
+        low, high = lim.resolve(*interval)
+        setter((high, low) if lim.inverted else (low, high))
+    try:
+        yield
+    finally:
+        ax.set_xlim(saved[0])
+        ax.set_ylim(saved[1])
+        ax.set_autoscalex_on(saved[2])
+        ax.set_autoscaley_on(saved[3])
+
+
+def extent(ax, artists, pad):
+    """(x_lo, x_hi), (y_lo, y_hi) in ax's data of the drawn artists' boxes, pad pixels added; None if none is drawn."""
+    renderer = ax.figure.canvas.get_renderer()
+    boxes = [text_box(a, renderer) if a.get_text() else a.get_window_extent(renderer)
+             for a in artists if is_drawn(a.get_window_extent(renderer))]
+    if not boxes:
+        return None
+    corners = ax.transData.inverted().transform([[min(b.x0 for b in boxes) - pad, min(b.y0 for b in boxes) - pad],
+                                                 [max(b.x1 for b in boxes) + pad, max(b.y1 for b in boxes) + pad]])
+    return tuple(sorted(corners[:, k]) for k in (0, 1))
+
+
+def wider(margins, data, reach, free=(True, True)):
+    """The margins (shares of the data's range below and above) widened, up to MAX_MARGIN, so that `reach` (low, high)
+    lies inside even if the final layout leaves the axes LAYOUT_SHARE of their size: what reaches beyond the data is
+    sizes in points, which take that much more of the axes then. Only the sides marked free change. None when nothing
+    changes."""
+    lo, hi = data
+    if not hi > lo:
+        return None
+    need = (min(MAX_MARGIN, (lo - reach[0]) / (hi - lo) / LAYOUT_SHARE),
+            min(MAX_MARGIN, (reach[1] - hi) / (hi - lo) / LAYOUT_SHARE))
+    new = tuple(max(m, n) if f else m for m, n, f in zip(margins, need, free))
+    return new if any(n > m + 1e-6 for m, n in zip(margins, new)) else None
+
+
+def make_room(scene, artists, pad_pt=ROOM_PAD_PT):
+    """Widen the margins of each axes the artists are on until the drawn ones lie inside its frame with pad_pt to
+    spare. The main axes' margins are data (spec.limits; a side with an explicit limit is left as it is); another
+    axes has its y limits set from its data. Twin axes fit their combined texts so that separation has room on both
+    scales. A text not drawn, its point outside the limits, is left out. From a draw_curves hook."""
+    groups = {}
+    for a in artists:
+        if a.get_visible() and a.axes is not None:
+            groups.setdefault(id(a.axes), (a.axes, []))[1].append(a)
+    main = scene.axes["main"]
+    for _ in range(8):  # fit all scales together: collision offsets depend on every line in a shared frame
+        changed = False
+        with drawn_view(scene, main):
+            scene.texts.separate(main.figure, group="event texts")
+            for ax, _ in groups.values():
+                # Twin axes share physical room even though their numbers differ.
+                group = [a for other, texts in groups.values()
+                         if np.allclose(other.bbox.bounds, ax.bbox.bounds) for a in texts]
+                reach = extent(ax, group, pad_pt * ax.figure.dpi / 72)
+                if ax is main:
+                    for k, name in enumerate(("x", "y")):
+                        lim = scene.spec.limits[name]
+                        data = ax.dataLim.intervalx if name == "x" else ax.dataLim.intervaly
+                        new = reach and wider(lim.margins, data, reach[k], [v is None for v in lim.limits])
+                        if new:
+                            lim.margins, changed = new, True
+                    continue
+                lo, hi = ax.dataLim.intervaly
+                low, high = sorted(ax.get_ylim())
+                if not hi > lo:
+                    continue
+                margins = ((lo - low) / (hi - lo), (high - hi) / (hi - lo))
+                new = reach and wider(margins, (lo, hi), reach[1])
+                if new:
+                    limits = (lo - new[0] * (hi - lo), hi + new[1] * (hi - lo))
+                    ax.set_ylim(limits[::-1] if ax.yaxis_inverted() else limits)
+                    changed = True
+        if not changed:
+            break
+
+
+def check_inside(fig, artists, what):
+    """PlotFailed when a drawn artist leaves the frame of its axes once the layout is final (draw_final)."""
+    renderer = fig.canvas.get_renderer()
+    for a in artists:
+        if not a.get_visible() or not is_drawn(a.get_window_extent(renderer)):
+            continue
+        box = text_box(a, renderer) if a.get_text() else a.get_window_extent(renderer)
+        frame = a.axes.get_window_extent(renderer)
+        if box.x0 < frame.x0 or box.x1 > frame.x1 or box.y0 < frame.y0 or box.y1 > frame.y1:
+            raise PlotFailed(f"{what} beside an event leaves the frame of its axes")
+
+
+EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", "event-arrow")  # items 111-115
+
+
+def warn(settings, cfg):
+    """Three or more of items 111-115 on together stack many texts at an event; a plot whose texts need more room
+    than the margin cap (a whole data range) is skipped. The figures quoted were measured with event-number and
+    curve-count on, from the protocol."""
+    on = [key for key in EVENT_MARKS if cfg.mutators.get(key, {}).get("on")]
+    if len(on) < 3:
+        return []
+    return [f"{len(on)} of items 111-115 on together ({', '.join(on)}): the texts stacked at an event may need more "
+            f"room than the margin cap (a whole data range), and such plots are skipped (PlotFailed); measured with "
+            f"all five on: 21 of 60 plots skipped with up to 15 curves, 7 of 40 with one curve; each alone: 0 of 40"]
