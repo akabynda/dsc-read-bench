@@ -1,8 +1,8 @@
 """Item 149, proportions: the figure's width to height ratio is drawn from [A, B] and the area stays that of the look.
-A plot fails (PlotFailed) when its tight box leaves the figure or a legend is taller than its axes (font-size's check)."""
+A plot fails (PlotFailed) when its tight box leaves the figure or a legend is taller than its axes (the shared bounds check)."""
 from ..mutator import Mutator
 from ..params import FloatRange
-from .font_size import MANY_CURVES, check_fits, many_curves
+from ..fitting import MANY_CURVES, check_fits, many_curves
 
 
 def warn(settings, cfg):

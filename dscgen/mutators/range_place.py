@@ -6,7 +6,7 @@ middle and width, or when its drawn temperature axis reaches below 0 K."""
 from .._bench import generator
 from ..mutator import Mutator
 from ..params import FloatRange
-from .range_width import ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis
+from ..temperature import ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis
 
 
 def apply(scene, m):

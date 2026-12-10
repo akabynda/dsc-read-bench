@@ -15,10 +15,8 @@ from ..mutator import Mutator
 from ..params import FloatRange
 from ..scene import FINE_STEP, PlotFailed
 from ..stages import truth_of
+from ..temperature import ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis
 
-COLDEST_C = -273           # a window's left edge must be warmer (item 31's limit)
-ABSOLUTE_ZERO_C = -273.15  # the drawn temperature axis must not reach below it
-AXIS_MARGIN = 0.05         # matplotlib's default x margin: the axis reaches 5 % of the window beyond each edge
 EVENT_MIN_C = 60           # generator.draw_params: the base event at 60-300 °C, the window's middle within 10 K of it
 OFFSET_K = 10
 NARROWEST_K = 2            # generator.draw_params: the narrowest peak, FWHM at 100 K
@@ -30,21 +28,6 @@ def scale_event(p, s):
     """Scale an event's lengths drawn in the 100 K frame by s: its width and the offset of the window's middle."""
     p["width_K"] *= s
     p["window_mid_C"] = p["event_C"] + s * (p["window_mid_C"] - p["event_C"])
-
-
-def check_left_edge(scene, who):
-    w = scene.window
-    if not w.start > COLDEST_C:
-        raise PlotFailed(f"{who}: the window starts at {w.start:g} °C, not warmer than {COLDEST_C} °C "
-                         f"(middle {w.mid:g} °C, width {w.width:g} K)")
-
-
-def check_axis(scene, fig, axes, who):
-    """The drawn temperature axis must not reach below 0 K."""
-    left = min(axes["main"].get_xlim())
-    if left < scene.units.x(ABSOLUTE_ZERO_C):
-        raise PlotFailed(f"{who}: the temperature axis starts at {left:g} {scene.units.x_unit}, below 0 K "
-                         f"(window from {scene.window.start:g} °C, {scene.window.width:g} K wide)")
 
 
 def check_narrow(scene):
@@ -76,10 +59,6 @@ def apply(scene, m):
     scene.on("events_placed", lambda scene: check_left_edge(scene, "range-width"))
     scene.on("events_placed", check_narrow)
     scene.on("draw_final", lambda scene, fig, axes: check_axis(scene, fig, axes, "range-width"))
-
-
-def coldest_axis(start, width):
-    return start - AXIS_MARGIN * width
 
 
 def warn(settings, cfg):
