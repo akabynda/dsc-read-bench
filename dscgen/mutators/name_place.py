@@ -12,19 +12,16 @@ from their points fails with PlotFailed. Names right of
 the frame are moved apart here, and the title is wrapped again to fit beside them. The label sync runs at layout_done,
 once the names are final (item 99 changes them): `curve.label` is the name wherever it is drawn and "" with "none",
 and the legend lists the curves only for the legend and the letters."""
+from ..names import name_unnamed, text_box, cell, fit_title
 import numpy as np
-from matplotlib import rcParams
-from matplotlib.font_manager import FontProperties
 from matplotlib.legend_handler import HandlerBase, HandlerLine2D
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
-from .. import streams
-from ..draw import WRAP_WIDTH, wrap_title
 from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
-from ..stages import CORNERS, NAME_FORMATS, curve_names, letters
+from ..stages import CORNERS, letters
 from ..marks import start_index
 
 PLACES = ("legend", "none", "start", "end", "above", "outside right", "aside with a line", "letters")
@@ -38,17 +35,6 @@ TOLERANCE_PX = 0.5        # a name this close to the frame or another name still
 NEAR_HEIGHTS = 2.0        # a name at an end stands at most this many of its heights from its curve's point
 MANY_CURVES = 8           # warn above this many curves with names at the ends: skips measured on 8 plots per count
 SKIPS_AT_START = "8 curves 2 of 8 skipped, 10 curves 3 of 8, 12 curves 5 of 8, 15 curves 6 of 8"
-
-
-def name_unnamed(scene):
-    """Curves without a name (a lone curve: the core names only several) get one in a format of the core's rule, drawn
-    on a stream of item 98's own (its first spawned child), so that every item that names them names them alike."""
-    if all(c.name for c in scene.curves):
-        return
-    rng = streams.mutator_values(scene.key, 98).spawn(1)[0]
-    names = curve_names(NAME_FORMATS[int(rng.integers(len(NAME_FORMATS)))], len(scene.curves))
-    for c in scene.curves:
-        c.name = c.name or names[c.index]
 
 
 class LetterHandler(HandlerBase):
@@ -71,14 +57,6 @@ class LetterHandler(HandlerBase):
                     fontsize=fontsize, transform=trans)  # the middle of the sample's box, as HandlerLine2D puts it
         self.scene.texts.add("curve names", text, curve)
         return [text]
-
-
-def text_box(artist, renderer):
-    """A text's own box on the screen, display pixels, its place brought up to date first (an annotation's text moves
-    with its anchor only when it is drawn), without the line of an annotation."""
-    if hasattr(artist, "update_positions"):
-        artist.update_positions(renderer)
-    return Text.get_window_extent(artist, renderer)
 
 
 def keep_apart(scene, artist, c, up):
@@ -252,37 +230,6 @@ def check_near(fig, ends):
         box, point = text_box(a, renderer), ax.transData.transform(a.xy)[1]
         if max(box.y0 - point, point - box.y1, 0) > NEAR_HEIGHTS * box.height:
             raise PlotFailed(f"curve names: {a.get_text()!r} cannot stand near its curve")
-
-
-def cell(scene, fig):
-    """Left and right edges, display pixels, of the figure's part this plot is drawn in: the whole figure, or the
-    column of its panel."""
-    cols = scene.panels[0].grid[1] if len(scene.panels) > 1 else 1
-    col = scene.panel % cols
-    return fig.bbox.x0 + fig.bbox.width * col / cols, fig.bbox.x0 + fig.bbox.width * (col + 1) / cols
-
-
-def fit_title(scene, fig, ax, reserved):
-    """Wrap the title again (draw.wrap_title) for the axes tight_layout will leave once `reserved` pixels are kept right
-    of them: centred on the axes, it must fit within twice the distance from their centre to the nearer edge of the
-    figure (of its panel's column), and no wider than the core's wrap."""
-    spec, title = scene.spec, ax.title
-    if spec.title is None or not title.get_text():
-        return
-    renderer = fig.canvas.get_renderer()
-    lo, hi = cell(scene, fig)
-    pad = 1.08 * FontProperties(size=rcParams["font.size"]).get_size_in_points() * fig.dpi / 72  # tight_layout's
-    ybox = ax.yaxis.get_tightbbox(renderer)
-    left = lo + pad + (max(ax.bbox.x0 - ybox.x0, 0) if ybox is not None else 0)
-    centre = (left + hi - pad - reserved) / 2
-    width = min(2 * (min(centre - lo, hi - centre) - pad), WRAP_WIDTH * (hi - lo))
-
-    def width_of(text):
-        title.set_text(text)
-        return title.get_window_extent(renderer).width
-
-    title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, width))
-    scene.title_text = title.get_text()
 
 
 def check_fit(scene, fig, names, frames, apart=True):

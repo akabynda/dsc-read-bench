@@ -3,24 +3,11 @@ names it, unless another item has), is followed by a number of its curve with it
 temperature or ΔH of one of its peaks drawn at random (the right answers), one kind and one number of decimals for the
 plot. The values are drawn at the layout stage; the texts are written when drawing starts (draw_axes),
 in the plot's number style as the layout and draw stages left it, before the legend and the names are drawn."""
-from .. import streams
+from ..names import name_unnamed
 from ..mutator import Mutator
 from ..params import Choice, IntRange
-from ..stages import NAME_FORMATS, curve_names
 
 NUMBERS = ("mass", "peak temperature", "heat")
-
-
-def name_unnamed(scene):
-    """Curves without a name (a lone curve: the core names only several) get one in a format of the core's rule, drawn
-    on a stream of item 98's own (its first spawned child), so that every item that names them names them alike. The
-    same as item 98's."""
-    if all(c.name for c in scene.curves):
-        return
-    rng = streams.mutator_values(scene.key, 98).spawn(1)[0]
-    names = curve_names(NAME_FORMATS[int(rng.integers(len(NAME_FORMATS)))], len(scene.curves))
-    for c in scene.curves:
-        c.name = c.name or names[c.index]
 
 
 def rename(c, name):

@@ -3,8 +3,8 @@ on a stretch around one random event, r of its widths long and not past the ends
 grows by the second plot's size (spec.make_figure), so the plot keeps its own. The second axes is registered without
 rows: it repeats the curves (decisions.md, point 10). A figure of panels draws each panel on its cell, and another
 item may already make the figure itself (spec.make_figure): on such a plot nothing is done, and the record says why."""
+from ..zooms import drawn_events, stretch, copy_lines
 import matplotlib.pyplot as plt
-import numpy as np
 
 from ..mutator import Mutator
 from ..numbers import install
@@ -13,30 +13,6 @@ from ..params import Choice, FloatRange
 AXES = "zoom"
 SIDES = ("right", "bottom")
 MARGIN = 0.05  # of the stretch's data range above and below it, as matplotlib's margins
-
-
-def drawn_events(scene):
-    """(line, event) for every drawn event of every line of the plot: curves and their branches."""
-    return [(line, ev) for c in scene.curves for line in c.lines for ev in line.drawn_events]
-
-
-def stretch(line, ev, r):
-    """[lo, hi] in °C: r widths of the event around its place, not past the ends of the line's recording."""
-    half = r * ev.p["width_K"] / 2
-    return max(ev.center - half, float(line.T[0])), min(ev.center + half, float(line.T[-1]))
-
-
-def copy_lines(source, target, x0, x1):
-    """Every line drawn on `source` drawn again on `target` with its look, without a label; returns the y values of the
-    copies within [x0, x1] (plot units), finite ones only."""
-    ys = []
-    for h in source.get_lines():
-        x, y = (np.asarray(v, float) for v in h.get_data())
-        target.plot(x, y, color=h.get_color(), ls=h.get_linestyle(), lw=h.get_linewidth(), marker=h.get_marker(),
-                    ms=h.get_markersize(), alpha=h.get_alpha(), zorder=h.get_zorder())
-        inside = (x >= x0) & (x <= x1) & np.isfinite(y)
-        ys.append(y[inside])
-    return np.concatenate(ys) if ys else np.array([])
 
 
 def apply(scene, m):

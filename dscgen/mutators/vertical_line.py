@@ -4,6 +4,7 @@ noise-free curve (the point the label rows give) down to the temperature axis at
 
 Decoration only: the line is an artist added at draw_final, once the axis limits are final, under the curves and
 clipped to the axes, so the axis limits, the curves, the right answers and the label rows stay as they were."""
+from ..constructions import chosen_events
 from matplotlib.lines import Line2D
 
 from ..draw import event_plot_points
@@ -14,21 +15,6 @@ WHICH = ("all", "one per curve")
 LENGTHS = ("edge to edge", "curve to axis")
 LINES = {"solid": "-", "dashed": "--", "dotted": ":"}
 STYLE = {"color": "black", "lw": 0.8, "zorder": 1.9}  # under the curves (2), over the grid (1.5)
-
-
-def chosen_events(scene, m, which):
-    """(line, event) of the events to mark: every drawn event of every curve and its branches, or one random event of
-    each curve among all its lines, drawn from the mutator's stream and recorded in the curve's info as [branch,
-    event]."""
-    out = []
-    for c in scene.curves:
-        events = [(line, ev) for line in c.lines for ev in line.drawn_events]
-        if which == "one per curve" and events:
-            line, ev = events[int(m.rng.integers(len(events)))]
-            m.record("event", [line.branch, ev.index], into=c)
-            events = [(line, ev)]
-        out += events
-    return out
 
 
 def apply(scene, m):

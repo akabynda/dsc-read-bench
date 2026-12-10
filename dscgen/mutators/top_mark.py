@@ -4,6 +4,7 @@ point on the noise-free curve, the point the label rows give.
 Decoration only: the mark is an artist added at draw_final over the curves (a dash lying on a flat top would be hidden
 under the line), clipped to the axes, so the axis limits, the curves, the right answers and the label rows stay as
 they were."""
+from ..constructions import chosen_peaks
 from matplotlib.lines import Line2D
 
 from ..draw import event_plot_points
@@ -13,20 +14,6 @@ from ..params import Choice, FloatRange
 WHICH = ("all", "one per curve")
 MARKS = {"cross": "x", "plus": "+", "dash": "_"}
 STYLE = {"color": "black", "mew": 1.0, "ls": "none", "zorder": 2.1}  # over the curves (2)
-
-
-def chosen_peaks(scene, m, which):
-    """(line, event) of the peaks to mark: every drawn peak of every curve and its branches, or one random peak of each
-    curve among all its lines, drawn from the mutator's stream and recorded in the curve's info as [branch, event]."""
-    out = []
-    for c in scene.curves:
-        peaks = [(line, ev) for line in c.lines for ev in line.drawn_events if not ev.is_step]
-        if which == "one per curve" and peaks:
-            line, ev = peaks[int(m.rng.integers(len(peaks)))]
-            m.record("peak", [line.branch, ev.index], into=c)
-            peaks = [(line, ev)]
-        out += peaks
-    return out
 
 
 def apply(scene, m):

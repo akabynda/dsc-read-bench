@@ -7,6 +7,7 @@ of every axes on the main box, texts, legends, patches), then the one that needs
 axes' vertical margins grow on that side when the piece does not fit (spec.limits), before the core applies them. The
 fragment is an axes without rows (scene.add_inset): it repeats the curve (decisions.md, point 10), and the core flags
 the points it covers, which its patch hides."""
+from ..zooms import stretch
 import numpy as np
 from matplotlib.patches import Rectangle
 
@@ -29,12 +30,6 @@ def drawn_events(scene):
     on_main = {(line.curve, line.branch) for line in scene.spec.lines if line.curve is not None and line.axes == "main"}
     return [(line, ev) for c in scene.curves for line in c.lines if (c.index, line.branch) in on_main
             for ev in line.drawn_events]
-
-
-def stretch(line, ev, r):
-    """[lo, hi] in °C: r widths of the event around its place, not past the ends of the line's recording."""
-    half = r * ev.p["width_K"] / 2
-    return max(ev.center - half, float(line.T[0])), min(ev.center + half, float(line.T[-1]))
 
 
 def mark_line(grid, X, Y):

@@ -7,6 +7,7 @@ that width.
 The outline is an artist added at draw_curves under the curves; its corners join the data limits of its axes before
 the core resolves the limits, so the axes take it in whole, as on the real panel with a box (cocrystal-27-fig5), and
 the label rows follow the limits drawn. The curves and the right answers stay as they were."""
+from ..constructions import center, fwhm
 import numpy as np
 from matplotlib.patches import Ellipse, Rectangle
 
@@ -26,22 +27,7 @@ def event_width(T, dev, is_step):
     if is_step:
         span = np.ptp(dev)
         return float(span / np.max(np.abs(np.gradient(dev, T))))
-    i = int(np.argmax(size))
-    half = size[i] / 2
-    below = np.flatnonzero(size[:i] < half)
-    left = T[0] if not below.size else np.interp(half, size[below[-1]:below[-1] + 2], T[below[-1]:below[-1] + 2])
-    above = np.flatnonzero(size[i:] < half)
-    if not above.size:
-        right = T[-1]
-    else:
-        k = i + above[0]
-        right = np.interp(half, size[k - 1:k + 1][::-1], T[k - 1:k + 1][::-1])
-    return float(right - left)
-
-
-def center(ev):
-    """Where an event is: its top or its Tg, from the right answers."""
-    return ev.truth["peak_C"] if ev.truth["peak_C"] is not None else ev.truth["tg_C"]
+    return fwhm(T, size)
 
 
 def region(scene, line, ev, p1, p2):
