@@ -12,9 +12,19 @@ TEMPLATES = ("Figure {n}. DSC thermogram of {substance}.", "Fig. {n}. DSC curves
 
 
 def break_lines(text, n):
-    """The words of `text` in n lines of nearly equal length (fewer if there are fewer words)."""
+    """Exactly n nonempty lines, preferring word boundaries and preserving nonspace characters."""
     words = text.split()
-    n = max(1, min(n, len(words)))
+    characters = sum(map(len, words))
+    if n > characters:
+        raise PlotFailed(f"caption: {n} nonempty lines exceed {characters} nonspace characters")
+    if n > len(words):
+        # Keep every word boundary; split the longest remaining fragment only when needed.
+        while len(words) < n:
+            i = max(range(len(words)), key=lambda j: len(words[j]))
+            word = words[i]
+            cut = (len(word) + 1) // 2
+            words[i:i + 1] = [word[:cut], word[cut:]]
+        return words
     lines = []
     for k in range(n, 0, -1):
         target = len(" ".join(words)) / k
