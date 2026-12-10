@@ -10,9 +10,9 @@ from scipy.ndimage import gaussian_filter
 
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
+from ..scene import PlotFailed
 
 DPI = 150
-MIN_SIDE = 8  # pixels: the smallest side of the neighbour
 
 
 def _figure(nw, nh):
@@ -37,6 +37,25 @@ def spectrum_data(rng):
     return x, y + rng.normal(0, 0.01, x.size)
 
 
+def _fit_spectrum(fig, ax, nw, nh):
+    """Move axes edges inward until rendered labels and ticks fit the exact output raster."""
+    for _ in range(12):
+        fig.canvas.draw()
+        box = ax.get_tightbbox(fig.canvas.get_renderer())
+        if 0 <= box.x0 and box.x1 <= nw and 0 <= box.y0 and box.y1 <= nh:
+            return
+        # A pixel of spare room avoids cutting antialiased ink at the corrected edge.
+        left, bottom, right, top = np.maximum([1 - box.x0, 1 - box.y0, box.x1 - nw + 1,
+                                              box.y1 - nh + 1], 0)
+        x0, y0, x1, y1 = ax.bbox.extents + [left, bottom, -right, -top]
+        if x1 - x0 < 1 or y1 - y0 < 1:
+            break
+        # _figure's extra half pixel is not part of the saved raster.
+        fw, fh = fig.bbox.size
+        ax.set_position([x0 / fw, y0 / fh, (x1 - x0) / fw, (y1 - y0) / fh])
+    raise PlotFailed(f"neighbour: spectrum labels and ticks cannot fit in {nw} x {nh} pixels")
+
+
 def spectrum(rng, nw, nh):
     """The spectrum on axes of its own (2θ and intensity), a black line."""
     x, y = spectrum_data(rng)
@@ -50,6 +69,7 @@ def spectrum(rng, nw, nh):
     ax.set_xlabel("2θ (°)", fontsize=fs)
     ax.set_ylabel("Intensity (a.u.)", fontsize=fs)
     ax.tick_params(labelsize=fs * 0.9)
+    _fit_spectrum(fig, ax, nw, nh)
     return _raster(fig, nw, nh)
 
 
@@ -93,7 +113,9 @@ PICTURES = {"spectrum": spectrum, "grainy field": grain, "scheme": scheme}
 def apply(scene, m):
     kind, side, size = m.draw("picture"), m.draw("side"), m.draw("size")
     w, h = scene.image.size
-    nw, nh = (max(MIN_SIDE, round(size * w)), h) if side in ("left", "right") else (w, max(MIN_SIDE, round(size * h)))
+    nw, nh = (round(size * w), h) if side in ("left", "right") else (w, round(size * h))
+    if nw == 0 or nh == 0:
+        raise PlotFailed(f"neighbour: size {size:g} on {side} rounds to zero pixels for a {w} x {h} image")
     picture = PICTURES[kind](m.rng, nw, nh)
     pads = {"left": (nw, 0, 0, 0), "right": (0, 0, nw, 0), "top": (0, nh, 0, 0), "bottom": (0, 0, 0, nh)}[side]
     at = {"left": (0, 0), "right": (w, 0), "top": (0, 0), "bottom": (0, h)}[side]
