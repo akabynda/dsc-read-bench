@@ -4,12 +4,17 @@ adds a white margin of that width, a < 0 cuts a strip |a| wide with whatever lay
 when a point is cut away; the `inside_image` flags tell."""
 from ..mutator import Mutator
 from ..params import FloatRange
+from ..scene import PlotFailed
 
 
 def apply(scene, m):
     left, right, top, bottom = (m.draw("margin") for _ in range(4))
     w, h = scene.image.size
-    scene.image.pad(round(left * w), round(top * h), round(right * w), round(bottom * h))
+    pads = round(left * w), round(top * h), round(right * w), round(bottom * h)
+    if w + pads[0] + pads[2] < 1 or h + pads[1] + pads[3] < 1:
+        raise PlotFailed(f"page-margins: margins {(left, right, top, bottom)} leave no pixel after rounding "
+                         f"on a {w} by {h} image")
+    scene.image.pad(*pads)
 
 
 MUTATOR = Mutator(

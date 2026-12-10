@@ -6,6 +6,7 @@ from PIL import ImageDraw, ImageFont
 
 from ..mutator import Mutator
 from ..params import Choice, IntRange, Words
+from ..scene import PlotFailed
 
 TEMPLATES = ("Figure {n}. DSC thermogram of {substance}.", "Fig. {n}. DSC curves of {substance} and {substance}.")
 
@@ -34,13 +35,24 @@ def fill(template, number, substances):
 
 def apply(scene, m):
     template, number = m.draw("template"), m.draw("number")
-    substances = Words().draw(m.rng, scene.cfg.words["substances"], template.count("{substance}"))
+    words = scene.cfg.words["substances"]
+    count = template.count("{substance}")
+    substances = (Words().draw(m.rng, words, count) if count <= len(words)
+                  else [words[i] for i in m.rng.choice(len(words), count, replace=True)])
     n_lines = m.draw("lines")
     m.record("substances", substances)
     lines = break_lines(fill(template, number, substances), n_lines)
     w, h = scene.image.size
     size = max(8, round(0.03 * h))
-    font = ImageFont.truetype(font_manager.findfont("DejaVu Serif"), size)
+    font_path = font_manager.findfont("DejaVu Serif")
+    left = round(0.02 * w)
+    while True:
+        font = ImageFont.truetype(font_path, size)
+        if all(left + font.getbbox(line)[0] >= 0 and font.getbbox(line)[2] <= w - 2 * left for line in lines):
+            break
+        if size == 8:
+            raise PlotFailed("caption: the selected lines do not fit the image at an 8-pixel font")
+        size -= 1
     step = round(1.25 * size)
     band = round(len(lines) * step + size)
     scene.image.pad(bottom=band)
@@ -49,10 +61,11 @@ def apply(scene, m):
         im = im.copy()
         d = ImageDraw.Draw(im)
         for i, line in enumerate(lines):
-            d.text((round(0.02 * w), h + round(0.5 * size) + i * step), line, fill="black", font=font)
+            d.text((left, h + round(0.5 * size) + i * step), line, fill="black", font=font)
         return im
     scene.image.transform(draw, None)
     m.record("text", lines)
+    m.record("font_size", size)
 
 
 MUTATOR = Mutator(

@@ -76,7 +76,9 @@ def apply(scene, m):
         w, h = scene.image.size
         if side in ("left", "right"):
             lines = fit(words, font, col - 2 * gap, n, more)
-            scene.image.pad(left=col if side == "left" else 0, right=col if side == "right" else 0)
+            height = pad + (len(lines) - 1) * step + max(font.getbbox(line)[3] for line in lines) + pad
+            scene.image.pad(left=col if side == "left" else 0, right=col if side == "right" else 0,
+                            bottom=max(0, height - h))
             left, top = (0 if side == "left" else w), 0
         else:
             lines = fit(words, font, w - 2 * gap, n, more)

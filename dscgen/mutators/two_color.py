@@ -3,7 +3,7 @@ Pillow's grey value (0.299 R + 0.587 G + 0.114 B); the threshold lies at the sha
 of the lightest curve (I1) to that of the plot's background (I2): I1 + I0 (I2 − I1). Pixels brighter than it become
 white, the others black. No pixel moves."""
 import numpy as np
-from matplotlib.colors import to_rgb
+from matplotlib.colors import to_rgb, to_rgba
 from PIL import Image
 
 from ..mutator import Mutator
@@ -31,12 +31,42 @@ def binarize(im, level):
     return out.convert(im.mode) if out.mode != im.mode else out
 
 
+def over(color, background):
+    """Rendered RGB of an RGBA foreground over an opaque background."""
+    rgba = np.asarray(to_rgba(color))
+    return rgba[:3] * rgba[3] + np.asarray(to_rgb(background)) * (1 - rgba[3])
+
+
+def axes_background(ax):
+    """Axes face over its figure; transparent twins and strips use their containing frame's face."""
+    background = over(ax.figure.get_facecolor(), "white")
+    center = ax.bbox.get_points().mean(axis=0)
+    for candidate in ax.figure.axes:
+        if candidate is ax:
+            if ax.patch.get_visible():
+                background = over(ax.get_facecolor(), background)
+            break
+        if candidate.get_visible() and candidate.patch.get_visible() and candidate.bbox.contains(*center):
+            background = over(candidate.get_facecolor(), background)
+    return background
+
+
+def rendered_colors(scene):
+    """DSC line colors and their backgrounds, from the final artists in every panel."""
+    for panel in scene.panels:
+        for curve in panel.curves:
+            for line in curve.lines:
+                handle = line.handle
+                if handle is not None and handle.get_visible():
+                    background = axes_background(handle.axes)
+                    color = to_rgba(handle.get_color(), alpha=handle.get_alpha())
+                    yield over(color, background), background
+
+
 def apply(scene, m):
     share = m.draw("share")
-    colors = [line.color or c.color for c in scene.curves for line in c.lines]
-    spec = scene.spec
-    background = spec.facecolor or spec.rc.get("axes.facecolor", "white")
-    level = threshold(share, colors, background)
+    color, background = max(rendered_colors(scene), key=lambda pair: brightness(pair[0]))
+    level = threshold(share, [color], background)
     m.record("threshold", float(level))
     scene.image.transform(lambda im: binarize(im, level), None)
 
