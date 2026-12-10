@@ -7,10 +7,10 @@ lower on cooling. Marks take the colour of their line. The core records every ma
 no words of their own to a line marked here; lines already marked by another drawing hook are left as they are."""
 import numpy as np
 
-from ..marks import mark_direction, register_direction_mark
+from ..marks import mark_direction, place_direction_words, register_direction_mark
 from ..mutator import Mutator
 from ..params import Choice
-from ..texts import text_at_curve
+from ..texts import _inverted, text_at_curve
 
 KINDS = ("word", "arrow beside", "head on curve", "word and arrow beside")
 AT = (0.05, 0.95)     # an arrow's place: a share of its line's points, drawn uniformly
@@ -30,7 +30,7 @@ def arrow_beside(scene, ax, line, at):
     i = int(round(at * (len(x) - 1)))
     half = ARROW_SHARE * (x[-1] - x[0]) / 2
     under = (np.abs(x - x[i]) <= half) & np.isfinite(y)
-    inverted = line.axes_name == "main" and scene.spec.limits["y"].inverted  # above on the screen is lower
+    inverted = _inverted(scene, line.axes_name, "y")  # above on the screen is the lowest printed value when inverted
     lifted = y.astype(float)
     if under.any():
         lifted[i] = np.min(y[under]) if inverted else np.max(y[under])
@@ -51,6 +51,7 @@ def head_on_curve(ax, line, at):
 def apply(scene, m):
     kind = m.draw("kind")
     words = {"heating": m.draw("heating"), "cooling": m.draw("cooling")}
+    placed_words = []
 
     def place(scene, fig, axes):
         for line in drawn_lines(scene):
@@ -60,6 +61,7 @@ def apply(scene, m):
             if kind in ("word", "word and arrow beside"):
                 word = words[line.direction]
                 artist = text_at_curve(scene, line, word, "start", group="other", color=line.color)
+                placed_words.append((line, artist))
                 register_direction_mark(scene, line, artist)
                 m.record("word", word, into=line)
             if kind != "word":
@@ -71,6 +73,8 @@ def apply(scene, m):
                 register_direction_mark(scene, line, artist)
                 m.record("arrow_at", at, into=line)
     scene.on("draw_curves", place)
+    scene.on("draw_labels", lambda scene, fig, axes: scene.on(
+        "draw_final", lambda scene, fig, axes: place_direction_words(scene, fig, placed_words)))
 
 
 MUTATOR = Mutator(
