@@ -38,8 +38,7 @@ def _boxes(scene, m):
     scene.on("draw_labels", lambda scene, fig, axes: scene.on("draw_final", grab))
 
 
-LOCAL = [Mutator(9301, "test-loop-boxes", "draw", {}, _boxes),
-         Mutator(116, "direction-arrow", "draw", {}, lambda scene, m: None)]  # stands for item 116, marking nothing
+LOCAL = [Mutator(9301, "test-loop-boxes", "draw", {}, _boxes)]
 
 
 @contextlib.contextmanager
@@ -246,22 +245,39 @@ def test_each_line_is_marked_by_its_word_outside_the_loop():
                 assert {t.get_color() for t in s.texts.artists("other", curve=c.index)} == {c.color}
         assert n >= 16
         for seed in range(3):  # item 116 applied marks every line instead
-            s = make_plot(cfg.set("direction-arrow", on=True), seed)
-            assert s.info["words"] == [] and all(KEY not in c.info for c in s.curves)
+            s = make_plot(cfg.set("direction-arrow", on=True, kind="word", heating="heating", cooling="cooling"), seed)
+            words = s.texts.artists("other")
+            lines = [line for c in s.curves for line in c.lines]
+            assert len(s.info["words"]) == len(words) == len(lines)
+            marked = []
+            for line in lines:
+                (word,) = line.direction_marks
+                assert word in words and word.get_text() == line.direction
+                assert s.texts.owner(word) == (line.index, None)
+                assert line.info["direction-arrow"]["word"] == [word.get_text()]
+                assert "mark" not in line.info.get(KEY, {})
+                marked.append(word)
+            assert len(set(marked)) == len(lines)
 
 
-def test_a_curve_marked_by_item_36_is_not_marked_again():
+def test_item_37_owns_both_loop_marks_when_item_36_sets_directions():
     cfg = cfg_with(["cooling", "curve-count"]).set("cooling", scope=["per curve"]).set("curve-count", count=[2, 3])
     mixed = 0
     for seed in range(10):
         s = make_plot(cfg, seed)
+        mixed += len({c.direction for c in s.curves}) > 1
         for c in s.curves:
-            words = [t.get_text() for t in s.texts.artists("other", curve=c.index)]
-            if "mark" in c.info.get("cooling", {}):
-                mixed += 1
-                assert words == [c.branches[0].direction]
-            else:
-                assert sorted(words) == ["cooling", "heating"]
+            words = s.texts.artists("other", curve=c.index)
+            assert len(words) == 2 and sorted(word.get_text() for word in words) == ["cooling", "heating"]
+            marked = []
+            for line in c.lines:
+                (word,) = line.direction_marks
+                assert word in words and word.get_text() == line.direction
+                assert s.texts.owner(word) == (line.index, None)
+                assert line.info[KEY]["mark"] == ["word"]
+                assert "mark" not in line.info.get("cooling", {})
+                marked.append(word)
+            assert set(marked) == set(words)
     assert mixed
 
 

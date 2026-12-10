@@ -45,6 +45,15 @@ def _recolor(scene, m):
     scene.on("draw_final", lambda scene, fig, axes: [t.set_color("#ff00ff") for ax in axes.values() for t in ax.texts])
 
 
+def _hide_direction_marks(scene, m):
+    """Hide registered marks after layout, keeping the geometry for a comparison of the words' pixels."""
+    def hide(scene, fig, axes):
+        for c in scene.curves:
+            for artist in c.direction_marks:
+                artist.set_visible(False)
+    scene.on("draw_final", hide)
+
+
 def _no_direction_in_title(scene, m):
     scene.spec.title.override = "DSC of the sample"
 
@@ -70,7 +79,7 @@ LOCAL = [Mutator(9201, "test-texts", "draw", {}, _texts),
          Mutator(9203, "test-lean", "events", {}, _lean),
          Mutator(9204, "test-recolor", "draw", {}, _recolor),
          Mutator(9205, "test-wrap", "events", {}, _wrap),
-         Mutator(116, "direction-arrow", "draw", {}, lambda scene, m: None)]  # stands for item 116, marking nothing
+         Mutator(9206, "test-hide-direction-marks", "draw", {}, _hide_direction_marks)]
 
 
 @contextlib.contextmanager
@@ -199,14 +208,30 @@ def test_curves_are_marked_when_the_title_does_not_tell():
             assert text == c.direction and x == (c.x[0] if c.direction == "heating" else c.x[-1])
 
 
-def test_marks_are_drawn_in_the_image_unless_item_116_marks():
-    """The same plot with the word and with item 116 applied (which then marks instead): the images differ only
-    inside the word's box."""
+def test_registered_marks_are_drawn_and_item_116_takes_ownership():
+    """Registered cooling words account for the ink in their boxes; real item 116 supplies its own registered words
+    without a second mark from cooling."""
     with local(cfg_with(scope=["per curve"], more=["curve-count"]).set("curve-count", count=[2, 2])) as cfg:
         for seed in range(3):
-            s, other = make_plot(cfg, seed), make_plot(cfg.set("direction-arrow", on=True), seed)
-            assert other.info["texts"] == [] and all("cooling" not in c.info for c in other.curves)
-            a, b = (np.asarray(Image.open(io.BytesIO(x.output)).convert("RGB"), int) for x in (s, other))
+            s = make_plot(cfg, seed)
+            hidden = make_plot(cfg.set("test-hide-direction-marks", on=True), seed)
+            other = make_plot(cfg.set("direction-arrow", on=True, kind="word", heating="Heating", cooling="Cooling"),
+                              seed)
+            for picture in (s, other):
+                words = picture.texts.artists("other")
+                assert len(words) == len(picture.curves) == 2
+                for c in picture.curves:
+                    (word,) = c.direction_marks
+                    assert word in words and word.axes is c.handle.axes
+                    assert picture.texts.owner(word) == (c.index, None)
+                    if picture is s:
+                        assert word.get_text() == c.direction and c.info["cooling"]["mark"] == ["word"]
+                    else:
+                        assert word.get_text() == c.direction.capitalize()
+                        assert c.info["direction-arrow"]["word"] == [word.get_text()]
+                        assert "mark" not in c.info.get("cooling", {})
+            assert all(not word.get_visible() for c in hidden.curves for word in c.direction_marks)
+            a, b = (np.asarray(Image.open(io.BytesIO(x.output)).convert("RGB"), int) for x in (s, hidden))
             rows, cols = np.nonzero(np.abs(a - b).sum(axis=2))
             inside = np.zeros(rows.size, bool)
             for *_, (x0, y0, x1, y1) in s.info["texts"]:
