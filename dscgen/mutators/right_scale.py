@@ -2,8 +2,8 @@
 main axes, on its box), so their label rows carry axis = right and that axes' limits and box. Their number is drawn
 from the interval [A, B] cut to n - 1 for n curves ([min(A, n - 1), min(B, n - 1)]). Its limits put those
 curves, all of their lines together, in a share of the frame's height at a place in it: from place·(1 − share) to
-place·(1 − share) + share of the height from the bottom, wholly inside the frame. Its label is the left one's text as
-drawn. With one curve there is no right scale.
+place·(1 − share) + share of the height from the bottom, wholly inside the frame. Its label keeps the left one's name and unit,
+without its exo note. With one curve there is no right scale.
 
 Other scales already on the right are found in the axes registry (scene.axes): every axes on the main box, the main
 one included, whose vertical axis shows numbers or a label right of the frame. This scale then stands beyond them, its
