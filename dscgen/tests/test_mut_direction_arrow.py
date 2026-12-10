@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from dscgen import MUTATORS, ConfigError, load, make_plot
+from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
 from dscgen.marks import start_index
 
 from .helpers import with_test_mutators
@@ -29,8 +29,14 @@ def arrows(s):
 
 def test_a_word_at_the_start_of_every_curve_and_branch():
     with with_test_mutators() as cfg:
-        for seed in range(5):
-            s = make_plot(loops(cfg, "word"), seed)
+        made = 0
+        for seed in range(10):
+            try:
+                s = make_plot(loops(cfg, "word"), seed)
+            except PlotFailed as error:
+                assert "a direction word cannot fit near its line's start" in str(error)
+                continue
+            made += 1
             lines, words = lines_of(s), s.texts.artists("other")
             assert len(lines) == len(words) == 2 * len(s.curves) and not arrows(s)
             v = s.runs[MUT].values
@@ -40,13 +46,21 @@ def test_a_word_at_the_start_of_every_curve_and_branch():
                 assert t.xy == (line.x[i], line.y[i]) and t.get_color() == line.color
                 assert s.texts.owner(t) == (line.index, None) and line.info[MUT]["word"] == [t.get_text()]
                 assert t.get_ha() == ("left" if line.direction == "heating" else "right")  # it runs inward
+        assert made >= 7  # three crowded branch pairs have no clear position near their starts
 
 
 @pytest.mark.parametrize("kind", ["arrow beside", "head on curve", "word and arrow beside"])
 def test_arrows_point_the_way_of_recording(kind):
     with with_test_mutators() as cfg:
-        for seed in range(4):
-            s = make_plot(loops(cfg, kind), seed)
+        has_word = kind.startswith("word")
+        made = 0
+        for seed in range(10 if has_word else 4):
+            try:
+                s = make_plot(loops(cfg, kind), seed)
+            except PlotFailed as error:
+                assert has_word and "a direction word cannot fit near its line's start" in str(error)
+                continue
+            made += 1
             lines, drawn = lines_of(s), arrows(s)
             assert len(drawn) == len(lines)
             assert len(s.texts.artists("other")) == (len(lines) if kind.startswith("word") else 0)
@@ -64,6 +78,7 @@ def test_arrows_point_the_way_of_recording(kind):
                     assert hy == ty and (hx + tx) / 2 == pytest.approx(line.x[i])
                     under = np.abs(line.x - line.x[i]) <= abs(hx - tx) / 2 + 1e-9
                     assert hy == np.nanmax(line.y[under])
+        assert made >= (7 if has_word else 4)
 
 
 def test_arrows_beside_stay_above_on_an_inverted_axis():
@@ -81,11 +96,18 @@ def test_arrows_beside_stay_above_on_an_inverted_axis():
 def test_item_36_adds_no_words_when_this_item_marks():
     cfg = load().only([MUT, "cooling", "curve-count"]).set("cooling", scope=["per curve"]).set(MUT, kind=["word"])
     cfg = cfg.set("curve-count", count=[2, 3])
-    for seed in range(4):
-        s = make_plot(cfg, seed)
+    made = 0
+    for seed in range(10):
+        try:
+            s = make_plot(cfg, seed)
+        except PlotFailed as error:
+            assert "a direction word cannot fit near its line's start" in str(error)
+            continue
+        made += 1
         assert all("cooling" not in c.info for c in s.curves)
         assert [t.get_text() in WORDS[c.direction] for c, t in zip(s.curves, s.texts.artists("other"))] == \
             [True] * len(s.curves)
+    assert made >= 9
 
 
 def test_limits():
