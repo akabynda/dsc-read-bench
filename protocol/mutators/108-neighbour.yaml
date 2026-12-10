@@ -8,4 +8,5 @@ neighbour:   # item 108, image stage (step neighbour)
   side: [left, right, top, bottom]
   # Size in shares of the plot's width (left, right) or height (top, bottom). Pictures: 0.71 (a 500 px picture beside
   # a 700 px plot) and 0.76 (340 of 450 px).
+  # Rounded to pixels without a minimum clamp; zero pixels or spectrum labels that cannot fit raise PlotFailed.
   size: [0.4, 0.8]
