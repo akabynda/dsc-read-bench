@@ -228,6 +228,8 @@ def _find_corner(scene, inset, size, grid, corners, order, fixed, densities, pix
     fig, main = inset.figure, scene.axes["main"]
     fig.set_dpi(densities[0])
     parts = _measure_inset(scene, inset, main, size, densities)
+    # Only the inset moves during this search. Parent transforms and label styles stay fixed.
+    measured = {}
     offsets = [(0, 0)]
     # Only use a larger inset margin after exhausting the original four corners.
     steps = [v for v in (0, 0.02, 0.05, 0.1, 0.15, 0.2) if v <= 0.5 - size - EDGE]
@@ -255,7 +257,8 @@ def _find_corner(scene, inset, size, grid, corners, order, fixed, densities, pix
                              if a not in (inset.xaxis.label, inset.yaxis.label)]
                     hits = sum(any(p.intersects_bbox(b, filled=False) for p in paths) for b in ticks)
             else:
-                if hasattr(scene.texts, "event_options") and fit_formats(scene, fig, [*fixed, *boxes]) is not None:
+                if hasattr(scene.texts, "event_options") and fit_formats(
+                        scene, fig, [*fixed, *boxes], measured=measured) is not None:
                     continue
                 if best is None or hits < best[1]:
                     best = score, hits, side, corner, bounds, places, scores

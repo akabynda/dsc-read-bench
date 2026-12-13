@@ -209,7 +209,7 @@ def _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget=1
                 break
 
 
-def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget):
+def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget, measured):
     """Rebuild the stack from its first offset after a change of spelling or rotation, preserving arrow clearance."""
     shifts = scene.texts._event_shifts
     owners = [scene.texts.owner_detail(a) for a in labels]
@@ -219,7 +219,13 @@ def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget):
             x, y = a.xyann
             a.xyann = x, starts.setdefault(owner, y - shifts.pop(a, 0))
     dpi = scene.panels[0].spec.dpi
-    boxes = _boxes(fig, dpi, labels)
+    if measured is None:
+        boxes = _boxes(fig, dpi, labels)
+    else:
+        key = frame, fig.dpi, dpi, tuple((a, a.xyann, a.get_text(), a.get_rotation()) for a in labels)
+        if key not in measured:
+            measured[key] = _boxes(fig, dpi, labels)
+        boxes = measured[key].copy()  # Shifts below must not change the stored extents.
     if _fits(boxes, frame, gap, obstacles):
         return True
     blocked = [[(y, top) for x, y, end, top in obstacles if l < end and x < r] for l, _, r, _ in boxes]
@@ -262,7 +268,7 @@ def _alternatives(scene):
             yield [options[i] for i in changes]
 
 
-def fit_formats(scene, fig, obstacles):
+def fit_formats(scene, fig, obstacles, *, measured=None):
     """Commit a complete panel placement, or leave all labels as they were and report the failed search."""
     renderer = fig.canvas.get_renderer()
     frames = {}
@@ -280,7 +286,7 @@ def fit_formats(scene, fig, obstacles):
     for attempt, changes in enumerate(_alternatives(scene), 1):
         budget = retry_budget if changes else 10000
         for frame, labels in frames.items():
-            if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget):
+            if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget, measured):
                 break
         else:
             for run, key, targets, original, alternate in changes:
