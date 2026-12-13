@@ -7,11 +7,11 @@ import numpy as np
 from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.legend import Legend
 from matplotlib.patches import Rectangle
-from matplotlib.text import Text
+from matplotlib.text import Annotation, Text
 from matplotlib.transforms import Affine2D, Bbox
 
 from .scene import PlotFailed
-from .texts import CORNERS, is_drawn, text_box
+from .texts import CORNERS, STACK_GAP_PT, is_drawn, text_box
 
 
 def _local(artist, shift):
@@ -336,11 +336,91 @@ def _check(scenes, fig, moved):
         active = [a for a in active if a.bounds[0] + a.bounds[2] > mark.bounds[0]]
         for other in active:
             if point := _contact(mark, other):
-                if _move_corner(scenes, marks, (mark, other), moved, renderer):
-                    return False
+                if moved is not None and _move_corner(scenes, marks, (mark, other), moved, renderer):
+                    return None
                 raise PlotFailed(f"text collision at {fig.dpi:g} dpi {point} px: {mark.name} and {other.name}")
         active.append(mark)
-    return True
+    return marks
+
+
+def _event_moves(scenes, fig, checks):
+    """Try one outward move within a font size, only from the original offset of items 79–82."""
+    registered = {a: s.texts for s in scenes if getattr(s.texts, "event_anchors", None)
+                  for a in s.texts.artists("event texts") if isinstance(a, Annotation) and a.xycoords == "data"}
+    if not registered:
+        return {}
+    from .event_texts import ANCHOR_GAP_PT
+
+    checks = {density: {m.artist: m for m in group} for density, group in checks.items()}
+    dpi = fig.dpi  # the last check was at export resolution
+    labels = [a for a in registered if all(a in group for group in checks.values())]
+    candidates = [i for i, a in enumerate(labels) if a.get_bbox_patch() is None and a.get_alpha() != 0
+                  and a.anncoords == "offset points" and abs(a.xyann[1]) == ANCHOR_GAP_PT]
+    if not candidates:
+        return {}
+
+    # Reuse the checked boxes at both densities, including direction words, legends and inset numbers.
+    bounds = np.array([[group[a].box.extents * (dpi / density) for a in labels]
+                       for density, group in checks.items()])
+    centers = (bounds[:, :, :2] + bounds[:, :, 2:]) / 2
+    boxes = np.column_stack((bounds.min(axis=0)[:, :2], bounds.max(axis=0)[:, 2:]))
+    moving = set(labels)
+    walls = [m.box.extents * (dpi / density) for density, group in checks.items()
+             for a, m in group.items() if a not in moving]
+    canvas = RendererAgg(*fig.bbox.size, dpi)
+    renderer = fig.canvas.get_renderer()
+    for scene in scenes:
+        for name, ax in scene.axes.items():
+            if not ax.get_visible():
+                continue
+            if name in ("inset", "inset-other", "zoom-fragment"):
+                walls.append(ax.bbox.extents)
+            walls.extend(child.bbox.extents for child in ax.child_axes
+                         if child not in scene.axes.values() and child.get_visible() and child.patch.get_visible())
+            for a in ax.texts:
+                if getattr(a, "arrow_patch", None) is not None and a.get_visible():
+                    walls.append(a.get_window_extent(renderer).padded(dpi / 72).extents)
+            for line in ax.lines:  # includes the drawn markers and leaders
+                if line.get_visible():
+                    line.draw(canvas)
+                    if line.get_transform() is fig.transFigure:  # keep the whole box off direction leaders
+                        walls.append(line.get_window_extent(renderer).padded(line.get_linewidth() * dpi / 144).extents)
+    curves = np.asarray(canvas.buffer_rgba())[::-1, :, 3]
+    height, width = curves.shape
+    anchors = np.array([a.axes.transData.transform(a.xy) for a in labels])
+    gap = STACK_GAP_PT * dpi / 72
+    moves = {}
+    obstacles = [*boxes, *walls]
+    for i in candidates:
+        a = labels[i]
+        mark = checks[dpi][a]
+        x, y, w, h = mark.bounds
+        if x < 0 or y < 0 or x + w > width or y + h > height:
+            continue
+        ink = mark.masks[0]
+        if not ((ink >= 128) & (curves[y:y+h, x:x+w] >= 128)).any():
+            continue
+        left, low, right, high = boxes[i]
+        # Direction words also need their 2 pt clearance beside the label.
+        near = [(b, t) for j, (l, b, r, t) in enumerate(obstacles)
+                if j != i and l <= right + gap and left <= r + gap]
+        rows, cols = np.nonzero(ink)
+        direction = 1 if a.xyann[1] > 0 else -1
+        for step in range(1, int(a.get_fontsize() * dpi / 72) + 1):
+            dy = direction * step
+            if y + dy < 0 or y + h + dy > height or low + dy < a.axes.bbox.y0 or high + dy > a.axes.bbox.y1:
+                break
+            if any(low + dy < t + gap and high + dy > b - gap for b, t in near):
+                break
+            if curves[y + dy + rows, x + cols].any():
+                continue
+            distance = ((anchors - centers[:, i, None] - [0, dy]) ** 2).sum(axis=2)
+            if np.any(distance < distance[:, i, None]):
+                continue
+            boxes[i, [1, 3]] += dy
+            moves[a] = registered[a], a.xyann, dy * 72 / dpi
+            break
+    return moves
 
 
 def check_readability(scenes, fig, dpi):
@@ -349,11 +429,28 @@ def check_readability(scenes, fig, dpi):
     moved = set()
     try:
         while True:
+            checks = {}
             for density in dict.fromkeys((old, dpi)):
                 fig.set_dpi(density)
-                if not _check(scenes, fig, moved):
+                checks[density] = _check(scenes, fig, moved)
+                if checks[density] is None:
                     break  # after moving a block, verify both resolutions again
             else:
-                return
+                break
+        moves = _event_moves(scenes, fig, checks)
+        if not moves:
+            return
+        for a, (_, (x, y), shift) in moves.items():
+            a.xyann = x, y + shift
+        try:
+            for density in checks:
+                fig.set_dpi(density)
+                _check(scenes, fig, None)
+        except PlotFailed:
+            for a, (_, pos, _) in moves.items():
+                a.xyann = pos
+        else:
+            for a, (texts, _, shift) in moves.items():
+                texts._event_shifts[a] = texts._event_shifts.get(a, 0) + shift
     finally:
         fig.set_dpi(old)
