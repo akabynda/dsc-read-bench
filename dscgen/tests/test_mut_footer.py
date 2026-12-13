@@ -4,9 +4,9 @@ import io
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageFont
 
-from dscgen import ConfigError, generate, load, make_plot
+from dscgen import MUTATORS, ConfigError, generate, labels, load, make_plot, visibility, visibility_raster
 
 from .helpers import with_test_mutators
 
@@ -58,7 +58,7 @@ def check_labels(out, n):
             assert (r[f"{kind}_inside_image"] == "True") == (0 <= x < w and 0 <= y < h), (r["seed"], kind)
     return rows
 
-from dscgen.mutators.footer import TEXTS, fill
+from dscgen.mutators.footer import TEXTS, fill, strip
 
 
 def cfg_with(**settings):
@@ -81,8 +81,38 @@ def test_each_edge_gets_a_strip_and_the_plot_is_untouched():
         assert s.image.size == (w + t * (("left" in edges) + ("right" in edges)), h + t * ("bottom" in edges))
         a = np.asarray(Image.open(io.BytesIO(s.output)).convert("RGBA"))
         b = np.asarray(Image.open(io.BytesIO(base.output)).convert("RGBA"))
+        assert np.all(a[..., 3] == 255)
         assert np.array_equal(a[dy:dy + h, dx:dx + w], b)
         assert np.allclose(s.image.xy, base.image.xy + (dx, dy))
+
+
+def test_footer_preserves_numeric_targets():
+    cfg = load()
+    base = make_plot(cfg.only(()), 6686)
+    printed = make_plot(cfg.only("footer"), 6686)
+    assert printed.png == base.png
+    columns = labels.columns(MUTATORS)
+    before, = labels.rows(base, "base.png", columns)
+    after, = labels.rows(printed, "printed.png", columns)
+    assert before["image_route"] == after["image_route"] == "numeric"
+    assert all(before[key] == after[key] for key in labels.MASK_COLUMNS)
+    expected = visibility.available_targets(before)
+    dx = thickness(base.image.size) if "left" in printed.runs["footer"].values["edges"][0] else 0
+    for key in ("left", "right", "peak"):
+        x, y = expected[key]
+        expected[key] = (x + dx, y)
+    assert visibility.available_targets(after) == expected
+
+
+def test_footer_preserves_transparency_in_the_plot():
+    image = Image.new("RGBA", (120, 80), "white")
+    image.putpixel((20, 20), (23, 45, 67, 0))
+    printed = strip(image, "bottom", 24, "Pyris", ImageFont.load_default(size=14), "left")
+    assert printed.getpixel((20, 20)) == (23, 45, 67, 0)
+    assert printed.getchannel("A").histogram()[255] == image.width * image.height - 1
+    buf = io.BytesIO()
+    printed.save(buf, "PNG")
+    assert visibility_raster._rgb(buf.getvalue()) is None
 
 
 def test_the_number_of_edges_is_drawn_and_limited_by_the_edges_allowed():
