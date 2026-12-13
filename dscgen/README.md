@@ -14,11 +14,13 @@ if __name__ == "__main__":                                # needed for worker pr
 ```
 
 - `load(*paths)`: the protocol, then each YAML file given as overrides.
-- A config is a value: `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config; every value is checked against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains; `check(sample=0, first_seed=0)` lists what is on and warnings on values known not to work, and with `sample` > 0 makes that many plots in memory and reports the share skipped by `PlotFailed`, their first reasons and the time per plot; `save(path)`, `on_keys()`.
+- A config is a value. `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config and check every value against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains, `on_keys()` lists enabled mutators and `save(path)` writes the config.
+- `cfg.check(sample=0, first_seed=0)` lists enabled mutators, values and domains. Warnings consider only enabled mutators with `p > 0`. Entries with `p = 0` still appear as `NEVER APPLIED`. When at least three event mark mutators (items 79–83) are enabled with `p > 0`, the check gives one warning about space for labels. Which labels appear depends on the event type. For example, only peaks have heat labels.
+- To estimate the overall skip rate for your settings, use `cfg.check(sample=50, first_seed=1000)`. This dry run makes 50 plots in memory from seed 1000 and reports the share skipped by `PlotFailed` across all causes, example reasons and the time per plot.
 - `MUTATORS`: key → mutator (`number`, `stage`, `params`, `describe()`), for scripts that enumerate combinations.
 - `generate(cfg, n, first_seed, out_dir, workers)`: seeds `first_seed … first_seed + n − 1` into a new or empty folder; seeds are 0 … 2³² − 1 (numpy would mix up larger ones). `make_plot(cfg, seed)`: one plot in memory.
 - `PlotFailed`: raised for a plot that cannot be made with its drawn values (events that do not fit the window, or by a mutator). `generate` skips such a plot; any other exception stops the run, and so does a run in which every plot fails.
-- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG] [--sample 50]`, `… protocol` (the whole protocol, comments included, as one YAML file).
+- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG] [--sample 50] [--first-seed 1000]`, `… protocol` (the whole protocol, comments included, as one YAML file).
 
 To enumerate combinations of a chosen list, reuse one config and the same seeds. This example makes eight datasets;
 the number of datasets doubles for every additional switch. Intervals are sampled within each dataset.
@@ -189,6 +191,12 @@ along the projected stroke, recording limits, line breaks, clipping, covers and 
 for each quantity. A missing tangent contact or interrupted slope needs review even when the baseline
 intercept remains in frame. A peak can still be assessed on a connected stroke around the summit.
 After a reduction and enlargement, column counts and text extents use the reduced dimensions.
+For `dH`, a calibrated peak needs an unambiguous printed scan rate and, for mW, a sample mass in mg.
+The numerical fields of the title or the corresponding mass and rate labels (items 86 and 87)
+must show the values with their units, without rounding away any digits of the parameters.
+Each necessary extra label must match the format drawn for that plot. The raster check
+replays the image without its letters, keeping its backing in place.
+Numbers or units in a sample name do not establish calibration.
 This checks stroke survival and text presence. It cannot certify that digits are legible,
 that overlapping events can be separated or that a human can recover each value to a given precision.
 
@@ -241,7 +249,7 @@ masking. Equal x or a shared pixel column leaves the order unresolved.
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
-| `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0; empty for a point the event has not. The boxes are measured after the final layout, their corners kept as points named `cover_tl_k` … `cover_bl_k` that the image stage moves with the others, and the flag is judged on the final image, as `inside_box` is |
+| `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0. Empty for a point the event lacks. The renderer measures the boxes at the PNG export DPI after the final layout. The image stage moves their corners (`cover_tl_k` … `cover_bl_k`) with the other points. Like `inside_box`, the flag is judged on the final image. |
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |
@@ -253,7 +261,7 @@ Pixels: origin at the image's top-left corner, y down, continuous; a point at fi
 
 ## Adding a mutator
 
-Add `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply, _stream_id=s)`, optional `check`, `warn`, `columns`, `order`, `image_step`, `shared`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. Choose an unused nonnegative integer for `s` and keep it fixed for that key across changes of item number. Update the registry count in `test_config.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
+Add `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply, _stream_id=s)`, optional `check`, `warn`, `columns`, `order`, `image_step`, `shared`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. Choose an unused nonnegative integer for `s` and keep it fixed for that key across changes of item number. Update the expected registry size and item ranges in `test_config.py` and `test_transitions.py`. Run the [chain order check](TRANSITIONS.md). The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
 
 Mutators import shared functions from the core, not from other mutators: `shapes.py` has peak roots and widths,
 `temperature.py` checks physical temperature limits, `fitting.py` checks figure bounds, `constructions.py` selects

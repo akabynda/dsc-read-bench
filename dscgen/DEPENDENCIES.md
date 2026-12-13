@@ -93,6 +93,43 @@ A row applies only when both operations act on the same resource. It never requi
   arrow and the ink of labels drawn before its opaque background at both resolutions.
 - Image steps transform the figure and all panels' points. JPEG encoding follows the image calls.
 
+## Event label placement
+
+Items 079–082 preserve curve, branch, anchor, side and stack order. Stacks start 4 pt from the
+anchor or the far end of a vertical peak arrow on that side. Margins can grow. Zooms trigger
+refitting. At layout and export dpi, styled and rotated boxes include frames and need 2 pt
+vertically where they overlap in x. Fixed text, legends with borders and insets with numbers
+and titles reserve space.
+
+Item 072 sets the final `inside` position at `draw_final` and `below` at `draw_layout`.
+For `outside right`, `draw_axes` sets the anchor. With additional axes, a nested `draw_layout`
+can shift it beyond the scales. Event labels and direction words use the visible legend's
+resulting box at both resolutions.
+
+Quick orders minimise the number of labels nearer another labelled event than their own, then
+total movement. If none fits, [`_column_overflow`](event_layout.py) skips the longer search
+when labels crossing a common x, including gaps, exceed the height available above or below
+a required edge. This rejects only that combination of format, frame and obstacles.
+Each frame allows 10,000 neighbouring orders for the drawn format and 10,000 across alternatives.
+The fit tries the fewest permitted rotation (079–081) and spelling (081) changes per panel.
+Runs record effective values and `layout_changes`.
+
+If all formats fail with the legend fixed, a panel with only the main axes and no applied 072
+may retry quick orders with an automatic legend. Its centre stays in the original quadrant.
+Item 067 suppresses duplicate letter samples at `layout_done`. Item 070 sets the heading at
+`draw_axes`. The core then builds the legend. During `draw_curves`, 070 registers the heading
+and 084 draws any direction arrows. Samples and heading move with the legend. Letters at curve
+ends stay fixed. At both resolutions the legend border plus one pixel must stay inside the frame,
+avoid paths from labels to anchors and clear fixed marks, labels and arrows from 083 and 084 by
+4 pt. Direction words and [readability checks](readability.py) keep the moved legend fixed.
+Failure to fit raises `PlotFailed`.
+
+After both readability checks, an unframed label still at a 4 pt vertical offset can move outward
+if its glyph and a stroke or marker each cover at least half the same export pixel. It takes the
+first whole-pixel step up to one font size that removes shared ink, preserves clearances and keeps
+its anchor among the nearest to the label centre at both resolutions. Otherwise it stays put.
+If either recheck fails, all these shifts are undone before image filtering.
+
 ## Checked operations
 
 | Before | After | Resource |
@@ -247,6 +284,34 @@ A row applies only when both operations act on the same resource. It never requi
 | inset-other.draw_final | event-heat.draw_curves.draw_final | Other inset footprint |
 | inset-other.draw_final | event-word.draw_curves.draw_final | Other inset footprint |
 | inset-other.draw_final | event-letter.draw_curves.draw_final | Other inset footprint |
+| name-place.layout_done | event-temperature.draw_curves.draw_final | Letter samples that move with the automatic legend |
+| name-place.layout_done | event-heat.draw_curves.draw_final | Letter samples that move with the automatic legend |
+| name-place.layout_done | event-word.draw_curves.draw_final | Letter samples that move with the automatic legend |
+| name-place.layout_done | event-letter.draw_curves.draw_final | Letter samples that move with the automatic legend |
+| names-heading.draw_curves | event-temperature.draw_curves.draw_final | Registered heading that moves with the automatic legend |
+| names-heading.draw_curves | event-heat.draw_curves.draw_final | Registered heading that moves with the automatic legend |
+| names-heading.draw_curves | event-word.draw_curves.draw_final | Registered heading that moves with the automatic legend |
+| names-heading.draw_curves | event-letter.draw_curves.draw_final | Registered heading that moves with the automatic legend |
+| direction-arrow.draw_curves | event-temperature.draw_curves.draw_final | Fixed direction arrows to clear when moving the automatic legend |
+| direction-arrow.draw_curves | event-heat.draw_curves.draw_final | Fixed direction arrows to clear when moving the automatic legend |
+| direction-arrow.draw_curves | event-word.draw_curves.draw_final | Fixed direction arrows to clear when moving the automatic legend |
+| direction-arrow.draw_curves | event-letter.draw_curves.draw_final | Fixed direction arrows to clear when moving the automatic legend |
+| legend-place.draw_final | event-temperature.draw_curves.draw_final | Inside legend after fitting its columns |
+| legend-place.draw_final | event-heat.draw_curves.draw_final | Inside legend after fitting its columns |
+| legend-place.draw_final | event-word.draw_curves.draw_final | Inside legend after fitting its columns |
+| legend-place.draw_final | event-letter.draw_curves.draw_final | Inside legend after fitting its columns |
+| legend-place.draw_layout | event-temperature.draw_curves.draw_final | Legend below the panel after label spacing |
+| legend-place.draw_layout | event-heat.draw_curves.draw_final | Legend below the panel after label spacing |
+| legend-place.draw_layout | event-word.draw_curves.draw_final | Legend below the panel after label spacing |
+| legend-place.draw_layout | event-letter.draw_curves.draw_final | Legend below the panel after label spacing |
+| legend-place.draw_axes | event-temperature.draw_curves.draw_final | Outside right anchor when no scale adjustment follows |
+| legend-place.draw_axes | event-heat.draw_curves.draw_final | Outside right anchor when no scale adjustment follows |
+| legend-place.draw_axes | event-word.draw_curves.draw_final | Outside right anchor when no scale adjustment follows |
+| legend-place.draw_axes | event-letter.draw_curves.draw_final | Outside right anchor when no scale adjustment follows |
+| legend-place.draw_curves.draw_labels.draw_layout | event-temperature.draw_curves.draw_final | Outside right legend after the scale adjustment |
+| legend-place.draw_curves.draw_labels.draw_layout | event-heat.draw_curves.draw_final | Outside right legend after the scale adjustment |
+| legend-place.draw_curves.draw_labels.draw_layout | event-word.draw_curves.draw_final | Outside right legend after the scale adjustment |
+| legend-place.draw_curves.draw_labels.draw_layout | event-letter.draw_curves.draw_final | Outside right legend after the scale adjustment |
 | event-arrow.draw_final | event-temperature.draw_curves.draw_final | Exact arrow length before final fit |
 | event-arrow.draw_final | event-heat.draw_curves.draw_final | Exact arrow length before final fit |
 | event-arrow.draw_final | event-word.draw_curves.draw_final | Exact arrow length before final fit |
@@ -269,6 +334,7 @@ A row applies only when both operations act on the same resource. It never requi
 | event-letter.draw_curves.draw_final | direction-arrow.draw_labels.draw_final | Final boxes before direction words |
 | legend-place.draw_final | cooling.draw_labels.draw_final | Explicit inside legend position before direction words |
 | legend-place.draw_layout | cooling.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_axes | cooling.draw_labels.draw_final | Outside right anchor when no scale adjustment follows |
 | legend-place.draw_curves.draw_labels.draw_layout | cooling.draw_labels.draw_final | Legend beyond the scales before direction words |
 | inset.draw_final | cooling.draw_labels.draw_final | Inset, ticks and labels before direction words |
 | inset-other.draw_final | cooling.draw_labels.draw_final | Other inset and labels before direction words |
@@ -276,6 +342,7 @@ A row applies only when both operations act on the same resource. It never requi
 | event-arrow.draw_final | cooling.draw_labels.draw_final | Final arrow shafts before direction words |
 | legend-place.draw_final | return-loop.layout_done.draw_labels.draw_final | Explicit inside legend position before direction words |
 | legend-place.draw_layout | return-loop.layout_done.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_axes | return-loop.layout_done.draw_labels.draw_final | Outside right anchor when no scale adjustment follows |
 | legend-place.draw_curves.draw_labels.draw_layout | return-loop.layout_done.draw_labels.draw_final | Legend beyond the scales before direction words |
 | inset.draw_final | return-loop.layout_done.draw_labels.draw_final | Inset, ticks and labels before direction words |
 | inset-other.draw_final | return-loop.layout_done.draw_labels.draw_final | Other inset and labels before direction words |
@@ -283,6 +350,7 @@ A row applies only when both operations act on the same resource. It never requi
 | event-arrow.draw_final | return-loop.layout_done.draw_labels.draw_final | Final arrow shafts before direction words |
 | legend-place.draw_final | direction-arrow.draw_labels.draw_final | Explicit inside legend position before direction words |
 | legend-place.draw_layout | direction-arrow.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_axes | direction-arrow.draw_labels.draw_final | Outside right anchor when no scale adjustment follows |
 | legend-place.draw_curves.draw_labels.draw_layout | direction-arrow.draw_labels.draw_final | Legend beyond the scales before direction words |
 | inset.draw_final | direction-arrow.draw_labels.draw_final | Inset, ticks and labels before direction words |
 | inset-other.draw_final | direction-arrow.draw_labels.draw_final | Other inset and labels before direction words |
