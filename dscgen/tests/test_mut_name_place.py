@@ -296,11 +296,14 @@ def test_points_are_on_the_drawn_lines():
 def test_warns_of_skips_with_many_curves_and_names_at_the_ends():
     cfg = cfg_with((1, 15))
     text = cfg.check()
-    assert "curve-count draws up to 15 curves: with names at the curve ends (start, end, letters)" in text
-    assert "8 curves 2 of 8 skipped, 10 curves 3 of 8, 12 curves 5 of 8, 15 curves 6 of 8" in text
-    assert "(end)" in cfg.set("name-place", place=["legend", "end", "above"]).check()
+    (warning,) = [line for line in text.splitlines() if "WARNING:" in line]
+    assert "curve-count allows 1 to 15 curves" in warning and "names at the curve ends (start, end, letters)" in warning
+    assert "near their points" in warning and "PlotFailed" in warning and "check(sample=..., first_seed=...)" in warning
+    assert "measured for start" not in warning and "skipped" not in warning
+    end = cfg.set("curve-count", count=9, p=0.5).set("name-place", place=["legend", "end", "above"], p=0.25)
+    assert "curve-count allows 9 curves" in end.check() and "names at the curve ends (end)" in end.check()
     for quiet in (cfg_with((1, 8)), cfg.set("name-place", place=["legend", "above", "aside with a line"]),
-                  cfg.set("curve-count", on=False)):
+                  cfg.set("curve-count", on=False), cfg.set("curve-count", p=0), cfg.set("name-place", p=0)):
         assert "names at the curve ends" not in quiet.check()
 
 

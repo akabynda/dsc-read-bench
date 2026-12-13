@@ -1,5 +1,6 @@
 """Config loading and checks: limits, A > B, unknown names, YAML rules, the protocol files, configs as values."""
 import math
+import re
 
 import pytest
 import yaml
@@ -152,6 +153,50 @@ def test_get_and_check():
         assert "WARNING" not in cfg.only(["test-int"]).check()
 
 
+def test_check_ignores_zero_probability_rules_and_dependencies():
+    cfg = load().only(["event-number", "event-gap"]).set("event-number", count=8, p=0.25)
+    cfg = cfg.set("event-gap", share=0.9, p=0.1)
+    text = cfg.check()
+    assert text.count("WARNING:") == 2 and "seven or more events" in text and "cannot overlap" in text
+    for key in cfg.on_keys():
+        assert "WARNING:" not in cfg.set(key, p=0).check()
+
+    # A disabled width leaves the base 100 K window available, never the configured 400 K window.
+    cfg = cfg.only(["range-place", "range-width"]).set("range-width", width=400, p=0)
+    assert "WARNING:" not in cfg.set("range-place", middle=-150).check()
+    assert "windows up to 100 K wide" in cfg.set("range-place", middle=-250).check()
+    assert "windows up to 400 K wide" in cfg.set("range-place", middle=-150).set("range-width", p=0.1).check()
+
+
+def test_check_counts_only_possible_event_marks_and_preserves_settings():
+    marks = ["event-temperature", "event-heat", "event-word", "event-letter", "event-arrow"]
+    cfg = load().only(marks).set("event-temperature", p=0).set("event-word", p=0).set("event-heat", p=0.01)
+    before = cfg.to_dict()
+    text = cfg.check()
+    assert text == cfg.check() and cfg.to_dict() == before and cfg.on_keys() == marks
+    lines = text.splitlines()
+    assert [line for line in lines[1:] if not line.startswith(" ")] == [
+        "79 event-temperature (draw), p = 0  NEVER APPLIED", "80 event-heat (draw), p = 0.01",
+        "81 event-word (draw), p = 0  NEVER APPLIED", "82 event-letter (draw), p = 1", "83 event-arrow (draw), p = 1"]
+    for key in marks:
+        for name, param in cfg.get(key)["params"].items():
+            assert f"  {name} = {param['value']}: {param['domain']}" in lines
+    (warning,) = [line for line in lines if "WARNING:" in line]
+    assert "3 of items 79-83 may apply together (event-heat, event-letter, event-arrow)" in warning
+    assert "canvas" in warning and "PlotFailed" in warning and "check(sample=..., first_seed=...)" in warning
+    assert not re.search(r"\d+ of \d+|\d+%", warning)
+    assert "WARNING:" not in cfg.set("event-heat", p=0).check()
+
+
+def test_check_keeps_identical_messages_from_different_warning_functions(monkeypatch):
+    cfg = load().only(["event-temperature", "event-heat", "event-word"])
+    (message,) = MUTATORS["event-heat"].warn(cfg.mutators["event-heat"].copy(), cfg)
+    other = Mutator(9101, "other", "draw", {}, lambda s, m: None, warn=lambda s, cfg: [message])
+    monkeypatch.setitem(MUTATORS, other.key, other)
+    cfg = cfg.set(other.key, on=True, p=0.25)
+    assert cfg.check().count(f"WARNING: {message}") == 2  # one shared by three marks and one independent
+
+
 def test_base_knobs_are_checked():
     with pytest.raises(ConfigError, match="not among the levels"):
         load().set("base", style=["plain", "fancy"])
@@ -220,3 +265,19 @@ def test_check_with_a_dry_run():
         assert "dry run" not in cfg.check()
         with pytest.raises(ZeroDivisionError):  # other errors stop the dry run
             cfg.only(["test-bug"]).check(sample=3, first_seed=5)
+
+
+def test_check_runs_the_original_config_with_zero_probability(monkeypatch):
+    cfg = load().only(["axis-line-place", "y-offset"]).set("y-offset", p=0)
+    before = cfg.to_dict()
+    seeds = []
+
+    def observe(config, seed):
+        assert config.to_dict() == before
+        seeds.append(seed)
+
+    monkeypatch.setattr("dscgen.pipeline.make_plot", observe)
+    text = cfg.check(sample=2, first_seed=11)
+    assert seeds == [11, 12] and cfg.to_dict() == before
+    assert "NEVER APPLIED" in text and "WARNING:" not in text
+    assert "dry run: 2 plots from seed 11: 0 skipped by PlotFailed (0%)" in text
