@@ -1,5 +1,5 @@
 # 1 `event-number`: number of events
 
-Each curve gets a random number of events (peaks and steps), drawn for each curve from the integer interval `count` = [A, B], with 0 ≤ A ≤ B ≤ 8 and B ≥ 1. Several events on a plot are placed as the core places them: side by side, at least 5 K from the window edges, those lower than a fifth of the highest lifted to it. With 0 one event is still drawn and sets the size of the baseline and noise, but it is not put on the curve. If a curve's events do not fit the window in 10000 draws, the plot is skipped and listed in `failed.csv`.
+Each curve draws an integer from `count` = [A, B], with 0 ≤ A ≤ B ≤ 8 and B ≥ 1. Before the draw, the generator excludes counts that cannot fit even at the minimum widths and separation. At zero, a hidden event sets the baseline and noise without producing an event row.
 
-Each drawn event gets its own label row with its own right answers; a curve with 0 events gets none.
+By default events stand side by side between the recorded margins. The [width selection rule](../../dscgen/RULES.md#event-count-separation-and-widths) reserves space for the other events before choosing widths and centers. On plots with several events, events lower than one fifth of the highest drawn event are lifted to that threshold.

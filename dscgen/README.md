@@ -62,11 +62,12 @@ Loading rejects values outside the item's limits, A > B, NaN, infinity, unknown 
 
 ## Stages and hooks
 
-See [mutator dependencies](DEPENDENCIES.md) for required operation order and the hook index.
-To explore [mutator paths](TRANSITIONS.md), run `python -X utf8 -m dscgen.transitions paths.html`
+See [mutator dependencies](DEPENDENCIES.md) for the execution order and timing of deferred callbacks.
+[Panel rules](RULES.md) describe how a mutator sets a value or callback and narrows a draw's range.
+To explore [the mutator chain](TRANSITIONS.md), run `python -X utf8 -m dscgen.transitions chain.html`
 from the repository root and open the new HTML file locally.
 
-A plot is made in six stages. In each, the core sets the stage's defaults, then the stage's mutators run, then the core carries the defaults out. Within a stage (or image step), mutators run by `order` if given, otherwise by item number. Ties are broken by item number.
+Each panel follows a single [chain](chain.py). A selection skips steps and preserves the order of those left. In each of six stages, the core sets the defaults, then the stage's mutators run, then the core carries the defaults out. Within a stage (or image step), mutators run by `order` if given, otherwise by item number. Ties are broken by item number.
 
 | Stage | Defaults | Carried out |
 |:---|:---|:---|
@@ -87,7 +88,7 @@ Axis settings that must reach late insets use `scene.on_axes_ready(fn)`. It runs
 
 What mutators change (`dscgen/scene.py`, `draw.py`, `image.py`):
 
-- `scene`: `knobs`, `mass_mg`, `rate_K_per_min`, `n_curves`, `window` (`mid`, `width` 100 K, `step` 0.1 K; `grid()`, `fine()`), `rules` (`margin_K`, `reach_level`, `lift_ratio`, `max_tries`, `place`, `lift`, `place_lone_event`, `place_vertically`), `units`, `spec`, `image`, `extra`, `info`.
+- `scene`: `knobs`, `mass_mg`, `rate_K_per_min`, `n_curves`, `window` (`mid`, `width` 100 K, `step` 0.1 K; `grid()`, `fine()`), `rules` (`margin_K`, `reach_level`, `lift_ratio`, `max_tries`, `place`, `width_limits`, `mirror_shift`, `lift`, `place_lone_event`, `place_vertically`), `units`, `spec`, `image`, `extra`, `info`.
 - A curve: `noise`, `baseline`, `count` (0: one event drawn for the sizes only), `direction` (`heating`), `rate_K_per_min`, `mass_mg`, `events`; `T` (recorded temperatures, ascending; may differ per curve), `fine`, `baseline_parts` (callables summed), `noise_sd`, `noise_model`, `clean`, `noisy` (W/g, exo up); `shift`, `y_map` (the only way from W/g to plot units: wrap it at the layout stage), `line_kw`, `name`, `label`, `x`, `y`; after plotting `color`, `handle`; `extra`, `info`.
 - Branches: `curve.add_branch(direction, events)` adds a second line of the curve (a return loop), a `Curve` with `branch` 1, 2, … and `parent`, its own events (not placed or lifted by the core), direction of recording and noise stream (`[seed, 10, i, b]`), and the curve's index, name, mass and rate. Unless a mutator sets them it takes the curve's grid, truth grid, baseline parts, noise size and model (at the curve stage) and `y_map` (at the layout stage); it is drawn after the curves in its curve's color. Its drawn events get label rows with `branch` = its number (0 for the curve itself), their truth on its direction, and pixel points named `(kind, curve, event, branch)`. `curve.lines` is the curve and its branches; the `truth` and `curve_built` callbacks run for branches too. `dscgen.scene.line_range(curve, y_of)` measures all those lines; the core placement uses their combined range. Signal-strength scales each line's event enthalpy along with its plotted signal.
 - An event: `p` (the dict of `generator.draw_params`), `index`, `drawn`, `sign`, `shape(T, event)` (the generator's shape; wrap it by calling the old one), `wrappers`, `profile(T)` = sign · height · shape, then wrappers; `truth`, `plot_points`, `extra`, `info`. `kind`, `center`, `height` read `p`.
@@ -108,11 +109,13 @@ What mutators change (`dscgen/scene.py`, `draw.py`, `image.py`):
 
 All off, a plot is `cnn_reader/gen_data.make_one`'s: knobs from `default_rng([seed, 2])`, `generator.make_curve`, `render.sample_mass_mg`, `render.convert`, and `render.draw`'s calls in the same order. A narrowed knob is drawn again on its own stream, so the others keep their levels.
 
-With several curves or events, the rules of `gen_events.py` and `gen_multi.py` apply: curve 0 and its event 0 are the base ones, everything else comes from its own streams; a curve's events lie side by side, 5 K from the window edges, drawn again until they fit (up to 10000 times; 8 base peaks fit about 1 draw in 1000, so this fails about 4 times in 10⁵ curves, with `PlotFailed`); events lower than 1/5 of the highest drawn event are lifted to it with their baseline and noise; each curve takes the baseline and noise of its highest event; with several curves, a layout (overlaid, shifted 0.4, stacked 1.05 of the widest range), colors (distinct, close, same), names (Curve 1, Sample A, 1) and a legend in a corner or none. Departures from those scripts: the window's middle is the base event's, so it lies in [50, 310] °C; a single curve keeps the base look; redraws keep event types; each curve has its own sample mass (the title lists them; mW curves use their own). A mutator that changes widths sets `rules.place_lone_event` so a single event is placed the same way.
+For several curves or events, curve 0 and its event 0 use the base draws. Each further event has its own stream. Events lie side by side with 5 K margins by default. If the widths cannot fit, [width selection](../docs/mutators/001-event-number.md) reserves the remaining events’ minimum reaches before each draw. Item 2 allows [partial overlap](../docs/mutators/002-event-gap.md). The window middle comes from the base event. Redrawing shapes keeps the event types.
+
+Events lower than 1/5 of the highest drawn event are lifted to that threshold with their baseline and noise settings. Each curve takes the baseline and noise of its highest event. A single curve keeps the base look. With several curves the layout is overlaid, shifted by 0.4 or stacked by 1.05 of the widest range. Each curve has its own sample mass for the title and mW conversion. The layout stream supplies colors, names and the optional legend. A width mutator sets `rules.place_lone_event` so the same placement rules apply to a single event.
 
 Right answers (`stages.truth_of`): the generator's constructions on each drawn event alone, on the 0.01 K grid; ΔH divides by the curve's heating rate. On a curve recorded on cooling (`direction = "cooling"`) the constructions run in the order of recording, from hot to cold: the onset is on the edge the recording meets first, the hot one, and a step is measured from its level at the hot end.
 
-Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`, then `draw_layout` callbacks. When explicit label distances or `draw_layout` callbacks require more room, panel gaps and the canvas grow without scaling the axes. Final hooks therefore measure current inset boxes. `draw.add_decoration(ax, artist)` adds an artist without feeding autoscaling or layout; a mutator that intentionally expands limits must add its extents separately. Curve names are black unless a name style changes their color.
+Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`, then `draw_layout` callbacks. If labels or legends need more room, the renderer shrinks the frames along the affected dimensions and remeasures the contents on the original canvas. Limits, tick steps, font sizes and label distances stay fixed. It tries narrower margins before raising `PlotFailed`. Final hooks measure current inset boxes. `draw.add_decoration(ax, artist)` adds an artist without feeding autoscaling or layout. A mutator that intentionally expands limits must add its extents separately. Curve names are black unless a name style changes their color.
 
 `texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows; event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. If the required text cannot fit, generation records `PlotFailed`.
 
@@ -130,16 +133,105 @@ Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`
 | `[seed, 7, i]`, `[seed, 8]` | event places; layout of several curves |
 | `[seed, 100, s]`, `[seed, 101, s]` | values of a mutator with fixed stream ID `s` and whether it is applied (`random() < p`) |
 | `[seed, 11, p, t]` | panel p ≥ 1 on its try t: its key, which takes the place of `seed` in every stream above for that panel |
+| `[seed, 12, i]` | Conditional widths of curve i, one quantile per original event index and random draw order |
 
-Turning a mutator on or changing its `p` changes no other draw. The same config and seed give the same bytes with any number of workers.
+Each mutator has independent random streams. Its choices can affect the inputs and feasible ranges of later draws.
+With a fixed config, seeds and environment, changing the worker count affects only `workers` in `run.json`.
 
 ## Outputs
 
-`<seed // 1000>/<seed>.png` (or `.jpg`), `labels.csv` (one row per drawn event), `plots.jsonl` (one record per plot: knobs, every value each mutator drew, curves, events, truths, points with their flags and, for event points, `covered`; its `rate_K_per_min` is the curves' rate, one value if all are equal, else the list; for a figure with panels that of panel 0, with `grid` and `panels`, the same record of each further panel with its `panel` index and the `tries` it took, without seed, path and image), `failed.csv` (seed and reason of each plot that raised `PlotFailed`, a figure whose panel failed on every try included; such plots get no image, row or record, and their count is printed), `config.yaml`, `run.json` (arguments, versions, commit). Files are written under temporary names and renamed when complete.
+Each successful seed writes one image at `<seed // 1000>/<seed>.png` or `.jpg`. Its relative path occurs
+in exactly one of the following files, in seed order. The three text files contain one path per line.
+
+| `image_route` | File | Selection |
+|:---|:---|:---|
+| `numeric` | `targets.jsonl` | At least one eligible target across all panels |
+| `refusal` | `refusal.txt` | Uniform image, or event rows with neither eligible nor uncertain targets |
+| `review` | `review.txt` | No eligible targets and some uncertainty, including an unverified trace on an event-free plot |
+| `empty` | `empty.txt` | No event rows and a recorded trace contributing to more than one temperature column |
+
+`failed.csv` records the seed and reason for each `PlotFailed`, including a panel that exhausted its retries.
+Those seeds produce no images or labels. The generator reports the skipped count and raises if every seed fails.
+It preserves the requested seed range without replacements. Parallel generation keeps at most `2 × workers`
+jobs outstanding. Each file is renamed when complete. An interrupted run may leave finished images.
+
+`config.yaml` contains the resolved config. The generator writes `run.json` last with the arguments, package
+versions, commit, full [chain](TRANSITIONS.md) in `ordered_keys` and enabled subsequence in `mutators_on`.
+The four `image_routes` counts plus `failed` sum to `n`. The actual calls after probability draws appear in
+each panel's `applied_keys`.
+
+### Numerical training and evaluation
+
+Use the image pixels as input. Use `path` only to locate the file and join it to the private reference.
+Each line of `targets.jsonl` holds `path` and an array of `panels`. Each panel contains `curves`, each curve
+contains `branches` (including the original line), and each branch contains `events`. These arrays omit
+empty groups and sort by the JSON of their retained values. Array positions carry no recording roles or
+original indices. Each event contains only the fields returned by [`available_targets(row)`](visibility.py).
+
+| Target | Value |
+|:---|:---|
+| `left`, `right`, `peak`, `tg` | Final pixel coordinates `[x, y]` of the respective boundary, peak or step midpoint |
+| `left_C`, `right_C`, `peak_C`, `tg_C` | Temperatures in °C, including on plots labelled in K |
+| `event_y` | Noise-free ordinate at the peak or step midpoint in plotted units |
+| `dH` | Peak enthalpy in J/g |
+
+Use only the supplied fields for numerical loss or scoring. Zero is a value. A missing field has no
+supervision, and an omitted event supplies no negative example. For instance, a curve can retain its
+peak pixel and temperature while the y scale is missing. Only `empty.txt` identifies event-free controls.
+
+The [raster check](visibility_raster.py) replays the rendering and image effects, then compares the
+decoded image with a rendering that hides one line. The [masks](visibility.py) check local contributions
+along the projected stroke, recording limits, line breaks, clipping, covers and the required scale evidence
+for each quantity. A missing tangent contact or interrupted slope needs review even when the baseline
+intercept remains in frame. A peak can still be assessed on a connected stroke around the summit.
+After a reduction and enlargement, column counts and text extents use the reduced dimensions.
+This checks stroke survival and text presence. It cannot certify that digits are legible,
+that overlapping events can be separated or that a human can recover each value to a given precision.
+
+### Private reference
+
+`plots.jsonl` preserves one record per image with its route, seed, config and image hashes, knobs, draws,
+[rules](RULES.md), curves, events, truths, points, masks and geometry. `rate_K_per_min` holds one rate if
+all curves share it and a list otherwise. Panel 0 is the top-level record. Multi-panel figures add `grid`
+and further `panels` with their own `panel` and `tries`, sharing the figure's seed, path and image.
+`labels.csv` preserves one row per drawn event on an axis with rows, including excluded targets.
+Keep both references and all run metadata outside model inputs.
+
+To check the numerical export against the reference, run this from the repository root with `folder`
+set to the output directory. The check reads one plot at a time.
+
+```python
+import csv
+import json
+from itertools import groupby
+from pathlib import Path
+from dscgen.generate import target_record
+
+folder = Path("sets/jpeg")
+with (folder / "labels.csv").open(encoding="utf-8", newline="") as labels, \
+     (folder / "targets.jsonl").open(encoding="utf-8") as targets:
+    for path, rows in groupby(csv.DictReader(labels), key=lambda row: row["path"]):
+        record = target_record(path, rows)
+        if record is not None:
+            assert next(targets) == json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n"
+    assert next(targets, None) is None
+```
+
+In the reference, [boundaries](boundaries.py) follow recording order. On a peak the first is the
+extrapolated onset and the second uses the same construction from the opposite edge. On a step one
+tangent intersects both end levels. The final image assigns left and right by increasing pixel x before
+masking. Equal x or a shared pixel column leaves the order unresolved.
+
+### Reference columns
 
 | Columns | Meaning |
 |:---|:---|
-| `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | which plot, curve and event (from the left) |
+| `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | plot, curve, index among drawn events of this line and respective counts |
+| `event_index`, `event_direction`, `event_sign` | original event index, recording direction and signal sign |
+| `start_C`, `end_C`, `boundary_order` | extrapolated temperatures in recording order and status of screen ordering |
+| `left_*`, `right_*` | recording role, temperature, final pixel coordinates, bounds, cover and line-break flags for each screen side |
+| `*_in_recording` | whether the temperature lies on the recorded interval |
+| `image_route`, `*_state`, `*_reason`, `*_use` | image route and each target's state (`visible`, `hidden`, `review`, `na`), reason and eligibility |
 | `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
 | `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording, the curve's mass |
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
