@@ -1,6 +1,6 @@
-"""Item 24, noise-along: from a random place of the window the noise becomes stronger or weaker, by a factor from [A, B],
+"""Item 19, noise-along: from a random place of the window the noise becomes stronger or weaker, by a factor from [A, B],
 over a smooth transition of a random length. The curve's noise model is wrapped, so the factor multiplies whatever noise
-the curve has (the generator's, or the grain of item 25, which is built under it). The place counts in the order of
+the curve has (the generator's, or the grain of item 20, which is built under it). The place counts in the order of
 recording: from the window's left edge on heating, from its right (hot) edge on cooling. The direction is read when the
 noise is made, after every curve-stage mutator has run."""
 import numpy as np
@@ -41,7 +41,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=24, key="noise-along", stage="curve", title="Noise changes along the curve", apply=apply,
+    number=19, _stream_id=24, key="noise-along", stage="curve", title="Noise changes along the curve", apply=apply,
     params={"factor": FloatRange(lo=0, lo_open=True),
             "length": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

@@ -1,4 +1,4 @@
-"""Item 120, mass-text."""
+"""Item 86, mass-text."""
 import contextlib
 
 import pytest
@@ -57,11 +57,11 @@ def test_a_decimal_comma():
 
 
 def _fill(scene, m):
-    """A text in every corner, placed before item 120's."""
+    """A text in every corner, placed before item 86's."""
     scene.on("draw_curves", lambda scene, fig, axes: [text_in_corner(scene, f"taken {c}", c) for c in CORNERS])
 
 
-FILL = Mutator(9302, "test-fill-corners", "draw", {}, _fill, order=119.5)
+FILL = Mutator(9302, "test-fill-corners", "draw", {}, _fill, order=85.5)
 
 
 @contextlib.contextmanager

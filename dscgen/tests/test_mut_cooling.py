@@ -1,4 +1,4 @@
-"""Item 36, cooling; and the four mutators of items 30, 31, 34 and 36 together."""
+"""Item 27, cooling; and the four mutators of items 23, 24, 26 and 27 together."""
 import contextlib
 import csv
 import io
@@ -209,8 +209,8 @@ def test_curves_are_marked_when_the_title_does_not_tell():
             assert text == c.direction and x == (c.x[0] if c.direction == "heating" else c.x[-1])
 
 
-def test_registered_marks_are_drawn_and_item_116_takes_ownership():
-    """Registered cooling words account for the ink in their boxes; real item 116 supplies its own registered words
+def test_registered_marks_are_drawn_and_item_84_takes_ownership():
+    """Registered cooling words account for the ink in their boxes; real item 84 supplies its own registered words
     without a second mark from cooling."""
     with local(cfg_with(scope=["per curve"], more=["curve-count"]).set("curve-count", count=[2, 2])) as cfg:
         for seed in range(3):
@@ -343,7 +343,7 @@ def test_other_draws_stay():
 ALL = ["range-width", "range-place", "scan-rate", "cooling", "event-number", "curve-count"]
 
 
-def test_items_30_31_34_36_together(tmp_path):
+def test_items_23_24_26_27_together(tmp_path):
     cfg = load().only(ALL)
     out = generate(cfg, 30, 900, tmp_path / "set")
     rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))

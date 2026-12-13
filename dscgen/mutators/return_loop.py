@@ -1,4 +1,4 @@
-"""Item 37, return-loop: each curve, having reached the end of its recording, is recorded back the other way as a second
+"""Item 28, return-loop: each curve, having reached the end of its recording, is recorded back the other way as a second
 line of the curve (curve.add_branch): the same color, background and events, its own noise of the same size. The
 cooling line lies on the exo side, its events facing exo; the heating line lies on the endo side, its events facing endo
 (so on a heating curve every peak becomes a melting). The return line's peaks are mirrored about their tops, and its
@@ -6,9 +6,9 @@ events are shifted along its run, one after another from the edge it runs to, ea
 its reach on that side to the next obstacle, the window's edge less the core's margin or the event already shifted
 ahead of it, so they keep their order and stay whole. So that a mirrored peak fits where its original was placed, each
 peak's reach is the larger of its two sides on both (set at event_drawn, after every other item of the events stage:
-this item runs last there, after item 36). The lines are a gap Φ·h apart (h: the curve's highest event) and meet
+this item runs last there, after item 27). The lines are a gap Φ·h apart (h: the curve's highest event) and meet
 smoothly where the recording turns, over a length L·W (W: the window's width), and also at the loop's start if it is
-closed. Each line's direction is marked as item 116 marks it when that item is applied, or else by its word near its
+closed. Each line's direction is marked as item 84 marks it when that item is applied, or else by its word near its
 start, outside the loop where there is room. Φ, Δ, L and the start are drawn once per plot. The core takes the right
 answers of each line in its own direction (on cooling the onset is on the hot edge)."""
 import numpy as np
@@ -184,7 +184,7 @@ def keep_apart(fig, placed):
             artist.xyann = (dx, dy + (shift if up else -shift) * 72 / fig.dpi)
 
 
-SHAPE_KEYS = ("peak-skew", "peak-foot-left")  # items 11 and 12: peaks with one long side
+SHAPE_KEYS = ("peak-skew", "peak-foot-left")  # items 8 and 9: peaks with one long side
 
 
 def warn(settings, cfg):
@@ -195,7 +195,7 @@ def warn(settings, cfg):
         return []
     return [f"{' and '.join(shapes)} with up to {count['count'][1]} events per curve (event-number): each peak is "
             "placed with its longer side on both, for its mirror on the return line, so peaks come out narrower and "
-            "plots slower (measured with 5 events and items 9, 11 and 12: peaks 22 % narrower, 0.27 to 0.52 s a plot "
+            "plots slower (measured with 5 events and items 6, 8 and 9: peaks 22 % narrower, 0.27 to 0.52 s a plot "
             "on average, at most 2.6 s; with all 75 mutators at most 12 s)"]
 
 
@@ -252,8 +252,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=37, key="return-loop", stage="events", title="Return loop", apply=apply, warn=warn,
-    order=float("inf"),  # last in the events stage, after item 36: the reach it sets is that of the final shapes
+    number=28, _stream_id=37, key="return-loop", stage="events", title="Return loop", apply=apply, warn=warn,
+    order=float("inf"),  # last in the events stage, after item 27: the reach it sets is that of the final shapes
     params={"gap": FloatRange(lo=0, lo_open=True),
             "shift": FloatRange(lo=0, hi=1, hi_open=True),
             "length": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True),

@@ -1,4 +1,4 @@
-"""Item 121, rate-text."""
+"""Item 87, rate-text."""
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 

@@ -1,4 +1,4 @@
-"""Item 123, result-block; and the text items 106-123 together."""
+"""Item 89, result-block; and the text items 74-89 together."""
 import csv
 import io
 import json
@@ -175,7 +175,7 @@ def points_on_ink(s):
     return n
 
 
-def test_items_106_to_123_together(tmp_path):
+def test_items_74_to_89_together(tmp_path):
     """All twelve with several curves and events: only measured text-fit failures are skipped; points on ink."""
     word_failure = "a direction word cannot fit near its line's start without crossing a drawn line"
 

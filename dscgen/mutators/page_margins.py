@@ -1,4 +1,4 @@
-"""Item 154, page-margins: each side of the picture gets a white margin, or loses a strip. Image stage, step `margins`.
+"""Item 118, page-margins: each side of the picture gets a white margin, or loses a strip. Image stage, step `margins`.
 Four numbers a are drawn, one per side, in shares of the picture's width (left, right) or height (top, bottom); a ≥ 0
 adds a white margin of that width, a < 0 cuts a strip |a| wide with whatever lay in it. Rows stay with their truths
 when a point is cut away; the `inside_image` flags tell."""
@@ -18,6 +18,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=154, key="page-margins", stage="image", image_step="margins", title="Edge of the picture", apply=apply,
+    number=118, _stream_id=154, key="page-margins", stage="image", image_step="margins", title="Edge of the picture",
+    apply=apply,
     params={"margin": FloatRange(lo=-0.5, lo_open=True)},
 )

@@ -13,7 +13,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=1, key="event-number", stage="events", title="Number of events", apply=apply,
+    number=1, _stream_id=1, key="event-number", stage="events", title="Number of events", apply=apply,
     params={"count": IntRange(lo=0, hi=MAX_EVENTS,
                               check=lambda a, b: None if b >= 1 else f"B = {b} must be at least 1", note="B ≥ 1")},
 )

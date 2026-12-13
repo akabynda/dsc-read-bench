@@ -1,4 +1,4 @@
-"""Item 141, tick-length; and the nine mutators of the tick group together."""
+"""Item 106, tick-length; and the nine mutators of the tick group together."""
 import pytest
 
 from dscgen import ConfigError, PlotFailed, load, make_plot

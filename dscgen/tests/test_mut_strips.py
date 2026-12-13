@@ -1,4 +1,4 @@
-"""Item 93, strips."""
+"""Item 62, strips."""
 import contextlib
 import csv
 

@@ -1,4 +1,4 @@
-"""Item 146, font-weight."""
+"""Item 111, font-weight."""
 import contextlib
 
 import pytest
@@ -29,7 +29,7 @@ def probed(cfg):
     def apply(scene, m):
         scene.on("draw_labels", place)
         scene.on("draw_final", read)
-    probe = Mutator(9146, "probe-146", "draw", {}, apply)
+    probe = Mutator(9146, "probe-font-weight", "draw", {}, apply)
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})

@@ -1,7 +1,7 @@
-"""Item 101, names-heading: a heading over the list of curve names, a lone curve's too (named first in one of the core's
-formats, as item 98 names it, unless another item has), drawn from the list for the kind of names that item 99 drew
+"""Item 70, names-heading: a heading over the list of curve names, a lone curve's too (named first in one of the core's
+formats, as item 67 names it, unless another item has), drawn from the list for the kind of names that item 68 drew
 (the core's names, Curve 1, Sample A or 1, count as words). It is the legend's title when the names are in a legend,
-and a text over the highest name when item 98 puts them right of the frame; then the title is wrapped again to fit
+and a text over the highest name when item 67 puts them right of the frame; then the title is wrapped again to fit
 beside them, and a heading or title that still leaves the figure fails the plot (PlotFailed). Names placed one by one
 at the curves get none. The heading is a text of the group "curve names" without an owner."""
 from ..names import name_unnamed, text_box, cell, fit_title, the_legend
@@ -82,7 +82,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=101, key="names-heading", stage="layout", title="Heading over the curve names", apply=apply,
+    number=70, _stream_id=101, key="names-heading", stage="layout", title="Heading over the curve names", apply=apply,
     params={"words": Choice(("Sample", "Samples")), "composition": Choice(("Composition", "Content")),
             "time": Choice(("Time", "Milling time"))},
 )

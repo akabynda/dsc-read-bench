@@ -274,7 +274,7 @@ CORNERS = ("upper left", "upper right", "lower left", "lower right")
 
 def curve_colors(mode, n, rng):
     """gen_multi.curve_colors. With more curves than the palette, the first ones take each palette color once and each
-    curve beyond the palette a random color from it (item 87)."""
+    curve beyond the palette a random color from it (item 60)."""
     if mode == "distinct":
         first = list(rng.choice(PALETTE, min(n, len(PALETTE)), replace=False))
         extra = list(rng.choice(PALETTE, n - len(first))) if n > len(PALETTE) else []

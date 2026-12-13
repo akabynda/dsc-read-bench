@@ -1,4 +1,4 @@
-"""Item 27, record-step: the recorded points are spaced a share of the width of the curve's narrowest event apart, the
+"""Item 21, record-step: the recorded points are spaced a share of the width of the curve's narrowest event apart, the
 share drawn from [A, B] for each curve; the drawn line joins them by straight lines. The curve's recording grid c.T is
 replaced; the right answers stay the continuous curve's (the core computes them on its own 0.01 K grid), and the core
 puts each labelled point on the noise-free polyline at its true temperature. The grid starts where the recording starts:
@@ -27,13 +27,13 @@ def apply(scene, m):
     w = scene.window
     for c in scene.curves:
         share = m.draw("step")
-        # c.events: a curve with no drawn event has the one drawn for the sizes, as the noise size takes it (item 23)
+        # c.events: a curve with no drawn event has the one drawn for the sizes, as the noise size takes it (item 18)
         spacing = share * min(ev.p["width_K"] for ev in c.events)
         c.T = record_grid(w.start, w.width, spacing, c.direction)
         m.record("spacing_K", spacing, into=c)
 
 
 MUTATOR = Mutator(
-    number=27, key="record-step", stage="curve", title="Recording step", apply=apply, order=10_000,
+    number=21, _stream_id=27, key="record-step", stage="curve", title="Recording step", apply=apply, order=10_000,
     params={"step": FloatRange(lo=0, hi=0.5, lo_open=True)},
 )

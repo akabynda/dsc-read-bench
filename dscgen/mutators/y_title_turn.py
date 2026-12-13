@@ -1,4 +1,4 @@
-"""Item 62, y-title-turn: the way the vertical axis label runs, bottom to top in the base, is chosen from bottom to top,
+"""Item 42, y-title-turn: the way the vertical axis label runs, bottom to top in the base, is chosen from bottom to top,
 top to bottom and horizontal. A horizontal label is broken into lines after each comma and at 12 characters, beside the
 numbers. The exo note in the label turns with it (arrows and signs follow the way the text runs)."""
 import textwrap
@@ -36,6 +36,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=62, key="y-title-turn", stage="draw", title="Turn of the vertical label", apply=apply,
+    number=42, _stream_id=62, key="y-title-turn", stage="draw", title="Turn of the vertical label", apply=apply,
     params={"turn": Choice(tuple(TURNS))},
 )

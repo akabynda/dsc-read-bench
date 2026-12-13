@@ -1,4 +1,4 @@
-"""Item 12, peak-foot-left."""
+"""Item 9, peak-foot-left."""
 import numpy as np
 import pytest
 
@@ -116,7 +116,7 @@ def test_a_reshaped_peak_is_solved_on_its_own_shape():
         scene.on("event_drawn", drawn)
 
     cfg = cfg_with([0.1, 0.4], [2, 5]).set("base", event=PEAKS)
-    MUTATORS["test-prewrap"] = Mutator(9100, "test-prewrap", "events", {}, stretch_by_one, order=10.4)
+    MUTATORS["test-prewrap"] = Mutator(9100, "test-prewrap", "events", {}, stretch_by_one, order=7.4)
     try:
         wrapped = cfg.update({"mutators": {"test-prewrap": {"on": True, "p": 1}}})
         for seed in range(2):

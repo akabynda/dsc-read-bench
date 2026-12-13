@@ -1,4 +1,4 @@
-"""Item 100, name-results."""
+"""Item 69, name-results."""
 import contextlib
 import csv
 import io
@@ -128,7 +128,7 @@ def test_numbers_in_the_plots_number_style():
             assert c.name.endswith(f"m = {c.mass_mg:.2f} mg".replace(".", ","))
 
 
-def test_a_lone_curve_is_named_as_item_98_names_it_and_numbered():
+def test_a_lone_curve_is_named_as_item_67_names_it_and_numbered():
     cfg = load().only(["name-results"]).set("name-results", number=["mass"], decimals=[1, 1])
     for seed in range(6):
         s = make_plot(cfg, seed)

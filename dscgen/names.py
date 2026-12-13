@@ -10,10 +10,11 @@ from .stages import NAME_FORMATS, curve_names
 
 def name_unnamed(scene):
     """Curves without a name (a lone curve: the core names only several) get one in a format of the core's rule, drawn
-    on a stream of item 98's own (its first spawned child), so that every item that names them names them alike."""
+    on a stream of item 67's own (its first spawned child), so that every item that names them names them alike."""
     if all(c.name for c in scene.curves):
         return
-    rng = streams.mutator_values(scene.key, 98).spawn(1)[0]
+    from . import MUTATORS
+    rng = streams.mutator_values(scene.key, MUTATORS["name-place"]._stream_id).spawn(1)[0]
     names = curve_names(NAME_FORMATS[int(rng.integers(len(NAME_FORMATS)))], len(scene.curves))
     for c in scene.curves:
         c.name = c.name or names[c.index]

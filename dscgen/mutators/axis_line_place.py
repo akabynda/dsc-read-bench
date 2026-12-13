@@ -1,4 +1,4 @@
-"""Item 80, axis-line-place: the line of an axis of the main axes, with its ticks and numbers, leaves the edge of the
+"""Item 55, axis-line-place: the line of an axis of the main axes, with its ticks and numbers, leaves the edge of the
 plot, and the frame keeps all its sides («Стороны рамки на месте»). "outside": the bottom spine (horizontal axis), the
 left spine (vertical) or both move outward by D, drawn from [A, B], 0 < A ≤ B < 1/2, in shares of the plot's side
 along which they move (matplotlib's ("axes", -D) position: the axes box's height for the horizontal line, its width for
@@ -75,7 +75,7 @@ def apply(scene, m):
 
 
 def warn(settings, cfg):
-    """Item 49's offset of at least A times the curves' range keeps zero off most plots: there the line stays."""
+    """Item 32's offset of at least A times the curves' range keeps zero off most plots: there the line stays."""
     offset = cfg.mutators.get("y-offset")
     if "through zero" in settings["place"] and offset and offset["on"]:
         a, b = offset["offset"]
@@ -86,7 +86,8 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=80, key="axis-line-place", stage="draw", title="Place of the axis line", apply=apply, warn=warn,
+    number=55, _stream_id=80, key="axis-line-place", stage="draw", title="Place of the axis line",
+    apply=apply, warn=warn,
     params={"place": Choice(("outside", "through zero")),
             "which": Choice(("horizontal", "vertical", "both")),
             "distance": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True)},

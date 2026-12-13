@@ -1,4 +1,4 @@
-"""Item 136, frame-sides: which sides of the frame are drawn is chosen from a list; the tick marks on a side that is not
+"""Item 102, frame-sides: which sides of the frame are drawn is chosen from a list; the tick marks on a side that is not
 drawn go with it (the tick numbers and labels stay). Applied at draw_final to every axes; a right axis (it shares the
 main box) follows the main box's sides but keeps its own scale-side spine and ticks. It changes no layout and no pixel
 point."""
@@ -27,6 +27,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=136, key="frame-sides", stage="draw", title="Sides of the frame", apply=apply,
+    shared=True, number=102, _stream_id=136, key="frame-sides", stage="draw", title="Sides of the frame", apply=apply,
     params={"sides": Choice(tuple(DRAWN))},
 )

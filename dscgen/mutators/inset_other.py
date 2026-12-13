@@ -1,4 +1,4 @@
-"""Item 133, inset-other: inside the axes, in the corner where least is drawn, a small plot of something else, with its
+"""Item 99, inset-other: inside the axes, in the corner where least is drawn, a small plot of something else, with its
 own axes, numbers and labels: points along a random straight line, or a random smooth line. Its size is a share of the
 plot's axes. The corner is chosen once the axes' limits are final, after the other items' draw_labels callbacks: the
 lines, texts, legends and other insets drawn by then are marked on a grid over the axes, and the corner whose place,
@@ -86,6 +86,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=133, key="inset-other", stage="draw", title="Inset of other data", apply=apply,
+    number=99, _stream_id=133, key="inset-other", stage="draw", title="Inset of other data", apply=apply,
     params={"data": Choice(("points", "line")), "size": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True)},
 )

@@ -14,6 +14,14 @@ from dscgen.params import Choice, FloatRange, IntRange, Subset, Words
 from .helpers import with_test_mutators
 
 
+def test_registry_and_mutator_filenames():
+    assert [m.number for m in MUTATORS.values()] == list(range(1, 124))
+    stems = {f"{m.number:03d}-{key}" for key, m in MUTATORS.items()}
+    for folder, suffix in (("docs", ".md"), ("protocol", ".yaml")):
+        directory = PROTOCOL.parent.parent / folder / "mutators"
+        assert {p.name for p in directory.iterdir() if p.is_file()} == {stem + suffix for stem in stems}
+
+
 def test_protocol_files_list_every_mutator_off():
     files = protocol_files()
     assert [m.key for m, _ in files] == list(MUTATORS)

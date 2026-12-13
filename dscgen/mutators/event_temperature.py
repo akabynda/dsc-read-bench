@@ -1,4 +1,4 @@
-"""Item 111, event-temperature: beside events, on the side each faces, their temperatures are printed in the unit of
+"""Item 79, event-temperature: beside events, on the side each faces, their temperatures are printed in the unit of
 the x axis. A peak shows one or more of its start, top and end; a step its start, middle or end. Start and end are the
 generator's onset construction (the tangent at the steepest point of the leading edge meets the level before the
 event) run in the order of recording and, for the end, in the other order: from the far end of the window, where the
@@ -57,14 +57,15 @@ def apply(scene, m):
             m.record("text", "\n".join(lines), into=ev)
         make_room(scene, scene.texts.artists("event texts"))
     scene.on("draw_curves", place)
-    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 115
+    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 83
     # moves texts out to its arrows' far ends there)
     scene.on("draw_labels", lambda scene, fig, axes: scene.on(
-        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 111")))
+        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 79")))
 
 
 MUTATOR = Mutator(
-    number=111, key="event-temperature", stage="draw", title="Temperature beside an event", apply=apply, warn=warn,
+    number=79, _stream_id=111, key="event-temperature", stage="draw", title="Temperature beside an event",
+    apply=apply, warn=warn,
     params={"peak": Subset(("start", "top", "end")), "step": Choice(("start", "middle", "end")),
             "unit": Choice(("yes", "no")), "decimals": IntRange(lo=0), "events": Choice(("all", "one per curve")),
             "rotation": Choice(tuple(ROTATIONS))},

@@ -1,4 +1,4 @@
-"""Item 140, axis-color: the lines of the axes, the frame and the tick marks take a color from a list, on the whole frame
+"""Item 105, axis-color: the lines of the axes, the frame and the tick marks take a color from a list, on the whole frame
 or only on the top and right sides. Applied at draw_final to every axes."""
 from ..mutator import Mutator
 from ..params import Choice
@@ -29,6 +29,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=140, key="axis-color", stage="draw", title="Color of the axes and the frame", apply=apply,
+    shared=True, number=105, _stream_id=140, key="axis-color", stage="draw", title="Color of the axes and the frame",
+    apply=apply,
     params={"color": Choice(tuple(COLORS)), "part": Choice(tuple(PARTS))},
 )

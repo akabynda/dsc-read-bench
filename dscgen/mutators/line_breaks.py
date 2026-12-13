@@ -1,4 +1,4 @@
-"""Item 29, line-breaks: short pieces of each curve's drawn line are not drawn. Only the drawn line is cut, in the layout
+"""Item 22, line-breaks: short pieces of each curve's drawn line are not drawn. Only the drawn line is cut, in the layout
 stage's `layout_done` callback: the curve's data, the right answers, the label rows and the pixel points are not touched,
 so a point that falls into a break is still recorded; the columns `onset_in_break`, `peak_in_break` and `tg_in_break`
 tell which points do. The axes keep the limits of the whole curve."""
@@ -59,7 +59,7 @@ def apply(scene, m):
     cuts = []
     for c in scene.curves:
         lengths = [m.draw("length") * w.width for _ in range(m.draw("number"))]
-        if sum(lengths) >= c.T[-1] - c.T[0]:  # a coarse grid (item 27) can be shorter than the window
+        if sum(lengths) >= c.T[-1] - c.T[0]:  # a coarse grid (item 21) can be shorter than the window
             raise PlotFailed(f"curve {c.index}: breaks of {sum(lengths):.3g} K hide the whole recorded curve")
         gaps = place_breaks(m.rng, c.T[0], c.T[-1], lengths)
         m.record("gaps_C", gaps, into=c)
@@ -88,7 +88,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=29, key="line-breaks", stage="layout", title="Breaks in the line", apply=apply, check=check,
+    number=22, _stream_id=29, key="line-breaks", stage="layout", title="Breaks in the line", apply=apply, check=check,
     columns=("onset_in_break", "peak_in_break", "tg_in_break"),
     params={"number": IntRange(lo=1), "length": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True)},
 )

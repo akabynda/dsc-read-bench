@@ -1,4 +1,4 @@
-"""Item 16, base-bend."""
+"""Item 12, base-bend."""
 import numpy as np
 import pytest
 

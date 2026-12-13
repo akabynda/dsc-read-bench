@@ -1,4 +1,4 @@
-"""Item 125, tangent: at a peak, the two straight lines of the onset construction are drawn, as the core's right answers
+"""Item 91, tangent: at a peak, the two straight lines of the onset construction are drawn, as the core's right answers
 build them (generator.peak_answers, stages.truth_of): the tangent at the steepest point of an edge of the noise-free
 peak, and the line along the curve without that peak (its extended baseline), meeting at the edge's onset. For the
 edge the recording meets first this is the event's own onset; the other edge gets the same construction run from the
@@ -112,7 +112,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=125, key="tangent", stage="draw", title="Tangent", apply=apply,
+    number=91, _stream_id=125, key="tangent", stage="draw", title="Tangent", apply=apply,
     params={"events": Choice(WHICH), "edge": Choice(EDGES), "beyond": FloatRange(lo=0),
             "line": Choice(tuple(LINES))},
 )

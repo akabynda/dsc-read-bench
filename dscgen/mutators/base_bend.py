@@ -1,4 +1,4 @@
-"""Item 16, base-bend: the bow of a curved baseline, 0.05 to 0.15 of the highest event's height in the base, is a random
+"""Item 12, base-bend: the bow of a curved baseline, 0.05 to 0.15 of the highest event's height in the base, is a random
 share d from [A, B] of it, up or down. A straight baseline stays straight. The bow is the base quadratic's term
 b2 = ±μ·d·h, h the height of the curve's highest event; when that event is a peak wider than 10 K (10 K scaled with the
 window's width), μ = (10 / w)², as in the base, otherwise 1."""
@@ -31,6 +31,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=16, key="base-bend", stage="curve", title="Bow of the baseline", apply=apply,
+    number=12, _stream_id=16, key="base-bend", stage="curve", title="Bow of the baseline", apply=apply,
     params={"bend": FloatRange(lo=0)},
 )

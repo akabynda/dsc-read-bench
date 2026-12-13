@@ -1,4 +1,4 @@
-"""Item 61, title-along: the place of an axis label along its axis, the middle in the base, is chosen for each axis
+"""Item 41, title-along: the place of an axis label along its axis, the middle in the base, is chosen for each axis
 from start, middle and end. It is set on the labels of the main axes after they are written."""
 from ..draw import fit_y_label
 from ..mutator import Mutator
@@ -21,6 +21,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=61, key="title-along", stage="draw", title="Place of the label along the axis", apply=apply,
+    number=41, _stream_id=61, key="title-along", stage="draw", title="Place of the label along the axis", apply=apply,
     params={"place": Choice(PLACES)},
 )

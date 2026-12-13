@@ -1,4 +1,4 @@
-"""Item 96, curve-thickness."""
+"""Item 65, curve-thickness."""
 import io
 
 import numpy as np
@@ -59,7 +59,7 @@ def drawn_width_px(s):
 
 
 def test_the_drawn_line_is_as_thick_as_drawn():
-    # a black line without noise (item 23 at 0), whose ink down a column is its thickness
+    # a black line without noise (item 18 at 0), whose ink down a column is its thickness
     cfg = load().only(["curve-thickness", "noise-level"]).set("noise-level", sigma=[0, 0])
     cfg = cfg.set("base", style="printout", baseline="flat", event="melting")
     for seed in (1, 2):

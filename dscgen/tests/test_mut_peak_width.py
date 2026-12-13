@@ -1,4 +1,4 @@
-"""Item 9, peak-width."""
+"""Item 6, peak-width."""
 import numpy as np
 import pytest
 
@@ -38,7 +38,7 @@ def test_the_width_at_half_height_is_the_drawn_share_of_the_window():
                     assert 3 <= ev.p["width_K"] <= 10 and "peak-width" not in ev.info  # steps keep the base width
                     continue
                 (share,) = ev.info["peak-width"]["width"]
-                assert 0.03 <= share <= 0.25 and ev.p["width_K"] == share * WINDOW_K  # item 30 scales it to its window
+                assert 0.03 <= share <= 0.25 and ev.p["width_K"] == share * WINDOW_K  # item 23 scales it to its window
                 assert half_height_width(ev) == pytest.approx(share * WINDOW_K, rel=1e-3)
                 peaks += 1
     assert peaks > 10

@@ -1,4 +1,4 @@
-"""Item 129, vertical-line: a vertical line goes through the top of a peak or the middle of a step, at the right
+"""Item 95, vertical-line: a vertical line goes through the top of a peak or the middle of a step, at the right
 answer's peak or Tg temperature: from the bottom edge of the axes to the top one, or from the event's point on the
 noise-free curve (the point the label rows give) down to the temperature axis at the bottom of the frame.
 
@@ -43,6 +43,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=129, key="vertical-line", stage="draw", title="Vertical line", apply=apply,
+    number=95, _stream_id=129, key="vertical-line", stage="draw", title="Vertical line", apply=apply,
     params={"events": Choice(WHICH), "length": Choice(LENGTHS), "line": Choice(tuple(LINES))},
 )

@@ -1,4 +1,4 @@
-"""Item 123, result-block: the right answers of peaks are written inside the axes, in a corner not taken by another
+"""Item 89, result-block: the right answers of peaks are written inside the axes, in a corner not taken by another
 text block (the legend, corner texts), else in any corner, at random: lines on one peak of the plot drawn at random,
 or a table with a header and a row for each curve that has peaks, on one of its peaks drawn at random. The table has a
 column of curve names only when every one of its curves has its name shown on the plot (in the legend or at the curve);
@@ -128,7 +128,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=123, key="result-block", stage="draw", title="Numbers of events inside the axes", apply=apply,
+    number=89, _stream_id=123, key="result-block", stage="draw", title="Numbers of events inside the axes",
+    apply=apply,
     params={"form": Choice(FORMS), "numbers": Choice(tuple(NUMBERS)), "decimals": IntRange(lo=0),
             "frame": Choice(("yes", "no"))},
 )

@@ -1,4 +1,4 @@
-"""Item 66, axis-text-color: on every axes of the drawing, the label, the numbers, or the label and the numbers of its
+"""Item 44, axis-text-color: on every axes of the drawing, the label, the numbers, or the label and the numbers of its
 vertical axis are printed in the color of a random curve drawn on that axes. The choice of what is colored and the
 curve are drawn for each axes that shows a label or numbers. An axes with no curve of its own whose box holds axes with
 curves (the frame round strips, which holds the one label of the vertical axis) takes a random curve of those; an axes
@@ -77,6 +77,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=66, key="axis-text-color", stage="draw", title="Color of the numbers and label of an axis", apply=apply,
+    number=44, _stream_id=66, key="axis-text-color", stage="draw", title="Color of the numbers and label of an axis",
+    apply=apply,
     params={"what": Choice(WHAT)},
 )

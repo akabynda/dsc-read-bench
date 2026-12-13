@@ -1,4 +1,4 @@
-"""Item 144, font-family."""
+"""Item 109, font-family."""
 import contextlib
 import warnings
 
@@ -32,7 +32,7 @@ def probed(cfg):
     def apply(scene, m):
         scene.on("draw_labels", place)
         scene.on("draw_final", read)
-    probe = Mutator(9144, "probe-144", "draw", {}, apply)
+    probe = Mutator(9144, "probe-font-family", "draw", {}, apply)
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})

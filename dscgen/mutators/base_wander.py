@@ -1,4 +1,4 @@
-"""Item 17, base-wander: a smooth random line is added to each curve: independent normal numbers every dx kelvin,
+"""Item 13, base-wander: a smooth random line is added to each curve: independent normal numbers every dx kelvin,
 smoothed by a Gaussian of standard deviation L·W (dx = 0.1 K, finer for short smoothing, at least 0.01 K) (W the
 window's width), then shifted to zero mean over the window and stretched to a range of 1 from lowest to highest point
 inside it, times Γ·h (h the height of the curve's highest event). Γ and L are drawn for each curve."""
@@ -41,7 +41,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=17, key="base-wander", stage="curve", title="Wandering baseline", apply=apply,
+    number=13, _stream_id=17, key="base-wander", stage="curve", title="Wandering baseline", apply=apply,
     params={"span": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True),
             "length": FloatRange(lo=0, hi=1, lo_open=True)},
 )

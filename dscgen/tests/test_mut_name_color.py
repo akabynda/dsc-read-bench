@@ -1,4 +1,4 @@
-"""Item 102, name-color."""
+"""Item 71, name-color."""
 import contextlib
 
 import pytest

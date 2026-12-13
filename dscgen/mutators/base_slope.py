@@ -1,4 +1,4 @@
-"""Item 15, base-slope: the tilt of a sloped or curved baseline, 0.1 to 0.5 of the highest event's height in the base,
+"""Item 11, base-slope: the tilt of a sloped or curved baseline, 0.1 to 0.5 of the highest event's height in the base,
 is a random share s from [A, B] of it, up or down at the right edge. A flat baseline stays flat. The slope is the base
 quadratic's linear term, b1 = ±s·h with h the height of the curve's highest event."""
 from ..mutator import Mutator
@@ -19,6 +19,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=15, key="base-slope", stage="curve", title="Slope of the baseline", apply=apply,
+    number=11, _stream_id=15, key="base-slope", stage="curve", title="Slope of the baseline", apply=apply,
     params={"slope": FloatRange(lo=0)},
 )

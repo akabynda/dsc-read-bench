@@ -1,4 +1,4 @@
-"""Item 104, legend-frame; and items 88 to 104 all on, with several curves and events."""
+"""Item 73, legend-frame; and items 61 to 73 all on, with several curves and events."""
 import csv
 import io
 import json
@@ -53,7 +53,7 @@ def test_limits():
         cfg_with(corners=["cut"])
 
 
-# ---------------------------------------------------------------- items 88 to 104 together
+# ---------------------------------------------------------------- items 61 to 73 together
 
 MINE = ["curve-spacing", "curve-colors", "curve-dash", "curve-thickness", "markers", "name-place", "name-text",
         "name-results", "names-heading", "name-color", "legend-place", "legend-frame"]

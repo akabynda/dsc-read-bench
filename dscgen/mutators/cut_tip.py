@@ -1,8 +1,8 @@
-"""Item 79, cut-tip: the top or bottom edge of the frame (on the screen) cuts the curves. On that side y1 is the
+"""Item 54, cut-tip: the top or bottom edge of the frame (on the screen) cuts the curves. On that side y1 is the
 farthest point of the drawn curve lines of the main axes and y0 the median of the line that holds it; the edge is at
 y0 + U·(y1 − y0), U drawn from [A, B], 1/2 < A ≤ B < 1, with no margin on that side. Everything beyond is cut off by
 the frame; events whose points lie there keep their label rows, with inside_box False. Set at the draw stage as the
-limit of that side in spec.limits["y"], its `cut` marked; on an inverted axis (item 50) the top is the low end."""
+limit of that side in spec.limits["y"], its `cut` marked; on an inverted axis (item 33) the top is the low end."""
 import numpy as np
 
 from ..mutator import Mutator
@@ -32,6 +32,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=79, key="cut-tip", stage="draw", title="Curve cut by the frame", apply=apply,
+    number=54, _stream_id=79, key="cut-tip", stage="draw", title="Curve cut by the frame", apply=apply,
     params={"share": FloatRange(lo=0.5, hi=1, lo_open=True, hi_open=True), "side": Choice(("top", "bottom"))},
 )

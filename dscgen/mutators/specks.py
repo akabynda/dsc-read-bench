@@ -1,4 +1,4 @@
-"""Item 163, specks: small dark dots in random places of the picture, as from a scan. Image stage, step `specks`. The
+"""Item 123, specks: small dark dots in random places of the picture, as from a scan. Image stage, step `specks`. The
 number of dots and their size are drawn; each dot is a filled disc (a square up to two pixels) of a dark grey, its
 place uniform over the picture. No pixel moves, so the recorded points stay where they were."""
 from PIL import ImageDraw
@@ -25,6 +25,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=163, key="specks", stage="image", image_step="specks", title="Specks", apply=apply,
+    number=123, _stream_id=163, key="specks", stage="image", image_step="specks", title="Specks", apply=apply,
     params={"count": IntRange(lo=1), "size": IntRange(lo=1)},
 )

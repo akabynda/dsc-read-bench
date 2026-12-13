@@ -1,4 +1,4 @@
-"""Item 135, zoom-fragment; and the items 37, 45, 52, 109, 132, 133 and 135 together."""
+"""Item 101, zoom-fragment; and the items 28, 29, 34, 77, 98, 99 and 101 together."""
 import contextlib
 import csv
 import io
@@ -101,7 +101,7 @@ def test_the_piece_magnified_above_or_below_its_place():
 
 
 def _block(scene, m):
-    """A large registered text over the upper half of the axes, drawn before item 135 chooses its side."""
+    """A large registered text over the upper half of the axes, drawn before item 101 chooses its side."""
     def place(scene, fig, axes):
         text = axes["main"].annotate("█", xy=(0.5, 1), xycoords="axes fraction", ha="center", va="top", fontsize=150)
         scene.texts.add("other", text)
@@ -121,7 +121,7 @@ def test_the_side_less_drawn_and_room_made():
     for seed in range(6):  # one curve: nothing else is drawn over the piece; the side that needs less room
         s = make_plot(cfg_with(), seed)
         assert s.runs[KEY].values["drawn_cells"] == [0]
-    block = Mutator(9352, "test-block", "draw", {}, _block, order=134)  # before item 135 in the draw stage
+    block = Mutator(9352, "test-block", "draw", {}, _block, order=100)  # before item 101 in the draw stage
     cfg = cfg_with()
     MUTATORS[block.key] = block
     try:
@@ -182,7 +182,7 @@ def test_no_rows_and_covered_points_flagged():
 def test_explicit_limits_on_both_sides_leave_no_room():
     def fix(scene, m):
         scene.spec.limits["y"].limits = (-1e-3, 1e-3)
-    fixed = Mutator(9353, "test-fixed-limits", "draw", {}, fix, order=134)  # before item 135 in the draw stage
+    fixed = Mutator(9353, "test-fixed-limits", "draw", {}, fix, order=100)  # before item 101 in the draw stage
     cfg = cfg_with()
     saved = MUTATORS.get(fixed.key)
     MUTATORS[fixed.key] = fixed
@@ -217,7 +217,7 @@ def test_other_draws_stay():
 MINE = ["return-loop", "calculated-curve", "second-quantity", "zoom-panel", "inset", "inset-other", "zoom-fragment"]
 
 
-def test_items_37_45_52_109_132_133_135_together(tmp_path):
+def test_items_28_29_34_77_98_99_101_together(tmp_path):
     keys = [k for k in MINE if k in MUTATORS] + ["event-number", "curve-count"]
     cfg = load().only(keys).set("event-number", count=[1, 3]).set("curve-count", count=[1, 3]).set("base", noise="low")
     out = generate(cfg, 12, 1200, tmp_path / "set")

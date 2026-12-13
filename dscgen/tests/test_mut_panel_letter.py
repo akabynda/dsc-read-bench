@@ -1,4 +1,4 @@
-"""Item 110, panel-letter; and items 53, 66, 93, 107 and 110 on together with event-number and curve-count."""
+"""Item 78, panel-letter; and items 35, 44, 62, 75 and 78 on together with event-number and curve-count."""
 import contextlib
 import io
 import re
@@ -99,7 +99,7 @@ def test_limits():
 ALL = ["right-scale", "axis-text-color", "strips", "panels", "panel-letter", "event-number", "curve-count"]
 
 
-def test_items_53_66_93_107_110_together():
+def test_items_35_44_62_75_78_together():
     cfg = load().only(ALL).set("base", noise="low").set("event-number", count=[1, 3]).set("curve-count", count=[1, 6])
     cfg = cfg.set("strips", p=0.5)  # panels with strips and panels with a right scale
     made = tops = 0

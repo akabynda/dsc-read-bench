@@ -1,4 +1,4 @@
-"""Item 6, event-shift."""
+"""Item 3, event-shift."""
 import io
 
 import numpy as np

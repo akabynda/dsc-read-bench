@@ -1,4 +1,4 @@
-"""Item 121, rate-text: the scan rate is written inside the axes, once or at each curve. Once: in a corner not taken
+"""Item 87, rate-text: the scan rate is written inside the axes, once or at each curve. Once: in a corner not taken
 by another text block (the legend, corner texts), else in any corner, at random; with different rates all of them in
 curve order, one number if they are all equal, as the title lists them. At each curve: its own rate at its start of
 recording (text_at_curve: the left end on heating, the right end on cooling). Rates are written with "g", in the
@@ -35,6 +35,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=121, key="rate-text", stage="draw", title="Rate inside the axes", apply=apply,
+    number=87, _stream_id=121, key="rate-text", stage="draw", title="Rate inside the axes", apply=apply,
     params={"place": Choice(PLACES), "form": Choice(FORMS)},
 )

@@ -1,4 +1,4 @@
-"""Item 53, right-scale."""
+"""Item 35, right-scale."""
 import contextlib
 import csv
 
@@ -131,7 +131,7 @@ def test_the_count_is_drawn_from_the_interval_cut_to_leave_a_curve(count, used):
 
 
 def test_with_breaks_in_the_lines():
-    """Item 29 pins each line's limits on its axes at draw_axes: the right axes exists by then, and keeps the share
+    """Item 22 pins each line's limits on its axes at draw_axes: the right axes exists by then, and keeps the share
     of the whole curves."""
     cfg = load().only([KEY, "line-breaks", "curve-count"]).set("curve-count", count=[2, 4])
     for seed in range(5):

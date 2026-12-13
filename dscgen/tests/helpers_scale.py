@@ -27,7 +27,7 @@ def _keep_y_numbers(scene, m):
 
 
 def _spread(scene, m):
-    """A stand-in for a placement rule such as item 88's: with several curves, curve i is moved up by i times 1.5 of the
+    """A stand-in for a placement rule such as item 61's: with several curves, curve i is moved up by i times 1.5 of the
     widest drawn range, in plot units, by wrapping its y_map."""
     def place(scene):
         step = 1.5 * max(np.nanmax(y) - np.nanmin(y) for y in (c.y_map(c.noisy) for c in scene.curves))
@@ -38,7 +38,7 @@ def _spread(scene, m):
 
 
 PROBE = Mutator(9201, "test-y-numbers", "draw", {}, _keep_y_numbers)
-SPREAD = Mutator(9202, "test-spread", "layout", {}, _spread, order=88)  # where item 88 sets its rule
+SPREAD = Mutator(9202, "test-spread", "layout", {}, _spread, order=61)  # where item 61 sets its rule
 
 
 @contextlib.contextmanager

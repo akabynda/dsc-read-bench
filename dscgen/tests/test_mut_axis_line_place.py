@@ -1,4 +1,4 @@
-"""Item 80, axis-line-place."""
+"""Item 55, axis-line-place."""
 import io
 
 import numpy as np
@@ -153,7 +153,7 @@ def test_limits():
 
 
 def test_all_limit_and_axis_items_with_several_events_and_curves():
-    """Items 32, 49, 50, 77, 78, 79 and 80 all on, with event-number and curve-count: plots are made or skipped with
+    """Items 25, 32, 33, 52, 53, 54 and 55 all on, with event-number and curve-count: plots are made or skipped with
     PlotFailed, and every event point inside the frame is on the drawn line."""
     keys = ["curve-left-end", "y-offset", "y-sign", "x-margin", "y-margin", "cut-tip", KEY, "event-number",
             "curve-count"]

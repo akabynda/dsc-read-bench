@@ -1,4 +1,4 @@
-"""Item 34, scan-rate: each curve's rate is drawn from a list of rates, one for all curves or one per curve, and its
+"""Item 26, scan-rate: each curve's rate is drawn from a list of rates, one for all curves or one per curve, and its
 events are multiplied by rate / 10 K/min; baseline and noise stay. The events are scaled once the core has placed and
 lifted them, so the lift to 1/5 of the highest acts on the events as at 10 K/min and a curve twice as fast has events
 twice as high. ΔH divides the area by the curve's own rate (stages.truth_of), so it does not change. The title lists
@@ -50,6 +50,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=34, key="scan-rate", stage="events", title="Scan rate", apply=apply,
+    number=26, _stream_id=34, key="scan-rate", stage="events", title="Scan rate", apply=apply,
     params={"rate": Rates(), "scope": Choice(SCOPES)},
 )

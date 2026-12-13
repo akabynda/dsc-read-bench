@@ -1,4 +1,4 @@
-"""Item 69, tick-step: on each axis of every axes, the tick step is drawn from the round steps (1, 2, 2.5 or 5 times a
+"""Item 46, tick-step: on each axis of every axes, the tick step is drawn from the round steps (1, 2, 2.5 or 5 times a
 power of ten) that give between A and B ticks inside the axis limits however the ticks are shifted (floor(span / step) from A to B - 1), and the ticks are placed with matplotlib's
 MultipleLocator. An axis shared with an earlier one (a twin's x) takes that axis's step. The draw runs after the limits
 are final and after the mutators that add axes (order 10000). A plot with an axis for which no round step gives A to B
@@ -22,7 +22,7 @@ def tick_count(step, lo, hi):
 
 
 def round_steps(lo, hi, a, b):
-    """The round steps whose tick count stays in [a, b] whatever the ticks' shift (item 70): the multiples of the step in
+    """The round steps whose tick count stays in [a, b] whatever the ticks' shift (item 47): the multiples of the step in
     [lo, hi] number floor(span / step) or one more, so floor(span / step) must lie in [a, b - 1]. Ascending."""
     span = hi - lo
     k0, k1 = math.floor(math.log10(span / b)) - 1, math.ceil(math.log10(span / a)) + 1
@@ -65,6 +65,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=69, key="tick-step", stage="draw", title="Number of ticks", apply=apply, order=LAST,
+    number=46, _stream_id=69, key="tick-step", stage="draw", title="Number of ticks", apply=apply, order=LAST,
     params={"ticks": IntRange(lo=2, check=lambda a, b: None if 2 * a <= b else "2A ≤ B is required", note="2A ≤ B")},
 )

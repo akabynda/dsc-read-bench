@@ -1,4 +1,4 @@
-"""Shared event selection, measured extents and bounded margin growth for event annotations (items 111-115)."""
+"""Shared event selection, measured extents and bounded margin growth for event annotations (items 79-83)."""
 from contextlib import contextmanager
 
 import numpy as np
@@ -128,16 +128,16 @@ def check_inside(fig, artists, what):
             raise PlotFailed(f"{what} beside an event leaves the frame of its axes")
 
 
-EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", "event-arrow")  # items 111-115
+EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", "event-arrow")  # items 79-83
 
 
 def warn(settings, cfg):
-    """Three or more of items 111-115 on together stack many texts at an event; a plot whose texts need more room
+    """Three or more of items 79-83 on together stack many texts at an event; a plot whose texts need more room
     than the margin cap (a whole data range) is skipped. The figures quoted were measured with event-number and
     curve-count on, from the protocol."""
     on = [key for key in EVENT_MARKS if cfg.mutators.get(key, {}).get("on")]
     if len(on) < 3:
         return []
-    return [f"{len(on)} of items 111-115 on together ({', '.join(on)}): the texts stacked at an event may need more "
+    return [f"{len(on)} of items 79-83 on together ({', '.join(on)}): the texts stacked at an event may need more "
             f"room than the margin cap (a whole data range), and such plots are skipped (PlotFailed); measured with "
             f"all five on: 21 of 60 plots skipped with up to 15 curves, 7 of 40 with one curve; each alone: 0 of 40"]

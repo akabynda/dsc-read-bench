@@ -1,4 +1,4 @@
-"""Item 152, rotation: the whole picture turned by an angle in a random direction, the canvas enlarged so that nothing is
+"""Item 116, rotation: the whole picture turned by an angle in a random direction, the canvas enlarged so that nothing is
 cut and the empty corners white. Image stage, step `geometry`. The core's `rotation` gives the matrix and the new size;
 every recorded point is mapped with the picture."""
 from ..image import rotation
@@ -15,6 +15,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=152, key="rotation", stage="image", image_step="geometry", title="Rotation", apply=apply,
+    number=116, _stream_id=152, key="rotation", stage="image", image_step="geometry", title="Rotation", apply=apply,
     params={"angle": FloatRange(lo=0, hi=45, hi_open=True)},
 )

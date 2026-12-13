@@ -1,4 +1,4 @@
-"""Item 149, proportions; and the ten look items (136-149) together with event-number and curve-count."""
+"""Item 114, proportions; and the ten look items together with event-number and curve-count."""
 import contextlib
 import csv
 import io
@@ -25,7 +25,7 @@ def probed(cfg):
     """cfg with a test mutator that notes the figure size in inches at draw_final, after the others' hooks."""
     def read(scene, fig, axes):
         scene.info["inches"] = tuple(fig.get_size_inches())
-    probe = Mutator(9149, "probe-149", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9149, "probe-proportions", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})

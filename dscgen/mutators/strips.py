@@ -1,4 +1,4 @@
-"""Item 93, strips: the frame is cut into strips of equal height one under another, one curve in each, each strip an
+"""Item 62, strips: the frame is cut into strips of equal height one under another, one curve in each, each strip an
 axes of its own registered as "strip 0" (the bottom one), "strip 1", ..., so a curve's label rows carry its strip's
 name, limits and box. The order of the strips is random (a level drawn for each curve). Their scales are pieces of one
 scale, its numbers continuing from strip to strip, or each strip has its own.
@@ -7,7 +7,7 @@ One scale: the vertical placement of the curves is replaced by stacking them in 
 the order of their levels: each curve's middle (between its lowest and highest point, all its lines) is a strip's
 height S above the one below, where S is the largest range of a curve plus matplotlib's margin of 5 % on each side; the
 bottom curve stays where it was drawn. The strips' limits then cut that scale into pieces of S: a curve's strip is its
-place in the stack. Item 49's offset and item 50's sign change, which wrap the placement, act after the stacking; an
+place in the stack. Item 32's offset and item 33's sign change, which wrap the placement, act after the stacking; an
 inverted axis puts the lowest numbers on top. Own scales: the curves keep their own numbers (no vertical placement)
 and each strip's limits come from its own curve, from its lowest to its highest point with matplotlib's margins or
 the configured y margins. One scale keeps its fixed margins; both modes record explicit combined-axis limits as
@@ -211,6 +211,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=93, key="strips", stage="layout", title="Each curve in its own strip", apply=apply,
+    number=62, _stream_id=93, key="strips", stage="layout", title="Each curve in its own strip", apply=apply,
     params={"scales": Choice(SCALES)},
 )

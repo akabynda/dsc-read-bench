@@ -1,4 +1,4 @@
-"""Item 56, y-title-visible: what the vertical axis label holds is chosen from name and unit, name only, and nothing.
+"""Item 38, y-title-visible: what the vertical axis label holds is chosen from name and unit, name only, and nothing.
 The exo note stays where the label was, so "nothing" leaves it alone in the label (or no label at all when the note is
 placed elsewhere or nowhere). The label column `y_label_shows` holds the option; `y_unit` stays the unit of the
 numbers."""
@@ -19,6 +19,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=56, key="y-title-visible", stage="draw", title="What the vertical label holds", apply=apply,
+    number=38, _stream_id=56, key="y-title-visible", stage="draw", title="What the vertical label holds", apply=apply,
     params={"shown": Choice(SHOWN)}, columns=("y_label_shows",),
 )

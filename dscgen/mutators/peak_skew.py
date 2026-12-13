@@ -1,4 +1,4 @@
-"""Item 11, peak-skew: the top of every drawn peak splits its width at half height into the part recorded first (the
+"""Item 8, peak-skew: the top of every drawn peak splits its width at half height into the part recorded first (the
 low-temperature side; shapes are in the heating frame) and the rest. The first part becomes a random share α of the
 width from [A, B]: each slope is stretched along the temperature to its part, P(c + (T − c)·w₋/(α·w)) before the top c
 and P(c + (T − c)·w₊/((1 − α)·w)) after it, where w₋ and w₊ are the parts of the shape P it replaces and w = w₋ + w₊.
@@ -7,7 +7,7 @@ peak places it as several events are placed, whole inside the window.
 
 w₋ and w₊ of the generator's peak are the exact distances from its top to half height: shapes.unit_peak gives them to
 its measuring grid (0.001 of the unit shape), and fall_to refines them as roots of the peak, with shapes.exponnorm_pdf.
-Item 12 uses unit_slope and fall_to too."""
+Item 9 uses unit_slope and fall_to too."""
 import numpy as np
 
 from ..shapes import fall_to, half_height_parts, unit_slope
@@ -45,6 +45,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=11, key="peak-skew", stage="events", title="Peak skew", apply=apply,
+    number=8, _stream_id=11, key="peak-skew", stage="events", title="Peak skew", apply=apply,
     params={"share": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

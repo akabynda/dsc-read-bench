@@ -1,4 +1,4 @@
-"""Item 110, panel-letter: each plot is marked with a random Latin letter, a different one for each panel of a figure,
+"""Item 78, panel-letter: each plot is marked with a random Latin letter, a different one for each panel of a figure,
 in one form (a, (a), a), A) and at one place (inside the frame at its upper left, outside it at the upper left, under
 the plot). Declared shared: every panel draws the same form, place and order of the letters from the plot's own
 stream, and panel p takes the p-th letter of that order, so the letters of a figure differ. The letter is drawn in
@@ -46,6 +46,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=110, key="panel-letter", stage="draw", title="Letter of the plot", apply=apply, shared=True,
+    number=78, _stream_id=110, key="panel-letter", stage="draw", title="Letter of the plot", apply=apply, shared=True,
     params={"form": Choice(FORMS), "place": Choice(PLACES)},
 )

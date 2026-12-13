@@ -1,5 +1,5 @@
-"""Item 9, peak-width: the width at half height of every drawn peak is a random share of the window's width from [A, B].
-Like every width the generator draws, it is written for the base 100 K window, as share × 100 K: item 30 scales the
+"""Item 6, peak-width: the width at half height of every drawn peak is a random share of the window's width from [A, B].
+Like every width the generator draws, it is written for the base 100 K window, as share × 100 K: item 23 scales the
 widths with the window it draws, so the share holds with it too. The bend of the baseline drawn with the peak follows
 the new width by generator.draw_params' rule. A plot whose only event is such a peak places it as several events are
 placed, whole inside the window."""
@@ -36,7 +36,7 @@ def apply(scene, m):
 
 def widest(cfg):
     """(share, words): the widest Gaussian peak, as a share of the window, that fits it alone, with the longest feet
-    item 12 draws when it is on (its share and stretch at their upper ends). Item 11 keeps a Gaussian peak's whole
+    item 9 draws when it is on (its share and stretch at their upper ends). Item 8 keeps a Gaussian peak's whole
     reach: it lengthens one side as much as it shortens the other."""
     foot = cfg.mutators.get("peak-foot-left")
     if not (foot and foot["on"]):
@@ -57,6 +57,6 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=9, key="peak-width", stage="events", title="Peak width", apply=apply, warn=warn,
+    number=6, _stream_id=9, key="peak-width", stage="events", title="Peak width", apply=apply, warn=warn,
     params={"width": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

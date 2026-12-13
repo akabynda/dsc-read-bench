@@ -1,4 +1,4 @@
-"""Item 130, horizontal-line."""
+"""Item 96, horizontal-line."""
 import io
 
 import numpy as np

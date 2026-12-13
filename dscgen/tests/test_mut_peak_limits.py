@@ -1,4 +1,4 @@
-"""Item 127, peak-limits."""
+"""Item 93, peak-limits."""
 import io
 
 import numpy as np

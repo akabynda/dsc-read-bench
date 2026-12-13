@@ -1,4 +1,4 @@
-"""Item 106, text-backing: a white box of density α, drawn from [A, B], lies under the legend and under every
+"""Item 74, text-backing: a white box of density α, drawn from [A, B], lies under the legend and under every
 registered text inside the axes (scene.texts, every group); α is the box's opacity (0: clear, 1: white). Inside means
 the text's centre, at its place after the final layout, lies in the box of an axes of the plot (insets and right axes
 included); texts outside the frame (axis labels, tick numbers, the title) get none. A text's box is its own extent
@@ -64,6 +64,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=106, key="text-backing", stage="draw", title="Box under texts", apply=apply, shared=True,
+    number=74, _stream_id=106, key="text-backing", stage="draw", title="Box under texts", apply=apply, shared=True,
     params={"density": FloatRange(lo=0, hi=1)},
 )

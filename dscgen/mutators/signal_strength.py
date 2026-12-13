@@ -1,4 +1,4 @@
-"""Item 8, signal-strength: the finished curves of the plot, events, baseline and noise together, are multiplied by one
+"""Item 5, signal-strength: the finished curves of the plot, events, baseline and noise together, are multiplied by one
 random factor Ω from [A, B], 0 < A ≤ B, and so are the numbers on the vertical axis. The right answers follow the
 drawn curves: ΔH and every value in plot units are Ω times larger; temperatures stay."""
 from ..mutator import Mutator
@@ -20,6 +20,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=8, key="signal-strength", stage="layout", title="Signal strength", apply=apply,
+    number=5, _stream_id=8, key="signal-strength", stage="layout", title="Signal strength", apply=apply,
     params={"factor": FloatRange(lo=0, lo_open=True)},
 )

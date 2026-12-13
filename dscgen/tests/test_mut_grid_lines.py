@@ -1,4 +1,4 @@
-"""Item 142, grid-lines."""
+"""Item 107, grid-lines."""
 import contextlib
 import io
 
@@ -27,7 +27,7 @@ def probed(cfg):
         scene.info["style"] = {n: [(g.get_linestyle(), g.get_alpha()) for g in (ax.xaxis.get_gridlines()[0],
                                                                                  ax.yaxis.get_gridlines()[0])]
                                for n, ax in axes.items()}
-    probe = Mutator(9142, "probe-142", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9142, "probe-grid-lines", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})
@@ -42,7 +42,7 @@ def cfg_with(lines):
 @pytest.mark.parametrize("option", list(WANT))
 def test_the_grid_lines_drawn_are_those_of_the_choice(option):
     with probed(cfg_with(option)) as cfg:
-        base_cfg = cfg.only(["probe-142"])
+        base_cfg = cfg.only(["probe-grid-lines"])
         for seed in range(6):  # the three looks: grid on both axes, with a dash, or none
             s = make_plot(cfg, seed)
             assert s.info["grid"] == {"main": WANT[option]}, (option, seed)

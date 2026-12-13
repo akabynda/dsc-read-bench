@@ -1,4 +1,4 @@
-"""Item 122, sample-name: a sample's name, a word drawn from the shared list words.substances, is written in a corner
+"""Item 88, sample-name: a sample's name, a word drawn from the shared list words.substances, is written in a corner
 inside the axes (one not taken by another text block, else any, at random) or outside over the axes, framed or not.
 Outside it stands at the axes' left edge on the title's line (matplotlib's left title, which keeps clear of the y
 axis's offset text); where that line has no room beside the title, or the exo note stands above the y axis, it goes
@@ -59,6 +59,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=122, key="sample-name", stage="draw", title="Sample name", apply=apply,
+    number=88, _stream_id=122, key="sample-name", stage="draw", title="Sample name", apply=apply,
     params={"place": Choice(PLACES), "frame": Choice(("yes", "no"))},
 )

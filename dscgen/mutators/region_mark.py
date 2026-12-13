@@ -1,4 +1,4 @@
-"""Item 134, region-mark: the region around one random event of the plot is outlined by a rectangle or an oval. The
+"""Item 100, region-mark: the region around one random event of the plot is outlined by a rectangle or an oval. The
 figure is centred on the event (the top of a peak or the Tg of a step, from the right answers) and on the middle of
 the drawn curve's span over the region; its width is p1 event widths (a peak's full width at half maximum, a step's
 height over its steepest slope, both of the noise-free event) and its height p2 times the drawn curve's height over
@@ -68,7 +68,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=134, key="region-mark", stage="draw", title="Outlined region", apply=apply,
+    number=100, _stream_id=134, key="region-mark", stage="draw", title="Outlined region", apply=apply,
     params={"shape": Choice(SHAPES), "line": Choice(tuple(LINES)), "width": FloatRange(lo=1),
             "height": FloatRange(lo=1)},
 )

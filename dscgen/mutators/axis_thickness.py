@@ -1,4 +1,4 @@
-"""Item 139, axis-thickness: the lines of the axes and the frame get a width in points drawn from [A, B]. Applied at
+"""Item 104, axis-thickness: the lines of the axes and the frame get a width in points drawn from [A, B]. Applied at
 draw_final to the four spines of every axes; tick marks and curves keep their widths."""
 from ..mutator import Mutator
 from ..params import FloatRange
@@ -15,6 +15,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=139, key="axis-thickness", stage="draw", title="Thickness of the axes and the frame", apply=apply,
+    shared=True, number=104, _stream_id=139, key="axis-thickness", stage="draw",
+    title="Thickness of the axes and the frame", apply=apply,
     params={"width": FloatRange(lo=0, lo_open=True)},
 )

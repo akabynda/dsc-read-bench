@@ -1,4 +1,4 @@
-"""Item 104, legend-frame: with a legend (a lone curve's too, named first in one of the core's formats, as item 98 names
+"""Item 73, legend-frame: with a legend (a lone curve's too, named first in one of the core's formats, as item 67 names
 it, unless another item has), its frame (matplotlib's rounded light gray one in the base) is none, thin gray or thin
 black, with square or rounded corners. The legend keywords are set when drawing starts, so that the final legend is
 framed whatever placed it; once the legend exists, the frame's line width is set and the line made opaque: the
@@ -37,6 +37,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=104, key="legend-frame", stage="layout", title="Frame of the legend", apply=apply,
+    number=73, _stream_id=104, key="legend-frame", stage="layout", title="Frame of the legend", apply=apply,
     params={"frame": Choice(tuple(FRAMES)), "corners": Choice(CORNERS)},
 )

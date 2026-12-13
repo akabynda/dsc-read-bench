@@ -1,4 +1,4 @@
-"""Item 149, proportions: the figure's width to height ratio is drawn from [A, B] and the area stays that of the look.
+"""Item 114, proportions: the figure's width to height ratio is drawn from [A, B] and the area stays that of the look.
 A plot fails (PlotFailed) when its tight box leaves the figure or a legend is taller than its axes (the shared bounds check)."""
 from ..mutator import Mutator
 from ..params import FloatRange
@@ -21,6 +21,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=149, key="proportions", stage="draw", title="Proportions of the plot", apply=apply, warn=warn,
+    shared=True, number=114, _stream_id=149, key="proportions", stage="draw", title="Proportions of the plot",
+    apply=apply, warn=warn,
     params={"ratio": FloatRange(lo=0, lo_open=True)},
 )

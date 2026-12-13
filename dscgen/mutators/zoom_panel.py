@@ -1,4 +1,4 @@
-"""Item 109, zoom-panel: beside the plot, on the right or below, stands a second plot with its own axes: the same lines
+"""Item 77, zoom-panel: beside the plot, on the right or below, stands a second plot with its own axes: the same lines
 on a stretch around one random event, r of its widths long and not past the ends of its curve's recording. The figure
 grows by the second plot's size (spec.make_figure), so the plot keeps its own. The second axes is registered without
 rows: it repeats the curves (decisions.md, point 10). A figure of panels draws each panel on its cell, and another
@@ -75,6 +75,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=109, key="zoom-panel", stage="draw", title="Zoomed plot beside", apply=apply,
+    number=77, _stream_id=109, key="zoom-panel", stage="draw", title="Zoomed plot beside", apply=apply,
     params={"side": Choice(SIDES), "length": FloatRange(lo=1, lo_open=True)},
 )

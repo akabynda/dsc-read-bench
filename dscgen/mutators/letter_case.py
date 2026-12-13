@@ -1,4 +1,4 @@
-"""Item 147, letter-case: the words of the axis labels are set in capitals, units unchanged. It covers the names of the
+"""Item 112, letter-case: the words of the axis labels are set in capitals, units unchanged. It covers the names of the
 two axes, the words around the unit (the "in" of an "in" separator) and the exo note wherever it stands, built from its
 fields: its words and the words up and down. Notation stays as it is: units, symbols such as T and dq/dt, arrows and
 the signs "^" and "v"."""
@@ -45,5 +45,5 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=147, key="letter-case", stage="draw", title="Capital letters", apply=apply, params={},
+    number=112, _stream_id=147, key="letter-case", stage="draw", title="Capital letters", apply=apply, params={},
 )

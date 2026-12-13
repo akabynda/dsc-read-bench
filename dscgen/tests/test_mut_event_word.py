@@ -1,4 +1,4 @@
-"""Item 113, event-word."""
+"""Item 81, event-word."""
 import io
 
 import numpy as np
@@ -124,15 +124,15 @@ def test_points_on_ink():
     assert sum(points_on_ink(make_plot(cfg, seed)) for seed in range(6)) >= 10
 
 
-def test_warns_with_three_or_more_of_items_111_to_115():
+def test_warns_with_three_or_more_of_items_79_to_83():
     marks = ["event-temperature", "event-heat", "event-word", "event-letter", "event-arrow"]
     others = [k for k in marks if k != MUT]
     for n in (3, 5):
         text = load().only([MUT, *others[:n - 1]]).check()
-        assert f"WARNING: {n} of items 111-115 on together" in text
+        assert f"WARNING: {n} of items 79-83 on together" in text
         assert "21 of 60 plots skipped with up to 15 curves, 7 of 40 with one curve; each alone: 0 of 40" in text
     for keys in ([MUT], [MUT, others[0]]):
-        assert "of items 111-115 on together" not in load().only(keys).check()
+        assert "of items 79-83 on together" not in load().only(keys).check()
     assert "WARNING" not in load().only(others[:2]).check()  # two of the five, this one off
 
 

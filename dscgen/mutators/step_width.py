@@ -1,6 +1,6 @@
-"""Item 10, step-width: the width of the sloped part of every drawn step (the span of the tangent at its midpoint,
+"""Item 7, step-width: the width of the sloped part of every drawn step (the span of the tangent at its midpoint,
 generator.step_shape's width) is a random share of the window's width from [A, B]. Like every width the generator
-draws, it is written for the base 100 K window, as share × 100 K: item 30 scales the widths with the window it draws,
+draws, it is written for the base 100 K window, as share × 100 K: item 23 scales the widths with the window it draws,
 so the share holds with it too. The generator does not tie the bow of the baseline to a step's width, so it stays. A
 plot whose only event is such a step places it as several events are placed, whole inside the window."""
 import math
@@ -27,7 +27,7 @@ def apply(scene, m):
 
 
 def widest(cfg):
-    """(share, words): the widest step, as a share of the window, that fits it alone, with the biggest bell item 14
+    """(share, words): the widest step, as a share of the window, that fits it alone, with the biggest bell item 10
     draws when it is on: its height and width at their upper ends, its place at whichever end makes the bell reach
     further."""
     bell = cfg.mutators.get("step-overshoot")
@@ -50,6 +50,6 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=10, key="step-width", stage="events", title="Step width", apply=apply, warn=warn,
+    number=7, _stream_id=10, key="step-width", stage="events", title="Step width", apply=apply, warn=warn,
     params={"width": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

@@ -1,4 +1,4 @@
-"""Item 22, jump: each curve gets n random vertical jumps, n an integer from [A, B]. A jump is at a place T_s drawn
+"""Item 17, jump: each curve gets n random vertical jumps, n an integer from [A, B]. A jump is at a place T_s drawn
 uniformly over the whole record, has size ±J·h (J from [A, B], h the height of the curve's highest event,
 the sign random) and applies to the points recorded after T_s (the colder ones on cooling, read from the curve's
 direction when the curve is built). After the jump the curve either stays at the new level, or returns to the old one
@@ -41,7 +41,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=22, key="jump", stage="curve", title="Jumps of the curve", apply=apply,
+    number=17, _stream_id=22, key="jump", stage="curve", title="Jumps of the curve", apply=apply,
     params={"count": IntRange(lo=1),
             "size": FloatRange(lo=0, lo_open=True),
             "after": Choice(("stays", "returns")),

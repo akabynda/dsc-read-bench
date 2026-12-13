@@ -1,4 +1,4 @@
-"""Item 30, range-width: the temperature window is `width` K wide instead of 100 K, and every base length in K scales
+"""Item 23, range-width: the temperature window is `width` K wide instead of 100 K, and every base length in K scales
 with it by s = width / 100 (decisions.md, point 14): the width of each event, the ±10 K offset of the window's middle
 from the base event, the 5 K margin, and the 0.1 K recording step, so a curve keeps 1001 recorded points. Event
 lengths are taken as drawn in the 100 K frame and scaled when each event is drawn. The generator's bow rule,
@@ -81,6 +81,7 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=30, key="range-width", stage="events", title="Width of the temperature window", apply=apply, warn=warn,
+    number=23, _stream_id=30, key="range-width", stage="events", title="Width of the temperature window",
+    apply=apply, warn=warn,
     params={"width": FloatRange(lo=0, lo_open=True)},
 )

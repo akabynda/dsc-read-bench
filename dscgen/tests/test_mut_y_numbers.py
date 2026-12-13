@@ -1,4 +1,4 @@
-"""Item 67, y-numbers."""
+"""Item 45, y-numbers."""
 import pytest
 
 from dscgen import MUTATORS, ConfigError, load, make_plot

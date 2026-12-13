@@ -1,4 +1,4 @@
-"""Item 127, peak-limits: the start and the end of a peak are marked on the drawn curve, at t1 and t2 peak widths left
+"""Item 93, peak-limits: the start and the end of a peak are marked on the drawn curve, at t1 and t2 peak widths left
 and right of the top (the full width at half maximum of the noise-free peak), but not beyond the ends of the recording
 or half the way to a neighbouring event of the curve. A mark is a short vertical tick across the curve or a square
 bracket whose serifs point toward the peak, as on the real panels with printed integration limits.
@@ -49,6 +49,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=127, key="peak-limits", stage="draw", title="Limits of a peak", apply=apply,
+    number=93, _stream_id=127, key="peak-limits", stage="draw", title="Limits of a peak", apply=apply,
     params={"events": Choice(WHICH), "mark": Choice(MARKS), "offset": FloatRange(lo=1)},
 )

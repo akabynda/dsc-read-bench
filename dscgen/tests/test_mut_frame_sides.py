@@ -1,4 +1,4 @@
-"""Item 136, frame-sides."""
+"""Item 102, frame-sides."""
 import contextlib
 import io
 
@@ -27,7 +27,7 @@ def probed(cfg):
                      "left": y.tick1line.get_visible(), "right": y.tick2line.get_visible()}
             out[name] = ({s for s, sp in ax.spines.items() if sp.get_visible()}, {s for s, v in marks.items() if v})
         scene.info["frame"] = out
-    probe = Mutator(9136, "probe-136", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9136, "probe-frame-sides", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})
@@ -42,7 +42,7 @@ def cfg_with(sides):
 def test_the_drawn_spines_and_ticks_are_those_of_the_choice():
     for option, keep in KEEP.items():
         with probed(cfg_with([option])) as cfg:
-            base_cfg = cfg.only(["probe-136"])
+            base_cfg = cfg.only(["probe-frame-sides"])
             for seed in range(6):  # the three looks, one of which has ticks on all four sides
                 s, base = make_plot(cfg, seed), make_plot(base_cfg, seed)
                 (spines, ticks), (base_spines, base_ticks) = s.info["frame"]["main"], base.info["frame"]["main"]

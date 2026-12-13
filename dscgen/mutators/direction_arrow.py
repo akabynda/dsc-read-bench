@@ -1,9 +1,9 @@
-"""Item 116, direction-arrow: every curve, and every branch of a curve recorded there and back (curve.add_branch), is
+"""Item 84, direction-arrow: every curve, and every branch of a curve recorded there and back (curve.add_branch), is
 marked with the way it was recorded: a word at its start (text_at_curve), an arrow beside it (marks.mark_direction,
 above the highest point of the line under the arrow), an arrowhead on the line itself, or the word and an arrow beside.
 The word is one of the heating words or one of the cooling words, each spelling drawn once for the plot. An arrow
 stands at a random place of its line and points the way the temperature went: to higher temperatures on heating, to
-lower on cooling. Marks take the colour of their line. The core records every mark per line, so items 36 and 37 add
+lower on cooling. Marks take the colour of their line. The core records every mark per line, so items 27 and 28 add
 no words of their own to a line marked here; lines already marked by another drawing hook are left as they are."""
 import numpy as np
 
@@ -78,7 +78,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=116, key="direction-arrow", stage="draw", title="Mark of the direction of recording", apply=apply,
+    number=84, _stream_id=116, key="direction-arrow", stage="draw", title="Mark of the direction of recording",
+    apply=apply,
     params={"kind": Choice(KINDS), "heating": Choice(("heating", "Heating", "2nd heating")),
             "cooling": Choice(("cooling", "Cooling"))},
 )

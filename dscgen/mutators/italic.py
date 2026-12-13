@@ -1,9 +1,9 @@
-"""Item 148, italic: a non-empty subset of symbols, axis labels and curve names is printed italic. Whole axis labels and
+"""Item 113, italic: a non-empty subset of symbols, axis labels and curve names is printed italic. Whole axis labels and
 curve names get the group's font style. "Symbols" are the quantity symbols T, Tg, Tm, Tc, Cp, ΔH in any text except tick
 numbers and, in axis labels, the letters of dq/dt; each is rewritten as mathtext (\\mathit, or \\mathbfit in bold text),
 so the rest of the text stays upright. The rewrite runs at draw_labels, before tight_layout, and again at draw_final for
 texts added after it; a text that already holds mathtext is left alone. Mathtext takes the font chosen by font-family
-(item 144) through the drawing's rc. Mathtext has no fallback font, so a text with a character its font lacks (the
+(item 109) through the drawing's rc. Mathtext has no fallback font, so a text with a character its font lacks (the
 hollow exo arrows in Arial, Times New Roman or Courier New, a superscript minus in Arial or Courier New) is left as it
 is and recorded under `left alone`."""
 import re
@@ -87,6 +87,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=148, key="italic", stage="draw", title="Italic", apply=apply,
+    shared=True, number=113, _stream_id=148, key="italic", stage="draw", title="Italic", apply=apply,
     params={"groups": Subset(("symbols", "axis labels", "curve names"))},
 )

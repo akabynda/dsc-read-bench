@@ -1,4 +1,4 @@
-"""Item 124, footer: a small line of print along some edges of the picture, the name of the instrument's program or a
+"""Item 90, footer: a small line of print along some edges of the picture, the name of the instrument's program or a
 publisher's line. Image stage, step `footer`. Each chosen edge gets a white strip, so no plot ink is covered: on the left
 and right the line runs sideways, rotated, along the strip; at the bottom it is straight, at the left or the right
 corner."""
@@ -71,6 +71,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=124, key="footer", stage="image", image_step="footer", title="A small line along an edge", apply=apply,
+    number=90, _stream_id=124, key="footer", stage="image", image_step="footer", title="A small line along an edge",
+    apply=apply,
     params={"side": Choice(SIDES), "text": Choice(TEXTS), "lines": IntRange(lo=1, hi=3)},
 )

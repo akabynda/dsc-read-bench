@@ -1,4 +1,4 @@
-"""Item 131, area-hatch: the area between a peak and the straight line under it is hatched or filled. The line joins two
+"""Item 97, area-hatch: the area between a peak and the straight line under it is hatched or filled. The line joins two
 points of the drawn curve, one left and one right of the top, at t1 and t2 peak widths from it (the full width at half
 maximum of the noise-free peak), but not beyond the ends of the recording or half the way to a neighbouring event of
 the curve; it is drawn too. The area follows the drawn curve between the two points.
@@ -56,6 +56,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=131, key="area-hatch", stage="draw", title="Hatched area of a peak", apply=apply,
+    number=97, _stream_id=131, key="area-hatch", stage="draw", title="Hatched area of a peak", apply=apply,
     params={"events": Choice(WHICH), "look": Choice(LOOKS), "offset": FloatRange(lo=1)},
 )

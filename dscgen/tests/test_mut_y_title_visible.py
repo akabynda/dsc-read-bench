@@ -1,4 +1,4 @@
-"""Item 56, y-title-visible."""
+"""Item 38, y-title-visible."""
 import pytest
 
 from dscgen import ConfigError, load, make_plot

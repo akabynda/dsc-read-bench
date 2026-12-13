@@ -1,4 +1,4 @@
-"""Item 142, grid-lines: which grid lines are drawn is chosen from a list. Applied at draw_final to the main axes and
+"""Item 107, grid-lines: which grid lines are drawn is chosen from a list. Applied at draw_final to the main axes and
 every axes with a box of its own (an inset): the lines the look had are cleared, then the chosen ones are drawn in the
 look's grid style (spec.grid), the default line where the look has none. An axes that shares the main box (a right axis)
 gets no grid of its own."""
@@ -25,6 +25,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=142, key="grid-lines", stage="draw", title="Grid lines", apply=apply,
+    shared=True, number=107, _stream_id=142, key="grid-lines", stage="draw", title="Grid lines", apply=apply,
     params={"lines": Choice(tuple(AXES))},
 )

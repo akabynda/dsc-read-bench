@@ -1,8 +1,8 @@
-"""Item 98, name-place: where the curve names show is drawn from a list, one for the plot, a lone curve's too (it is
-first given a name in one of the core's formats, Curve 1, Sample A or 1, drawn on this item's stream, unless item 99
+"""Item 67, name-place: where the curve names show is drawn from a list, one for the plot, a lone curve's too (it is
+first given a name in one of the core's formats, Curve 1, Sample A or 1, drawn on this item's stream, unless item 68
 names it). The core draws the legend (`spec.names = "legend"`, here always with a legend) and no names (`"none"`); every
 other place is drawn here (`"custom"`) as texts of the group "curve names", each registered with its curve. Names are
-black, as item 102 leaves them when it is off (the core's own "start" and "end" places draw them in the curve's color).
+black, as item 71 leaves them when it is off (the core's own "start" and "end" places draw them in the curve's color).
 
 Names meeting at one end of the curves (start, end, letters) are stacked here in the screen order of their curves'
 points, near them, as the names right of the frame are; names above or aside are kept apart by the core once the
@@ -10,7 +10,7 @@ layout is final (`scene.texts.separate`, registered as text_at_curve registers i
 drawn on its own, so that only the text is measured). A plot whose names still overlap, leave the frame or stand far
 from their points fails with PlotFailed. Names right of
 the frame are moved apart here, and the title is wrapped again to fit beside them. The label sync runs at layout_done,
-once the names are final (item 99 changes them): `curve.label` is the name wherever it is drawn and "" with "none",
+once the names are final (item 68 changes them): `curve.label` is the name wherever it is drawn and "" with "none",
 and the legend lists the curves only for the legend and the letters."""
 from ..names import name_unnamed, text_box, cell, fit_title
 import numpy as np
@@ -380,6 +380,6 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=98, key="name-place", stage="layout", title="Place of curve names", apply=apply, warn=warn,
+    number=67, _stream_id=98, key="name-place", stage="layout", title="Place of curve names", apply=apply, warn=warn,
     params={"place": Choice(PLACES)},
 )

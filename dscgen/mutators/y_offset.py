@@ -1,12 +1,12 @@
-"""Item 49, y-offset: one number, ±C·R, is added to every printed number of the vertical axis. C is drawn from [A, B]
+"""Item 32, y-offset: one number, ±C·R, is added to every printed number of the vertical axis. C is drawn from [A, B]
 for the plot, the sign at random (+ up); R is the height range of everything drawn of the curves: the largest minus the
 smallest plotted value of every line of every curve, branches included, once the curves have their vertical places. It
 goes through the lines' y_map (decisions.md point 20), so the drawing stays and the limit columns and event_y are the
 printed numbers; the label column y_offset holds the number added.
 
 The offset comes after any vertical placement: with several curves the placement rule set when this mutator runs
-(order 10049, after item 88 and every other layout-stage mutator) is wrapped, and R is measured and the maps wrapped
-once that rule has placed the curves; one curve, which is not placed, is done at once. Item 50 (order 10050) turns the
+(order 10049, after item 61 and every other layout-stage mutator) is wrapped, and R is measured and the maps wrapped
+once that rule has placed the curves; one curve, which is not placed, is done at once. Item 33 (order 10050) turns the
 sign after it. The maps of a branch may call its curve's map: each wrapper adds the offset only on the outermost of
 nested calls, so a value gets it once, and R is measured through the maps before they are wrapped."""
 import numpy as np
@@ -74,7 +74,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=49, key="y-offset", stage="layout", title="Offset of the vertical numbers", apply=apply, order=10_049,
+    number=32, _stream_id=49, key="y-offset", stage="layout", title="Offset of the vertical numbers",
+    apply=apply, order=10_049,
     columns=("y_offset",),
     params={"offset": FloatRange(lo=0)},
 )

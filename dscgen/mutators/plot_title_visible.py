@@ -1,4 +1,4 @@
-"""Item 118, plot-title-visible: the title over the plot is made from a template drawn from a list, or there is none.
+"""Item 85, plot-title-visible: the title over the plot is made from a template drawn from a list, or there is none.
 The template goes into the core's title (draw.Title.template): {substance} becomes a word drawn from the shared list
 words.substances, {mass} the curves' masses and {rate} their rates, as the core's fields write them ({masses},
 {rates}: in the plot's number style, one rate if all are equal). In two lines the title breaks after its comma, else at
@@ -46,6 +46,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=118, key="plot-title-visible", stage="draw", title="Title", apply=apply,
+    number=85, _stream_id=118, key="plot-title-visible", stage="draw", title="Title", apply=apply,
     params={"template": Choice(TEMPLATES), "lines": Choice(("one", "two"))},
 )

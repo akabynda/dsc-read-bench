@@ -1,7 +1,7 @@
 """Physical limits shared by temperature-window and margin mutators."""
 from .scene import PlotFailed
 
-COLDEST_C = -273           # a window starts warmer than item 31's lower bound
+COLDEST_C = -273           # a window starts warmer than item 24's lower bound
 ABSOLUTE_ZERO_C = -273.15  # the drawn temperature axis never goes below absolute zero
 AXIS_MARGIN = 0.05
 

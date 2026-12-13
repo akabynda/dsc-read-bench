@@ -1,4 +1,4 @@
-"""Item 126, peak-line: under a peak a straight segment joins two points of the drawn curve, one left and one right of
+"""Item 92, peak-line: under a peak a straight segment joins two points of the drawn curve, one left and one right of
 the top, at t1 and t2 peak widths from it (the full width at half maximum of the noise-free peak), but not beyond the
 ends of the recording or half the way to a neighbouring event of the curve.
 
@@ -34,6 +34,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=126, key="peak-line", stage="draw", title="Line under a peak", apply=apply,
+    number=92, _stream_id=126, key="peak-line", stage="draw", title="Line under a peak", apply=apply,
     params={"events": Choice(WHICH), "offset": FloatRange(lo=1), "line": Choice(tuple(LINES))},
 )

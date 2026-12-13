@@ -1,4 +1,4 @@
-"""Item 108, neighbour: another picture drawn by the program beside the plot: a spectrum with narrow peaks on its own
+"""Item 76, neighbour: another picture drawn by the program beside the plot: a spectrum with narrow peaks on its own
 axes, a grainy grey field, or a scheme of boxes and arrows. Image stage, step `neighbour`: the image grows on one side
 and the picture is pasted there, so every recorded point moves with the plot and the picture has no label rows."""
 import numpy as np
@@ -129,8 +129,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=108, key="neighbour", stage="image", image_step="neighbour", title="A picture of another kind beside the plot",
-    apply=apply,
+    number=76, _stream_id=108, key="neighbour", stage="image", image_step="neighbour",
+    title="A picture of another kind beside the plot", apply=apply,
     params={"picture": Choice(tuple(PICTURES)), "side": Choice(("left", "right", "top", "bottom")),
             "size": FloatRange(lo=0, hi=1, lo_open=True)},
 )

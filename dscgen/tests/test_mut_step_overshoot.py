@@ -1,4 +1,4 @@
-"""Item 14, step-overshoot; and items 9 to 14 together."""
+"""Item 10, step-overshoot; and items 6 to 10 together."""
 import numpy as np
 import pytest
 
@@ -88,7 +88,7 @@ def test_a_reshaped_step_gets_the_same_reach_from_its_own_shape():
         scene.on("event_drawn", drawn)
 
     cfg = cfg_with(**WIDE)
-    MUTATORS["test-prewrap"] = Mutator(9100, "test-prewrap", "events", {}, stretch_by_one, order=13.9)
+    MUTATORS["test-prewrap"] = Mutator(9100, "test-prewrap", "events", {}, stretch_by_one, order=9.9)
     try:
         wrapped = cfg.update({"mutators": {"test-prewrap": {"on": True, "p": 1}}})
         for seed in range(3):
@@ -181,8 +181,8 @@ def test_limits():
             cfg_with(**bad)
 
 
-def test_items_9_to_14_together(monkeypatch):
-    """With every mutator of items 9 to 14 on, and several events and curves: plots are made or fail by PlotFailed
+def test_items_6_to_10_together(monkeypatch):
+    """With every mutator of items 6 to 10 on, and several events and curves: plots are made or fail by PlotFailed
     only, and their points lie on the drawn lines."""
     monkeypatch.setattr("dscgen.stages.MAX_TRIES", 500)  # long feet and wide events rarely fit; keep failures short
     cfg = load().only([*MINE, "event-number", "curve-count"]).set("base", noise="low")

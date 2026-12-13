@@ -1,4 +1,4 @@
-"""Item 114, event-letter."""
+"""Item 82, event-letter."""
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -57,15 +57,15 @@ def test_signs_beside_the_tops():
             assert (box.y0 >= top[1] - 1e-6) if top[1] > onset[1] else (box.y1 <= top[1] + 1e-6)
 
 
-def test_warns_with_three_or_more_of_items_111_to_115():
+def test_warns_with_three_or_more_of_items_79_to_83():
     marks = ["event-temperature", "event-heat", "event-word", "event-letter", "event-arrow"]
     others = [k for k in marks if k != MUT]
     for n in (3, 5):
         text = load().only([MUT, *others[:n - 1]]).check()
-        assert f"WARNING: {n} of items 111-115 on together" in text
+        assert f"WARNING: {n} of items 79-83 on together" in text
         assert "21 of 60 plots skipped with up to 15 curves, 7 of 40 with one curve; each alone: 0 of 40" in text
     for keys in ([MUT], [MUT, others[0]]):
-        assert "of items 111-115 on together" not in load().only(keys).check()
+        assert "of items 79-83 on together" not in load().only(keys).check()
     assert "WARNING" not in load().only(others[:2]).check()  # two of the five, this one off
 
 

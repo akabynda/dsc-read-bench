@@ -1,4 +1,4 @@
-"""Item 94, curve-colors: the colors of the curves, a lone one too (the core's rule for several curves: distinct of 7,
+"""Item 63, curve-colors: the colors of the curves, a lone one too (the core's rule for several curves: distinct of 7,
 close shades or the same; a lone curve: the look's color), come from a set drawn from a list: bright, pale, shades of
 gray, one black, or shades of one color. Bright and pale curves get different colors in a random order (beyond the
 set's size, random ones from it); shades run evenly from dark to light in the order of the curves (a lone curve takes
@@ -53,6 +53,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=94, key="curve-colors", stage="layout", title="Colors of curves", apply=apply,
+    number=63, _stream_id=94, key="curve-colors", stage="layout", title="Colors of curves", apply=apply,
     params={"palette": Choice(PALETTES)},
 )

@@ -1,4 +1,4 @@
-"""Item 109, zoom-panel."""
+"""Item 77, zoom-panel."""
 import io
 
 import matplotlib.pyplot as plt
@@ -94,7 +94,7 @@ def test_not_applied_to_panels_or_a_figure_made_by_another_item():
         s = make_plot(cfg.update({"mutators": {KEY: {"on": True}, "test-strips": {"on": True}}}), 2)
         assert s.runs[KEY].values["not_applied"] == ["the figure is made by another item"]
         assert s.output == base.output
-        first = Mutator(9361, "test-own-figure", "draw", {}, _own_figure, order=108)  # before it
+        first = Mutator(9361, "test-own-figure", "draw", {}, _own_figure, order=76)  # before it
         MUTATORS[first.key] = first
         try:
             cfg = cfg.update({"mutators": {first.key: {"on": True, "p": 1}}})

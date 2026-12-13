@@ -1,4 +1,4 @@
-"""Item 50, y-sign."""
+"""Item 33, y-sign."""
 import numpy as np
 import pytest
 
@@ -85,7 +85,7 @@ def screen_order(s):
 
 
 def test_curves_keep_their_order_on_the_screen_after_a_placement_rule_that_moves_the_maps():
-    """A placement rule that moves the curves apart by wrapping their maps (as item 88 does) runs first; the sign is
+    """A placement rule that moves the curves apart by wrapping their maps (as item 61 does) runs first; the sign is
     turned after it, so the curves stay in their places on the picture."""
     cfg = load().only([KEY, "curve-count"]).set("curve-count", count=[2, 4])
     base = cfg.only(["curve-count"])

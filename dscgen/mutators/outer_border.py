@@ -1,4 +1,4 @@
-"""Item 138, outer-border: a frame round the whole picture, labels included. Image stage, step `border`. The picture
+"""Item 103, outer-border: a frame round the whole picture, labels included. Image stage, step `border`. The picture
 is padded white by the gap (a share of its sides) plus the line's width on every side and the frame is drawn in the
 outermost band, so its inner edge lies exactly the gap from the picture and nothing of the plot is covered."""
 from PIL import ImageDraw
@@ -28,8 +28,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=138, key="outer-border", stage="image", image_step="border", title="A frame round the whole picture",
-    apply=apply,
+    number=103, _stream_id=138, key="outer-border", stage="image", image_step="border",
+    title="A frame round the whole picture", apply=apply,
     params={"width": FloatRange(lo=0, lo_open=True), "color": Choice(tuple(COLORS)),
             "margin": FloatRange(lo=0, hi=1, hi_open=True)},
 )

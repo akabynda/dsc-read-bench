@@ -1,4 +1,4 @@
-"""Item 114, event-letter: beside every event, on the side it faces, stands a sign of one kind drawn for the plot:
+"""Item 82, event-letter: beside every event, on the side it faces, stands a sign of one kind drawn for the plot:
 capital letters A-Z, small letters a-z, numbers 1-20, roman numbers I-XX or greek letters α-ω. Each curve's events
 take different signs of that kind at random. The axes' margins widen to make room for the signs, as in the item's
 pictures (a right axis: its y limits); a plot where one still leaves the frame of its axes after the final layout
@@ -35,13 +35,14 @@ def apply(scene, m):
             m.record("text", sign, into=ev)
         make_room(scene, scene.texts.artists("event texts"))
     scene.on("draw_curves", place)
-    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 115
+    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 83
     # moves texts out to its arrows' far ends there)
     scene.on("draw_labels", lambda scene, fig, axes: scene.on(
-        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 114")))
+        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 82")))
 
 
 MUTATOR = Mutator(
-    number=114, key="event-letter", stage="draw", title="Letter or number beside an event", apply=apply, warn=warn,
+    number=82, _stream_id=114, key="event-letter", stage="draw", title="Letter or number beside an event",
+    apply=apply, warn=warn,
     params={"kind": Choice(tuple(SIGNS))},
 )

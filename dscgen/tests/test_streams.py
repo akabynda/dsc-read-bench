@@ -1,11 +1,22 @@
 """Random streams: a mutator, its p, and the base draw from separate streams; the same config and seed give the same
 plot."""
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from dscgen import load, make_plot
+from dscgen import MUTATORS, load, make_plot
+from dscgen.mutator import MutatorRun
 
 from .helpers import with_test_mutators
+
+
+def test_streams_are_independent_of_item_number():
+    for m in MUTATORS.values():
+        for seed in (42, [42, 11, 1, 0]):
+            a = MutatorRun(m, {"p": 0.5}, seed)
+            b = MutatorRun(replace(m, number=999), {"p": 0.5}, seed)
+            assert a.applied == b.applied and np.array_equal(a.rng.random(8), b.rng.random(8)), m.key
 
 
 def base_draws(scene):

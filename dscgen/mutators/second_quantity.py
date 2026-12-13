@@ -1,10 +1,10 @@
-"""Item 52, second-quantity: the sample's mass in percent, recorded on heating, is drawn on a scale of its own on the
+"""Item 34, second-quantity: the sample's mass in percent, recorded on heating, is drawn on a scale of its own on the
 right, labelled Mass (%). It starts at 100 and falls from left to right in smooth steps, level between them:
 M(T) = 100 · Π (1 − Y/100 · S(T)), S the generator's smooth step of tangent span w·W (W: the window's width), shifted
 so that it is 0 at the window's start. The steps lie side by side inside the window, each whole at the 2 % level
 (±0.973 spans from its middle), the room left split at random into the level stretches before, between and after
 them; widths that do not fit are drawn again. Its color is one of the palette's not used by the lines already planned,
-and its dash is chosen as the curves' is: drawn from item 95's list when that item is applied, else solid as theirs;
+and its dash is chosen as the curves' is: drawn from item 64's list when that item is applied, else solid as theirs;
 when every palette color is taken, it shares one and takes a dash no curve has, if one is left. It is not a heat-flow
 curve: it gets no label rows (decisions.md, point 13). A right axis registered before it (another item's) keeps its
 place, and this one stands beyond it."""
@@ -23,7 +23,7 @@ AXES = "mass"
 LABEL = "Mass (%)"
 REACH = float(np.arctanh(0.96) / 2)  # a step is within 2 % of its levels beyond its middle ± REACH spans (0.973)
 MAX_TRIES = 1000         # draws of the widths before the plot fails
-DASH_KEY = "curve-dash"  # item 95: the dash of each curve, drawn from its list `line`
+DASH_KEY = "curve-dash"  # item 64: the dash of each curve, drawn from its list `line`
 DASHES = {"solid": "-", "dashed": "--", "dotted": ":", "dash-dot": "-."}
 NAMED = {"-": "solid", "solid": "solid", "--": "dashed", "dashed": "dashed", ":": "dotted", "dotted": "dotted",
          "-.": "dash-dot", "dashdot": "dash-dot"}  # matplotlib's spellings of a line's dash -> the item's names
@@ -143,7 +143,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=52, key="second-quantity", stage="draw", title="Mass curve on the right", apply=apply, check=check,
+    number=34, _stream_id=52, key="second-quantity", stage="draw", title="Mass curve on the right",
+    apply=apply, check=check,
     params={"count": IntRange(lo=1),
             "loss": FloatRange(lo=0, hi=100, lo_open=True, hi_open=True),
             "width": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},

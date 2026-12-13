@@ -1,4 +1,4 @@
-"""Item 120, mass-text: the sample mass is written inside the axes, in a corner not taken by another text block (the
+"""Item 86, mass-text: the sample mass is written inside the axes, in a corner not taken by another text block (the
 legend, corner texts), else in any corner, at random. With several curves their masses stand in curve order in one
 text, as the title lists them: written as str() writes them, in the plot's number style ("5,2; 7,1 mg" with a decimal
 comma). The text is one of three forms drawn for the plot."""
@@ -24,6 +24,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=120, key="mass-text", stage="draw", title="Mass inside the axes", apply=apply,
+    number=86, _stream_id=120, key="mass-text", stage="draw", title="Mass inside the axes", apply=apply,
     params={"form": Choice(FORMS)},
 )

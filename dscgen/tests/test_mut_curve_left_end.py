@@ -1,4 +1,4 @@
-"""Item 32, curve-left-end."""
+"""Item 25, curve-left-end."""
 import io
 
 import numpy as np
@@ -106,14 +106,14 @@ def test_record_step_grid_is_cut_and_keeps_its_spacing():
         assert np.allclose(np.diff(c.T), spacing)
         low, high = c.info[KEY]["ends_C"][0]
         w = s.window
-        grid_end = w.start + spacing * np.floor(w.width / spacing * (1 + 1e-12))  # item 27's last point
+        grid_end = w.start + spacing * np.floor(w.width / spacing * (1 + 1e-12))  # item 21's last point
         assert low - spacing < c.T[0] <= low + 1e-9
         assert min(high, grid_end) - 1e-9 <= c.T[-1] < high + spacing
         assert (c.T[0] - s.window.start) / spacing == pytest.approx(round((c.T[0] - s.window.start) / spacing))
 
 
 def test_events_stay_whole_on_a_coarse_grid():
-    """At shift 1 with item 27's coarsest step the recording still covers every event: its right answers and its
+    """At shift 1 with item 21's coarsest step the recording still covers every event: its right answers and its
     extent, measured on its profile, lie between the recording's ends."""
     cfg = cfg_with([1, 1], "record-step", "event-number").set("record-step", step=[0.5, 0.5]).set("event-number",
                                                                                                   count=[1, 3])

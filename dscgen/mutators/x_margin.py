@@ -1,7 +1,7 @@
-"""Item 77, x-margin: the temperature axis reaches beyond each edge of the temperature window by a share of the window's
+"""Item 52, x-margin: the temperature axis reaches beyond each edge of the temperature window by a share of the window's
 width, drawn from [A, B] for the left side and for the right side (0.05 each in the base, matplotlib's margin). The
-limits are set from the window, not from the drawn data, so curves that end inside the window (item 32) or a grid
-that stops short of its right edge (item 27) keep them; set at the draw stage, in spec.limits["x"].
+limits are set from the window, not from the drawn data, so curves that end inside the window (item 25) or a grid
+that stops short of its right edge (item 21) keep them; set at the draw stage, in spec.limits["x"].
 
 No plot may show temperatures below absolute zero (decisions.md point 19): a plot whose drawn temperature axis starts
 below 0 K fails with PlotFailed at draw_final, and warn() names margins with which a cold window can reach there."""
@@ -11,7 +11,7 @@ from ..params import FloatRange
 from ..temperature import ABSOLUTE_ZERO_C, check_axis
 
 EVENT_MIN_C = 60  # generator.draw_params: the base event at 60-300 °C, the window's middle within 10 K of it
-OFFSET_K = 10     # (item 30 scales the 10 K with the window's width)
+OFFSET_K = 10     # (item 23 scales the 10 K with the window's width)
 
 
 def window_limits(window, units, left, right):
@@ -30,8 +30,8 @@ def apply(scene, m):
 
 
 def coldest_axis(settings, cfg):
-    """The coldest start of the temperature axis, °C, the config allows: the widest window (item 30's B, else 100 K)
-    at the coldest middle (item 31's A, else the base event's lowest place less its offset), less B times its width."""
+    """The coldest start of the temperature axis, °C, the config allows: the widest window (item 23's B, else 100 K)
+    at the coldest middle (item 24's A, else the base event's lowest place less its offset), less B times its width."""
     widths = [generator.WINDOW_K]
     width = cfg.mutators.get("range-width")
     if width and width["on"]:
@@ -53,6 +53,7 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=77, key="x-margin", stage="draw", title="Margins left and right of the curves", apply=apply, warn=warn,
+    number=52, _stream_id=77, key="x-margin", stage="draw", title="Margins left and right of the curves",
+    apply=apply, warn=warn,
     params={"margin": FloatRange(lo=0)},
 )

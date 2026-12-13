@@ -1,4 +1,4 @@
-"""Item 72, minor-ticks: between each two neighbouring major ticks of an axis stand n minor ticks, n drawn from [A, B]
+"""Item 48, minor-ticks: between each two neighbouring major ticks of an axis stand n minor ticks, n drawn from [A, B]
 for each axis of every axes (an axis shared with an earlier one takes its n); 0 leaves none, also where the style
 draws them. matplotlib's AutoMinorLocator with n + 1 divisions places them."""
 from matplotlib.ticker import AutoMinorLocator, NullLocator
@@ -38,5 +38,6 @@ def apply(scene, m):
     scene.on_axes_ready(place)
 
 
-MUTATOR = Mutator(number=72, key="minor-ticks", stage="draw", title="Minor ticks", apply=apply, order=LAST,
+MUTATOR = Mutator(number=48, _stream_id=72, key="minor-ticks", stage="draw", title="Minor ticks",
+                  apply=apply, order=LAST,
                   params={"minor": IntRange(lo=0)})

@@ -1,4 +1,4 @@
-"""Item 134, region-mark; and the constructions of items 125-131 and 134 together with event-number and curve-count."""
+"""Item 100, region-mark; and the constructions of items 91-97 and 100 together with event-number and curve-count."""
 import io
 
 import numpy as np
@@ -168,7 +168,7 @@ def test_limits():
 
 
 def test_every_construction_with_several_events_and_curves():
-    """Items 125-131 and 134 all on, with event-number and curve-count: plots are made (or skipped by PlotFailed);
+    """Items 91-97 and 100 all on, with event-number and curve-count: plots are made (or skipped by PlotFailed);
     the label rows keep every column of the plot without the constructions but those that follow the limits, which
     only 134 changes, and their pixels follow the limits drawn; the points stay on the curves."""
     cfg = (load().only([*CONSTRUCTIONS, "event-number", "curve-count"]).set("base", noise="low")

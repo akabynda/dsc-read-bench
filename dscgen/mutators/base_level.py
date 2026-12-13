@@ -1,4 +1,4 @@
-"""Item 18, base-level: after each peak the curve is shifted up or down by a random share D from [A, B] of the peak's
+"""Item 14, base-level: after each peak the curve is shifted up or down by a random share D from [A, B] of the peak's
 height h. The shift grows with F(T), the share of the peak's area passed in the order of recording (0 before the peak,
 1 after): the baseline gains ±D·h·F(T), so there is no jump. F is the cumulative area of |peak profile| on the truth
 grid, from the cold side on heating and from the hot side on cooling (read from the curve's direction when the curve is
@@ -47,6 +47,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=18, key="base-level", stage="curve", title="Another level after the peak", apply=apply,
+    number=14, _stream_id=18, key="base-level", stage="curve", title="Another level after the peak", apply=apply,
     params={"shift": FloatRange(lo=0, hi=1, hi_open=True)},
 )

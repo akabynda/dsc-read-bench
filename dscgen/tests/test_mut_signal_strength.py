@@ -1,4 +1,4 @@
-"""Item 8, signal-strength; and the placement items 5-8 on together with event-number and curve-count."""
+"""Item 5, signal-strength; and the placement items 2-5 on together with event-number and curve-count."""
 import csv
 import json
 
@@ -84,7 +84,7 @@ def test_limits():
         assert make_plot(cfg_with(good), 0).runs["signal-strength"].values["factor"] == good[:1]
 
 
-def test_items_5_to_8_with_event_number_and_curve_count(tmp_path):
+def test_items_2_to_5_with_event_number_and_curve_count(tmp_path):
     keys = ["event-gap", "event-shift", "height-ratio", "signal-strength", "event-number", "curve-count"]
     cfg = load().only(keys).set("base", noise="low")
     out = generate(cfg, 12, 700, tmp_path / "set")  # any failure other than PlotFailed would stop the run

@@ -1,4 +1,4 @@
-"""Item 130, horizontal-line: a horizontal line runs through the whole width of the axes, at zero or at the level where
+"""Item 96, horizontal-line: a horizontal line runs through the whole width of the axes, at zero or at the level where
 a random curve starts: its noise-free value at the start of recording (the left end on heating, the right end on
 cooling), the baseline the recording starts on. Zero is drawn only when it lies within the vertical limits.
 
@@ -49,6 +49,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=130, key="horizontal-line", stage="draw", title="Horizontal line", apply=apply,
+    number=96, _stream_id=130, key="horizontal-line", stage="draw", title="Horizontal line", apply=apply,
     params={"level": Choice(LEVELS), "line": Choice(tuple(LINES))},
 )

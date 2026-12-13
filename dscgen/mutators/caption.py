@@ -1,4 +1,4 @@
-"""Item 156, caption: a caption under the picture, from a template. Image stage, step `caption`. The template, the
+"""Item 119, caption: a caption under the picture, from a template. Image stage, step `caption`. The template, the
 figure number, the substances (from `words.substances`) and the number of lines are drawn; the text is set in serif
 type under the picture, left aligned, on a white band, so recorded points keep their pixels."""
 from matplotlib import font_manager
@@ -79,6 +79,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=156, key="caption", stage="image", image_step="caption", title="Caption under the picture", apply=apply,
+    number=119, _stream_id=156, key="caption", stage="image", image_step="caption", title="Caption under the picture",
+    apply=apply,
     params={"template": Choice(TEMPLATES), "number": IntRange(lo=1), "lines": IntRange(lo=1)},
 )

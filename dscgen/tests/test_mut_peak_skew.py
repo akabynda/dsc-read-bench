@@ -1,4 +1,4 @@
-"""Item 11, peak-skew."""
+"""Item 8, peak-skew."""
 import numpy as np
 import pytest
 

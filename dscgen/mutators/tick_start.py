@@ -1,4 +1,4 @@
-"""Item 70, tick-start: on each axis of every axes, every tick is moved by a share of the step drawn from `shift`. The
+"""Item 47, tick-start: on each axis of every axes, every tick is moved by a share of the step drawn from `shift`. The
 step is the one the axis's locator gives (a round step from tick-step, or matplotlib's own); ShiftedLocator wraps that
 locator, so the ticks follow it whatever the axes' size. The numbers printed are the ticks' new places."""
 import numpy as np
@@ -62,5 +62,6 @@ def apply(scene, m):
     scene.on_axes_ready(shift)
 
 
-MUTATOR = Mutator(number=70, key="tick-start", stage="draw", title="Start of the ticks", apply=apply, order=LAST,
+MUTATOR = Mutator(number=47, _stream_id=70, key="tick-start", stage="draw", title="Start of the ticks",
+                  apply=apply, order=LAST,
                   params={"shift": Choice((0.25, 0.5, 0.75))})

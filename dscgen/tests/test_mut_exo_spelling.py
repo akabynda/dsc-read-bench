@@ -1,4 +1,4 @@
-"""Item 84, exo-spelling."""
+"""Item 58, exo-spelling."""
 import pytest
 
 from dscgen import ConfigError, load, make_plot

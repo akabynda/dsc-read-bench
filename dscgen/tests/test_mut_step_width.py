@@ -1,4 +1,4 @@
-"""Item 10, step-width."""
+"""Item 7, step-width."""
 import numpy as np
 import pytest
 
@@ -34,7 +34,7 @@ def test_the_tangent_width_is_the_drawn_share_of_the_window():
                     assert 2 <= ev.p["width_K"] <= 15 and "step-width" not in ev.info  # peaks keep the base width
                     continue
                 (share,) = ev.info["step-width"]["width"]
-                assert 0.02 <= share <= 0.3 and ev.p["width_K"] == share * WINDOW_K  # item 30 scales it to its window
+                assert 0.02 <= share <= 0.3 and ev.p["width_K"] == share * WINDOW_K  # item 23 scales it to its window
                 assert tangent_width(ev) == pytest.approx(share * WINDOW_K, rel=1e-4)
                 steps += 1
     assert steps > 5

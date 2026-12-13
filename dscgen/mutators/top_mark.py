@@ -1,4 +1,4 @@
-"""Item 128, top-mark: a small mark, a cross, a plus or a dash, stands on the top of a peak: at the right answer's peak
+"""Item 94, top-mark: a small mark, a cross, a plus or a dash, stands on the top of a peak: at the right answer's peak
 point on the noise-free curve, the point the label rows give.
 
 Decoration only: the mark is an artist added at draw_final over the curves (a dash lying on a flat top would be hidden
@@ -34,6 +34,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=128, key="top-mark", stage="draw", title="Mark on the top", apply=apply,
+    number=94, _stream_id=128, key="top-mark", stage="draw", title="Mark on the top", apply=apply,
     params={"events": Choice(WHICH), "mark": Choice(tuple(MARKS)), "size": FloatRange(lo=0, lo_open=True)},
 )

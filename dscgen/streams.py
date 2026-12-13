@@ -15,8 +15,8 @@ try t the list [seed, 11, p, t], which then takes the place of `seed` in every k
   [seed, 9, i]          sample mass of curve i >= 1
   [seed, 10, i, b]      noise of branch b of curve i
   [seed, 11, p, t]      panel p >= 1 of a figure, try t: that panel's key, its base stream and its streams' prefix
-  [seed, 100, number]   values drawn by mutator `number`
-  [seed, 101, number]   whether mutator `number` is applied to the plot (its p)
+  [seed, 100, stream_id]   values drawn by a mutator on its fixed stream
+  [seed, 101, stream_id]   whether that mutator is applied to the plot (its p)
 """
 import numpy as np
 
@@ -76,9 +76,9 @@ def branch_noise(seed, i, b):
     return np.random.default_rng(_key(seed, 10, i, b))
 
 
-def mutator_values(seed, number):
-    return np.random.default_rng(_key(seed, 100, number))
+def mutator_values(seed, stream_id):
+    return np.random.default_rng(_key(seed, 100, stream_id))
 
 
-def mutator_applied(seed, number):
-    return np.random.default_rng(_key(seed, 101, number))
+def mutator_applied(seed, stream_id):
+    return np.random.default_rng(_key(seed, 101, stream_id))

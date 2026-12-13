@@ -38,6 +38,7 @@ class Mutator:
     columns: tuple = ()         # label columns it adds
     image_step: str | None = None  # image stage: its step of IMAGE_STEPS; none runs after every step
     shared: bool = False        # in a figure with panels: the same draws in every panel (the plot's own streams)
+    _stream_id: int | None = field(default=None, repr=False, kw_only=True)  # fixed entropy, independent of item order
 
     def __post_init__(self):
         if self.stage not in STAGES:
@@ -89,9 +90,11 @@ class MutatorRun:
     values: dict = field(default_factory=dict)
 
     def __post_init__(self):
-        n = self.mutator.number
-        self.rng = streams.mutator_values(self.seed, n)
-        self.applied = bool(streams.mutator_applied(self.seed, n).random() < self.settings["p"])
+        stream_id = self.mutator._stream_id
+        if stream_id is None:  # stand-alone test mutators outside the registry
+            stream_id = self.mutator.number
+        self.rng = streams.mutator_values(self.seed, stream_id)
+        self.applied = bool(streams.mutator_applied(self.seed, stream_id).random() < self.settings["p"])
 
     def draw(self, name, k=None, into=None):
         """One value of parameter `name` from its configured domain (k different words for a word list), recorded as
@@ -116,6 +119,7 @@ def discover():
     from . import mutators as package
     found = {}
     numbers = {}
+    stream_ids = set()
     for info in pkgutil.iter_modules(package.__path__):
         if info.name.startswith("_"):
             continue
@@ -128,6 +132,9 @@ def discover():
         if m.number in numbers:
             raise ImportError(f"item {m.number} is defined twice: {numbers[m.number]} and {m.key}")
         numbers[m.number] = m.key
+        if m._stream_id is None or m._stream_id in stream_ids:
+            raise ImportError(f"mutator {m.key}: missing or duplicate random stream")
+        stream_ids.add(m._stream_id)
         found[m.key] = m
     found = dict(sorted(found.items(), key=lambda kv: kv[1].number))
     check_columns(found.values())

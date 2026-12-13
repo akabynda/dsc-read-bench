@@ -1,6 +1,6 @@
-"""Item 143, grid-style: the grid lines the plot has are drawn in black with a dash from a list and an opacity from
+"""Item 108, grid-style: the grid lines the plot has are drawn in black with a dash from a list and an opacity from
 [A, B]. A plot with no grid (or an axis with none) keeps none; an axes that shares the main box (a right axis) has no grid
-of its own and is left alone. Applied at draw_final, after grid-lines (item 142). The dash and opacity are recorded
+of its own and is left alone. Applied at draw_final, after grid-lines (item 107). The dash and opacity are recorded
 when a grid was restyled, with `restyled` saying whether one was."""
 import numpy as np
 
@@ -32,5 +32,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=143, key="grid-style", stage="draw", title="Look of the grid", apply=apply, params=PARAMS,
+    shared=True, number=108, _stream_id=143, key="grid-style", stage="draw", title="Look of the grid",
+    apply=apply, params=PARAMS,
 )

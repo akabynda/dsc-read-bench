@@ -1,4 +1,4 @@
-"""Item 49, y-offset."""
+"""Item 32, y-offset."""
 import numpy as np
 import pytest
 
@@ -120,7 +120,7 @@ def test_the_range_counts_every_line_of_each_curve():
 
 
 def test_the_offset_comes_after_a_placement_rule_that_moves_the_maps():
-    """A placement rule that moves the curves apart by wrapping their maps (as item 88 does) runs first: R is the drawn
+    """A placement rule that moves the curves apart by wrapping their maps (as item 61 does) runs first: R is the drawn
     range after the spacing, and every curve moves by the same offset."""
     cfg = cfg_with([1, 2], "curve-count").set("curve-count", count=[2, 4])
     base = cfg.only(["curve-count"])
@@ -140,4 +140,4 @@ def test_the_offset_comes_after_a_placement_rule_that_moves_the_maps():
 def test_runs_after_every_other_layout_mutator():
     layout = [m for m in MUTATORS.values() if m.stage == "layout" and m.key not in (KEY, "y-sign")]  # 50 turns the sign
     assert all(m.run_order < MUTATORS[KEY].run_order for m in layout)
-    assert MUTATORS[KEY].run_order > SPREAD.run_order  # after item 88's place
+    assert MUTATORS[KEY].run_order > SPREAD.run_order  # after item 61's place

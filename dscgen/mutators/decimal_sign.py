@@ -1,4 +1,4 @@
-"""Item 75, decimal-sign: a comma in every number of the figure. It runs first in the layout stage (order -1), so that
+"""Item 51, decimal-sign: a comma in every number of the figure. It runs first in the layout stage (order -1), so that
 numbers written with scene.number by any later mutator, at the layout stage or after, already have the comma. The
 core's number style (spec.numbers) writes the title, the tick numbers and offset text of the main axes and every text
 written with scene.number. A draw hook gives the other axes (inset, right axis, panels) the comma: a plain scalar
@@ -62,5 +62,5 @@ def apply(scene, m):
     scene.on("draw_labels", other_axes)
 
 
-MUTATOR = Mutator(number=75, key="decimal-sign", stage="layout", title="Comma in numbers", apply=apply,
+MUTATOR = Mutator(number=51, _stream_id=75, key="decimal-sign", stage="layout", title="Comma in numbers", apply=apply,
                   params={}, order=-1)

@@ -1,4 +1,4 @@
-"""Item 72, minor-ticks."""
+"""Item 48, minor-ticks."""
 import numpy as np
 import pytest
 

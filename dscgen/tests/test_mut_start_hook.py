@@ -1,4 +1,4 @@
-"""Item 20, start-hook."""
+"""Item 16, start-hook."""
 import numpy as np
 import pytest
 

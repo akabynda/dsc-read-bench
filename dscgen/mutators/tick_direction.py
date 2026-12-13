@@ -1,4 +1,4 @@
-"""Item 73, tick-direction: the ticks of each axis, major and minor, point out, in or both ways, drawn for each axis of
+"""Item 49, tick-direction: the ticks of each axis, major and minor, point out, in or both ways, drawn for each axis of
 every axes (an axis shared with an earlier one takes its direction)."""
 from ..mutator import Mutator
 from ..params import Choice
@@ -31,5 +31,6 @@ def apply(scene, m):
     scene.on_axes_ready(point)
 
 
-MUTATOR = Mutator(number=73, key="tick-direction", stage="draw", title="Direction of the ticks", apply=apply,
+MUTATOR = Mutator(number=49, _stream_id=73, key="tick-direction", stage="draw", title="Direction of the ticks",
+                  apply=apply,
                   order=LAST, params={"direction": Choice(("out", "in", "inout"))})

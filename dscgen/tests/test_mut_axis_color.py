@@ -1,4 +1,4 @@
-"""Item 140, axis-color."""
+"""Item 105, axis-color."""
 import contextlib
 import io
 
@@ -31,7 +31,7 @@ def probed(cfg):
                         found[side].add(to_hex(line.get_markeredgecolor()))
             ticks[name] = found
         scene.info["spines"], scene.info["ticks"] = spines, ticks
-    probe = Mutator(9140, "probe-140", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9140, "probe-axis-color", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})

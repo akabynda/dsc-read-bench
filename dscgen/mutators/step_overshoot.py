@@ -1,4 +1,4 @@
-"""Item 14, step-overshoot: on curves recorded on heating, a bell is added to every drawn step, in the step's direction,
+"""Item 10, step-overshoot: on curves recorded on heating, a bell is added to every drawn step, in the step's direction,
 as on aged glass: s(T) = h·[S(T; c, w) + ϱ·G(T; c + θ₁·w, θ₂·w)], where S is the step of midpoint c, width w and height
 h, and G the generator's Gaussian peak of height 1, top c + θ₁·w and width θ₂·w at half height. ϱ, θ₁ and θ₂ are drawn
 for each step when it is drawn; the bell is a part of the curve, not of the event, so the step's right answers are its
@@ -50,7 +50,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=14, key=KEY, stage="events", title="Overshoot on a step", apply=apply,
+    number=10, _stream_id=14, key=KEY, stage="events", title="Overshoot on a step", apply=apply,
     params={"height": FloatRange(lo=0, lo_open=True), "place": FloatRange(lo=0.5, hi=1.5),
             "width": FloatRange(lo=0, hi=2, lo_open=True)},
 )

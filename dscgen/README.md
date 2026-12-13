@@ -62,7 +62,7 @@ Loading rejects values outside the item's limits, A > B, NaN, infinity, unknown 
 
 ## Stages and hooks
 
-A plot is made in six stages. In each, the core sets the stage's defaults, then the stage's mutators run in item order, then the core carries the defaults out.
+A plot is made in six stages. In each, the core sets the stage's defaults, then the stage's mutators run, then the core carries the defaults out. Within a stage (or image step), mutators run by `order` if given, otherwise by item number. Ties are broken by item number.
 
 | Stage | Defaults | Carried out |
 |:---|:---|:---|
@@ -124,7 +124,7 @@ Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`
 | `[seed, 4, i]`, `[seed, 6, i]`, `[seed, 9, i]` | knobs, noise, mass of curve i ≥ 1 |
 | `[seed, 5, i, j]` | event j of curve i (redraws of event 0 of curve 0) |
 | `[seed, 7, i]`, `[seed, 8]` | event places; layout of several curves |
-| `[seed, 100, n]`, `[seed, 101, n]` | values of mutator n; whether it is applied (`random() < p`) |
+| `[seed, 100, s]`, `[seed, 101, s]` | values of a mutator with fixed stream ID `s` and whether it is applied (`random() < p`) |
 | `[seed, 11, p, t]` | panel p ≥ 1 on its try t: its key, which takes the place of `seed` in every stream above for that panel |
 
 Turning a mutator on or changing its `p` changes no other draw. The same config and seed give the same bytes with any number of workers.
@@ -153,7 +153,7 @@ Pixels: origin at the image's top-left corner, y down, continuous; a point at fi
 
 ## Adding a mutator
 
-Four new files, no shared file edited: `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply)`, optional `check`, `warn`, `columns`, `order`, `image_step`, `shared`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
+Add `dscgen/mutators/<key with _>.py` (`MUTATOR = Mutator(number, key, stage, params, apply, _stream_id=s)`, optional `check`, `warn`, `columns`, `order`, `image_step`, `shared`), `protocol/mutators/NNN-key.yaml`, `docs/mutators/NNN-key.md` and `dscgen/tests/test_mut_<key with _>.py`. Choose an unused nonnegative integer for `s` and keep it fixed for that key across changes of item number. Update the registry count in `test_config.py`. The doc is a title line such as "# 1 \`event-number\`: number of events", one short paragraph on how the mutator works naming its parameters, and one sentence on the right answers or label rows if it changes them.
 
 Mutators import shared functions from the core, not from other mutators: `shapes.py` has peak roots and widths,
 `temperature.py` checks physical temperature limits, `fitting.py` checks figure bounds, `constructions.py` selects

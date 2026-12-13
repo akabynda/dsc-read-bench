@@ -1,10 +1,10 @@
-"""Item 50, y-sign: every printed number of the vertical axis has the other sign, and the axis runs the other way, so
+"""Item 33, y-sign: every printed number of the vertical axis has the other sign, and the axis runs the other way, so
 the numbers grow downward and the drawing stays. It goes through the lines' y_map (v -> -v) and turns
 spec.limits["y"].inverted (decisions.md point 20), so the limit columns and event_y are the printed numbers; the label
 column y_sign is -1.
 
-The sign is turned after any vertical placement and after item 49's offset: with several curves the placement rule set
-when this mutator runs (order 10050, after item 88, every other layout-stage mutator and item 49) is wrapped, and the
+The sign is turned after any vertical placement and after item 32's offset: with several curves the placement rule set
+when this mutator runs (order 10050, after item 61, every other layout-stage mutator and item 32) is wrapped, and the
 maps are wrapped once that rule has placed the curves, so the curves keep their order on the screen; one curve, which
 is not placed, is done at once. A branch's map may call its curve's map: each value is turned once, on the outermost
 call."""
@@ -54,6 +54,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=50, key="y-sign", stage="layout", title="Vertical numbers growing down", apply=apply, order=10_050,
+    number=33, _stream_id=50, key="y-sign", stage="layout", title="Vertical numbers growing down",
+    apply=apply, order=10_050,
     columns=("y_sign",), params={},
 )

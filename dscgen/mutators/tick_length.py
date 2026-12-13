@@ -1,4 +1,4 @@
-"""Item 141, tick-length: the major ticks of every axes are d points long, d drawn from [A, B] once per plot, and the
+"""Item 106, tick-length: the major ticks of every axes are d points long, d drawn from [A, B] once per plot, and the
 minor ticks r·d, r drawn from its own [A, B]."""
 from ..mutator import Mutator
 from ..params import FloatRange
@@ -18,7 +18,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=141, key="tick-length", stage="draw", title="Length of the ticks", apply=apply, order=LAST,
+    number=106, _stream_id=141, key="tick-length", stage="draw", title="Length of the ticks", apply=apply, order=LAST,
     params={"length": FloatRange(lo=0, lo_open=True),
             "minor_share": FloatRange(lo=0, hi=1, lo_open=True)},
 )

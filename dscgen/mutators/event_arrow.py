@@ -1,7 +1,7 @@
-"""Item 115, event-arrow: an arrow or a plain line goes to events, its end at a peak's top or a step's middle (the
+"""Item 83, event-arrow: an arrow or a plain line goes to events, its end at a peak's top or a step's middle (the
 right answers' peak and Tg points on the noise-free curve). It comes from above, below, the left or the right, as
 seen on the screen, and is a share of the axes' height long, drawn from [A, B]. Texts placed beside a peak before it
-(items 111-114) on the side it comes from move out to its far end, so it does not cross them. The axes' margins widen
+(items 79-82) on the side it comes from move out to its far end, so it does not cross them. The axes' margins widen
 to make room for the arrows and the texts, as in the item's pictures (a right axis: its y limits); once the layout is
 final each arrow takes its exact length, its far end cut at the frame if it would still leave it, so no arrow leaves
 the frame. An arrow whose point lies outside the limits is not drawn."""
@@ -80,7 +80,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=115, key="event-arrow", stage="draw", title="Arrow to an event", apply=apply, warn=warn,
+    number=83, _stream_id=115, key="event-arrow", stage="draw", title="Arrow to an event", apply=apply, warn=warn,
     params={"events": Choice(("all", "one per curve")), "kind": Choice(tuple(STYLES)), "side": Choice(tuple(SIDES)),
             "length": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

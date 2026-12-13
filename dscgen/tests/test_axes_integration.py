@@ -222,7 +222,7 @@ def test_decoration_does_not_change_limits_or_layout():
 
 @pytest.mark.parametrize("colored", [False, True])
 @pytest.mark.parametrize("place", ["start", "end"])
-def test_core_curve_names_are_black_until_item_102_colors_them(place, colored):
+def test_core_curve_names_are_black_until_item_71_colors_them(place, colored):
     with with_test_mutators() as cfg:
         keys = ["test-names", "curve-count"] + (["name-color"] if colored else [])
         cfg = cfg.only(keys).set("test-names", place=place).set("curve-count", count=3)

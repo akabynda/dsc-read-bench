@@ -1,4 +1,4 @@
-"""Item 52, second-quantity."""
+"""Item 34, second-quantity."""
 import contextlib
 
 import numpy as np
@@ -45,8 +45,8 @@ def _axes(scene, m):
 
 
 LOCAL = [Mutator(9311, "test-mass-axes", "draw", {}, _axes),
-         Mutator(95, "curve-dash", "layout", {"line": Choice(("solid", "dashed", "dotted", "dash-dot"))},
-                 lambda scene, m: None)]  # stands for item 95, changing no curve
+         Mutator(64, "curve-dash", "layout", {"line": Choice(("solid", "dashed", "dotted", "dash-dot"))},
+                 lambda scene, m: None, _stream_id=MUTATORS["curve-dash"]._stream_id)]  # stand-in for item 64
 
 
 @contextlib.contextmanager

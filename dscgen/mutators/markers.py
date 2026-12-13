@@ -1,7 +1,7 @@
-"""Item 97, markers: markers on every curve, a lone one too, on recorded points equally many points apart. The number
+"""Item 66, markers: markers on every curve, a lone one too, on recorded points equally many points apart. The number
 and the size are drawn once for the plot, the shape and the fill per curve. The style goes into the curve's line
 keywords, which its branches copy; which points carry a marker is set once the lines are final (layout_done), on each
-drawn line from its own recorded points, so a line cut into pieces (item 29) keeps its markers where its points are."""
+drawn line from its own recorded points, so a line cut into pieces (item 22) keeps its markers where its points are."""
 import numpy as np
 
 from ..mutator import Mutator
@@ -56,7 +56,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=97, key="markers", stage="layout", title="Markers on the curves", apply=apply,
+    number=66, _stream_id=97, key="markers", stage="layout", title="Markers on the curves", apply=apply,
     params={"shape": Choice(tuple(SHAPES)), "fill": Choice(FILLS), "count": IntRange(lo=1),
             "size": FloatRange(lo=0, lo_open=True)},
 )

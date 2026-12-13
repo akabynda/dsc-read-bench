@@ -1,7 +1,7 @@
-"""Item 25, noise-grain: the noise's independent random numbers are smoothed by a Gaussian of random length (its full
+"""Item 20, noise-grain: the noise's independent random numbers are smoothed by a Gaussian of random length (its full
 width at half maximum, the generator's convention for widths) and scaled to keep their sd, so the noise comes out as
-bumps. The curve's noise model is wrapped, and this mutator runs before item 24
-(order 23.5) so that it sits under the change of strength along the curve, which multiplies the smoothed noise."""
+bumps. The curve's noise model is wrapped, and this mutator runs before item 19
+(order 18.5) so that it sits under the change of strength along the curve, which multiplies the smoothed noise."""
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
@@ -41,6 +41,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=25, key="noise-grain", stage="curve", title="Grain of the noise", apply=apply, order=23.5,
+    number=20, _stream_id=25, key="noise-grain", stage="curve", title="Grain of the noise", apply=apply, order=18.5,
     params={"length": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )

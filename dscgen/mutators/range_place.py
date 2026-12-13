@@ -1,5 +1,5 @@
-"""Item 31, range-place: the middle of the temperature window is `middle` °C, from [A, B], instead of the base event's
-place ± 10 K. The window keeps its width, which item 30 may set before. A lone event keeps its place relative to the
+"""Item 24, range-place: the middle of the temperature window is `middle` °C, from [A, B], instead of the base event's
+place ± 10 K. The window keeps its width, which item 23 may set before. A lone event keeps its place relative to the
 middle, as the core moves it; several events are placed in the window. The window's left edge must be warmer than
 −273 °C: A > −273 is checked on loading, and a plot fails when its window starts at or below −273 °C with its drawn
 middle and width, or when its drawn temperature axis reaches below 0 K."""
@@ -32,7 +32,8 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=31, key="range-place", stage="events", title="Middle of the temperature window", apply=apply, warn=warn,
+    number=24, _stream_id=31, key="range-place", stage="events", title="Middle of the temperature window",
+    apply=apply, warn=warn,
     params={"middle": FloatRange(lo=COLDEST_C, lo_open=True,
                                  note="the window's left edge warmer than -273 °C, checked on each plot")},
 )

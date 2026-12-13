@@ -1,4 +1,4 @@
-"""Item 113, event-word: beside events, on the side each faces, stands the word for its type: a melting peak "melting"
+"""Item 81, event-word: beside events, on the side each faces, stands the word for its type: a melting peak "melting"
 or "Tm", a crystallization peak "crystallization" or "Tc", a step "glass transition" or "Tg", each spelling drawn once
 for the plot. A peak on a curve recorded on cooling takes the crystallization word. The axes' margins widen to make
 room for the words, as in the item's pictures (a right axis: its y limits); a plot where one still leaves the frame
@@ -32,14 +32,14 @@ def apply(scene, m):
             m.record("text", word, into=ev)
         make_room(scene, scene.texts.artists("event texts"))
     scene.on("draw_curves", place)
-    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 115
+    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 83
     # moves texts out to its arrows' far ends there)
     scene.on("draw_labels", lambda scene, fig, axes: scene.on(
-        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 113")))
+        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 81")))
 
 
 MUTATOR = Mutator(
-    number=113, key="event-word", stage="draw", title="Word beside an event", apply=apply, warn=warn,
+    number=81, _stream_id=113, key="event-word", stage="draw", title="Word beside an event", apply=apply, warn=warn,
     params={"melting": Choice(("melting", "Tm")), "crystallization": Choice(("crystallization", "Tc")),
             "step": Choice(("glass transition", "Tg")), "events": Choice(("all", "one per curve")),
             "rotation": Choice(tuple(ROTATIONS))},

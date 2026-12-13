@@ -1,4 +1,4 @@
-"""Item 139, axis-thickness."""
+"""Item 104, axis-thickness."""
 import contextlib
 import io
 
@@ -20,7 +20,7 @@ def probed(cfg):
         scene.info["spines"] = {n: [sp.get_linewidth() for sp in ax.spines.values()] for n, ax in axes.items()}
         scene.info["ticks"] = axes["main"].xaxis.get_major_ticks()[0].tick1line.get_markeredgewidth()
         scene.info["line"] = axes["main"].lines[0].get_linewidth() if axes["main"].lines else None
-    probe = Mutator(9139, "probe-139", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9139, "probe-axis-thickness", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})
@@ -34,7 +34,7 @@ def cfg_with(width):
 
 def test_the_spines_have_the_drawn_width_and_nothing_else_changes():
     with probed(cfg_with([0.4, 3.0])) as cfg:
-        base_cfg = cfg.only(["probe-139"])
+        base_cfg = cfg.only(["probe-axis-thickness"])
         widths = set()
         for seed in range(8):
             s, base = make_plot(cfg, seed), make_plot(base_cfg, seed)

@@ -199,7 +199,7 @@ def protocol_files():
     for path in sorted(PROTOCOL_MUTATORS.glob("*.yaml")):
         match = re.fullmatch(r"(\d{3})-([a-z0-9-]+)", path.stem)
         m = registry.get(match.group(2)) if match else None
-        if m is None or int(match.group(1)) != m.number:
+        if m is None or path.name != f"{m.number:03d}-{m.key}.yaml":
             raise ConfigError(f"{path}: expected NNN-key.yaml for a registered mutator (NNN its item number)")
         by_key[m.key] = path
     missing = [k for k in registry if k not in by_key]

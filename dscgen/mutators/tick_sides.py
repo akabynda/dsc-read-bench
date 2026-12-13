@@ -1,4 +1,4 @@
-"""Item 74, tick-sides: the ticks stand on the sides the option says, on every axes. The side where an axis's numbers
+"""Item 50, tick-sides: the ticks stand on the sides the option says, on every axes. The side where an axis's numbers
 stand is its home side (left or bottom; a right axis's right side, a top axis's top side). "left and bottom" puts ticks
 on the home sides, "all four" on both sides of each axis, except that a side holding the numbers of a twin (an axes in
 the same box) keeps only that axes' ticks, "bottom only" on the x axis's home side, "none" on no side. Numbers are not
@@ -34,5 +34,6 @@ def apply(scene, m):
     scene.on_axes_ready(place)
 
 
-MUTATOR = Mutator(number=74, key="tick-sides", stage="draw", title="Sides with ticks", apply=apply, order=LAST,
+MUTATOR = Mutator(number=50, _stream_id=74, key="tick-sides", stage="draw", title="Sides with ticks",
+                  apply=apply, order=LAST,
                   params={"sides": Choice(SIDES)})

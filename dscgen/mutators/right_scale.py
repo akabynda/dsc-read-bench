@@ -1,4 +1,4 @@
-"""Item 53, right-scale: random curves are drawn on a scale on the right, an axes registered as "right" (a twin of the
+"""Item 35, right-scale: random curves are drawn on a scale on the right, an axes registered as "right" (a twin of the
 main axes, on its box), so their label rows carry axis = right and that axes' limits and box. Their number is drawn
 from the interval [A, B] cut to n - 1 for n curves ([min(A, n - 1), min(B, n - 1)]). Its limits put those
 curves, all of their lines together, in a share of the frame's height at a place in it: from place·(1 − share) to
@@ -23,7 +23,7 @@ from ..scene import PlotFailed
 AXES = "right"
 GAP_PT = 6.0  # between this scale and another one already on the right, points
 FIRST = 0  # order within the layout stage: its draw_axes hook makes the right axes before other items' hooks read
-#            the lines' axes there (line-breaks, item 29, pins each line's limits on its axes)
+#            the lines' axes there (line-breaks, item 22, pins each line's limits on its axes)
 
 
 def limits_for(low, high, share, place, inverted=False):
@@ -110,6 +110,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=53, key="right-scale", stage="layout", title="Some curves on a right scale", apply=apply, order=FIRST,
+    number=35, _stream_id=53, key="right-scale", stage="layout", title="Some curves on a right scale",
+    apply=apply, order=FIRST,
     params={"count": IntRange(lo=1), "share": FloatRange(lo=0, hi=1, lo_open=True), "place": FloatRange(lo=0, hi=1)},
 )

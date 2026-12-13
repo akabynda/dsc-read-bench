@@ -1,4 +1,4 @@
-"""Item 75, decimal-sign."""
+"""Item 51, decimal-sign."""
 import re
 
 import pytest

@@ -1,4 +1,4 @@
-"""Item 74, tick-sides."""
+"""Item 50, tick-sides."""
 import pytest
 
 from dscgen import ConfigError, load, make_plot

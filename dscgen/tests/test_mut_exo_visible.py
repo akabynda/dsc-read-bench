@@ -1,4 +1,4 @@
-"""Item 81, exo-visible."""
+"""Item 56, exo-visible."""
 import pytest
 
 from dscgen import ConfigError, load, make_plot

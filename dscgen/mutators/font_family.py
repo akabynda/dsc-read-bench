@@ -1,4 +1,4 @@
-"""Item 144, font-family: every text is set in a font chosen from a list. The font is set on every text group before
+"""Item 109, font-family: every text is set in a font chosen from a list. The font is set on every text group before
 anything is measured (the title also through spec.title_kw, which the title's wrapping measures with); a glyph the font
 lacks comes from DejaVu Sans. A font that is not installed is a config error, not a silent substitute."""
 from matplotlib import font_manager
@@ -30,6 +30,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    shared=True, number=144, key="font-family", stage="draw", title="Font", apply=apply, check=check,
+    shared=True, number=109, _stream_id=144, key="font-family", stage="draw", title="Font", apply=apply, check=check,
     params={"family": Choice(FAMILIES)},
 )

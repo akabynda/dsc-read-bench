@@ -1,13 +1,13 @@
-"""Item 32, curve-left-end: each curve's recording starts and ends inside the window. Each end moves inward from its
+"""Item 25, curve-left-end: each curve's recording starts and ends inside the window. Each end moves inward from its
 window edge by a share of the way to the curve's nearest event: from the left edge to the start of its first event,
 from the end of its last event to the right edge; the share is drawn from [A, B] for each end of each curve. An event
 starts and ends where its reach at the core's level (rules.reach_level, 2 % of its height) ends, so events stay whole;
-a curve with no drawn event uses the event drawn for its sizes (as item 27 does).
+a curve with no drawn event uses the event drawn for its sizes (as item 21 does).
 
-The recorded grid c.T, whatever set it, is cut before the curve is built (order 10001: after item 27, which sets the
+The recorded grid c.T, whatever set it, is cut before the curve is built (order 10001: after item 21, which sets the
 grid last in the curve stage): it keeps its points from the last one at or before the new start to the first one at or
 after the new end, so the events stay whole on a coarse grid too. The noise and the parts tied to the record's ends
-(item 20 reads c.T when the curve is built) follow the new ends. The truth grid stays the window's. The
+(item 16 reads c.T when the curve is built) follow the new ends. The truth grid stays the window's. The
 temperature axis keeps its limits: at draw_curves each side of spec.limits["x"] still taken from the data gets the
 limit the uncut grids would give, with the axis's margins; the vertical axis follows the drawn curves."""
 import numpy as np
@@ -74,6 +74,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=32, key="curve-left-end", stage="curve", title="Ends of the curves", apply=apply, order=10_001,
+    number=25, _stream_id=32, key="curve-left-end", stage="curve", title="Ends of the curves",
+    apply=apply, order=10_001,
     params={"shift": FloatRange(lo=0, hi=1)},
 )

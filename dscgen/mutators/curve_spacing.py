@@ -1,4 +1,4 @@
-"""Item 88, curve-spacing: with several curves, the core's vertical placement (steps of 0, 0.4 or 1.05 of the widest
+"""Item 61, curve-spacing: with several curves, the core's vertical placement (steps of 0, 0.4 or 1.05 of the widest
 range) is replaced. The curves are put one above another in a random order, and the chosen point of each (the middle
 between its top and bottom, or its left or right end on the noise-free curve) stands s·R above the same point of the
 curve below it, where R is the largest top-to-bottom range of the curves and s is drawn from [A, B], one for the plot
@@ -60,6 +60,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=88, key="curve-spacing", stage="layout", title="Vertical spacing of curves", apply=apply,
+    number=61, _stream_id=88, key="curve-spacing", stage="layout", title="Vertical spacing of curves", apply=apply,
     params={"distance": FloatRange(lo=0), "scope": Choice(SCOPES), "anchor": Choice(ANCHORS)},
 )

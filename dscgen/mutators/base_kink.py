@@ -1,4 +1,4 @@
-"""Item 19, base-kink: after each peak the baseline has another slope. A straight line ±B·h·x/W is added, multiplied by
+"""Item 15, base-kink: after each peak the baseline has another slope. A straight line ±B·h·x/W is added, multiplied by
 F(T), the share of the peak's area passed in the order of recording: x is the distance from the peak's top along the
 recording (negative before it, so a peak's top is where the line is 0), h the peak's height, W the window's width, B a
 random number from [A, B] drawn for each peak. F is the cumulative area of |peak profile| on the truth grid, from the
@@ -53,6 +53,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=19, key="base-kink", stage="curve", title="Another slope after the peak", apply=apply,
+    number=15, _stream_id=19, key="base-kink", stage="curve", title="Another slope after the peak", apply=apply,
     params={"kink": FloatRange(lo=0)},
 )

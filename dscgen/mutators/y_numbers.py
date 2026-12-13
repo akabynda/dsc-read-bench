@@ -1,4 +1,4 @@
-"""Item 67, y-numbers: no numbers on the vertical axis of any axes: the tick numbers are switched off on both sides,
+"""Item 45, y-numbers: no numbers on the vertical axis of any axes: the tick numbers are switched off on both sides,
 and so is the offset text (the formatter's offset and scientific notation too, so the recorded offset text is empty).
 The label column y_numbers_shown is 0 on a plot where it hides the numbers."""
 from matplotlib.ticker import ScalarFormatter
@@ -24,5 +24,6 @@ def apply(scene, m):
     scene.on_axes_ready(hide)
 
 
-MUTATOR = Mutator(number=67, key="y-numbers", stage="draw", title="Vertical axis without numbers", apply=apply,
+MUTATOR = Mutator(number=45, _stream_id=67, key="y-numbers", stage="draw", title="Vertical axis without numbers",
+                  apply=apply,
                   params={}, order=LAST, columns=("y_numbers_shown",))

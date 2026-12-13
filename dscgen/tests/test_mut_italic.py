@@ -1,4 +1,4 @@
-"""Item 148, italic."""
+"""Item 113, italic."""
 import contextlib
 
 import pytest
@@ -48,7 +48,7 @@ def probed(cfg):
         scene.on("draw_curves", early)
         scene.on("draw_labels", late)
         scene.on("draw_final", read)
-    probe = Mutator(9148, "probe-148", "draw", {}, apply)
+    probe = Mutator(9148, "probe-italic", "draw", {}, apply)
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})
@@ -184,7 +184,7 @@ def test_a_text_the_font_cannot_draw_in_mathtext_is_left_as_it_is(caplog):
         scene.spec.ylabel.unit = "W g⁻¹"
         scene.spec.exo.form = "hollow arrow"
     base = load()
-    extra = Mutator(9149, "probe-148b", "draw", {}, label)
+    extra = Mutator(9149, "probe-italic-label", "draw", {}, label)
     MUTATORS[extra.key] = extra
     try:
         for family in ("Arial", "Times New Roman", "Courier New", "DejaVu Sans"):

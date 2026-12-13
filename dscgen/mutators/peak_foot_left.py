@@ -1,11 +1,11 @@
-"""Item 12, peak-foot-left: each slope of every drawn peak, before and after its top c, is made of two slopes with the
+"""Item 9, peak-foot-left: each slope of every drawn peak, before and after its top c, is made of two slopes with the
 same top: the old one with the share 1 − u of the height, and the old one stretched k times along the temperature with
 the share u, M(x) = (1 − u)·P(c ∓ x) + u·P(c ∓ x/k) at a distance x ≥ 0 from the top (shapes are in the heating frame).
 The slope is then squeezed along the temperature so that its reach at half height stays: P(c ∓ x) → M(x·x₂/x₁), where
 P(c ∓ x₁) = M(x₂) = 1/2. Each slope draws its own u and k.
 
 The shape uses x₁ and x₂ as exact roots, found at once by shapes.fall_to on the generator's peak (shapes.unit_slope: shapes.unit_peak and shapes.exponnorm_pdf), or on the replaced shape itself if it is not the generator's.
-The reach at half height is the old slopes' x₁, exact (item 11, following, builds its shape on it). The reach at the
+The reach at half height is the old slopes' x₁, exact (item 8, following, builds its shape on it). The reach at the
 placement level, needed for every redraw of every event and for placement only, is read for the generator's peak from
 a table per unit width over the skew, u and k, built once per process and level (about 0.4 s), as the core tabulates
 the generator's own reach per skew: 4-point Lagrange interpolation in skew (0.3 to 1 by 0.05, and the Gaussian), u
@@ -13,8 +13,8 @@ the generator's own reach per skew: 4-point Lagrange interpolation in skew (0.3 
 comes from the generator's unit shapes, measured on a 0.001 grid, which change in small jumps from one skew to the next
 (shapes.skewed_reach_per_width has the same). Outside the table it is found as roots (about 1.5 ms).
 
-This mutator runs before item 11 (order 10.5), so it meets the generator's peak: the two commute, as both keep each
-slope's reach at half height and 11 stretches a slope along the temperature."""
+This mutator runs before item 8 (order 7.5), so it meets the generator's peak: the two commute, as both keep each
+slope's reach at half height and peak-skew stretches a slope along the temperature."""
 import math
 
 import numpy as np
@@ -127,6 +127,7 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=12, key="peak-foot-left", stage="events", title="Peak foot", apply=apply, order=10.5, warn=warn,
+    number=9, _stream_id=12, key="peak-foot-left", stage="events", title="Peak foot",
+    apply=apply, order=7.5, warn=warn,
     params={"share": FloatRange(lo=0, hi=0.5, hi_open=True), "stretch": FloatRange(lo=1, lo_open=True)},
 )

@@ -1,4 +1,4 @@
-"""Item 96, curve-thickness: the line width of the curves, a lone curve too, is drawn from [A, B] points, one for all
+"""Item 65, curve-thickness: the line width of the curves, a lone curve too, is drawn from [A, B] points, one for all
 curves or one per curve, in place of the look's width (0.8, 1.2 or 1.6). It goes into the curve's line keywords, which
 its branches copy."""
 from ..mutator import Mutator
@@ -14,6 +14,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=96, key="curve-thickness", stage="layout", title="Thickness of curves", apply=apply,
+    number=65, _stream_id=96, key="curve-thickness", stage="layout", title="Thickness of curves", apply=apply,
     params={"width": FloatRange(lo=0, lo_open=True), "scope": Choice(SCOPES)},
 )

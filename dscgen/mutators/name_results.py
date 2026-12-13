@@ -1,4 +1,4 @@
-"""Item 100, name-results: each curve's name, a lone curve's too (named first in one of the core's formats, as item 98
+"""Item 69, name-results: each curve's name, a lone curve's too (named first in one of the core's formats, as item 67
 names it, unless another item has), is followed by a number of its curve with its unit: the sample mass, or the peak
 temperature or ΔH of one of its peaks drawn at random (the right answers), one kind and one number of decimals for the
 plot. The values are drawn at the layout stage; the texts are written when drawing starts (draw_axes),
@@ -51,6 +51,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=100, key="name-results", stage="layout", title="Numbers in curve names", apply=apply,
+    number=69, _stream_id=100, key="name-results", stage="layout", title="Numbers in curve names", apply=apply,
     params={"number": Choice(NUMBERS), "decimals": IntRange(lo=0)},
 )

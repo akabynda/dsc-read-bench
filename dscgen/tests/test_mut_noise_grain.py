@@ -1,4 +1,4 @@
-"""Item 25, noise-grain."""
+"""Item 20, noise-grain."""
 import numpy as np
 import pytest
 

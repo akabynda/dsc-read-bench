@@ -1,4 +1,4 @@
-"""Item 98, name-place."""
+"""Item 67, name-place."""
 import contextlib
 import csv
 import io
@@ -186,7 +186,7 @@ def test_names_outside_right_do_not_overlap_and_the_title_fits():
 
 
 def _long_names(scene, m):
-    """Names as long as item 100 makes them."""
+    """Names as long as item 69 makes them."""
     for c in scene.curves:
         c.name = f"{c.name}, Tm = {150 + 3.3 * c.index:.1f} °C"
 
@@ -240,7 +240,7 @@ def test_letters_at_the_curves_and_in_the_legend():
 
 
 def _letter_names(scene, m):
-    """Letters as names, as item 99 gives them."""
+    """Letters as names, as item 68 gives them."""
     for c in scene.curves:
         c.name = "abcd"[c.index]
 

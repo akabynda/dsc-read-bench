@@ -1,4 +1,4 @@
-"""Item 45, calculated-curve: over one random measured curve, at its height, a calculated curve is drawn: the same
+"""Item 29, calculated-curve: over one random measured curve, at its height, a calculated curve is drawn: the same
 background and events without noise, each event's height multiplied by ζ and its place moved by υ times its width,
 ζ and υ drawn for each event. It is a line of its own color, not a curve's: it gets no label rows (decisions.md,
 point 13). Its name, "Calculated", is in the legend; when the plot has none and the names go in a legend, one is put
@@ -51,7 +51,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=45, key="calculated-curve", stage="draw", title="Calculated curve", apply=apply,
+    number=29, _stream_id=45, key="calculated-curve", stage="draw", title="Calculated curve", apply=apply,
     params={"height": FloatRange(lo=0, lo_open=True),
             "shift": FloatRange(lo=-1, hi=1, lo_open=True, hi_open=True)},
 )

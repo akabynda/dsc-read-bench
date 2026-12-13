@@ -1,4 +1,4 @@
-"""Item 99, name-text."""
+"""Item 68, name-text."""
 import contextlib
 import csv
 import io
@@ -93,7 +93,7 @@ def test_drawn_names_are_the_new_names():
             for seed in range(4):
                 try:
                     s = make_plot(cfg, seed)
-                except PlotFailed:  # names that cannot be kept apart in the frame (item 98)
+                except PlotFailed:  # names that cannot be kept apart in the frame (item 67)
                     continue
                 made += 1
                 drawn = sorted((n["owner"], n["text"]) for n in s.info["probe"]["names"]
@@ -118,7 +118,7 @@ def test_the_label_column(tmp_path):
     for r in csv.DictReader(open(out / "labels.csv", encoding="utf-8")):
         assert re.fullmatch(r"\d+ min", r["label"])
         assert r["label"] == make_plot(cfg, int(r["seed"])).curves[int(r["curve"])].name
-    # without item 98 the core's legend, when drawn, shows the new names too
+    # without item 67 the core's legend, when drawn, shows the new names too
     cfg = load().only(["curve-count", "name-text"]).set("curve-count", count=[3, 3]).set("name-text", kind=["number"])
     for seed in range(8):
         s = make_plot(cfg, seed)
@@ -142,7 +142,7 @@ def test_too_many_curves_for_the_list_or_the_interval():
 def test_a_lone_curve_is_named_too():
     for seed in range(4):
         (c,) = make_plot(cfg_with((1, 1), kind=["time"]), seed).curves
-        assert re.fullmatch(r"\d+ min", c.name) and c.label == c.name  # shown in its legend (item 98)
+        assert re.fullmatch(r"\d+ min", c.name) and c.label == c.name  # shown in its legend (item 67)
 
 
 def test_points_are_on_the_drawn_lines():

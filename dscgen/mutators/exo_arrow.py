@@ -1,4 +1,4 @@
-"""Item 85, exo-arrow: the side is shown by the words up and down, a thin arrow, a hollow arrow or a sign (> or < in a
+"""Item 59, exo-arrow: the side is shown by the words up and down, a thin arrow, a hollow arrow or a sign (> or < in a
 label read bottom to top, ^ or v in a horizontal one). With an arrow the word exo or endo stands beside it or is left
 out, and without the word the arrow alone points to where heat is given off; a sign always keeps the word."""
 from ..draw import EXO_FORMS
@@ -17,6 +17,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=85, key="exo-arrow", stage="draw", title="Arrow of the exo note", apply=apply,
+    number=59, _stream_id=85, key="exo-arrow", stage="draw", title="Arrow of the exo note", apply=apply,
     params={"form": Choice(EXO_FORMS), "with_word": Choice(WITH_WORD)},
 )

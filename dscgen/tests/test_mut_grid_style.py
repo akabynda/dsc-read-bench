@@ -1,4 +1,4 @@
-"""Item 143, grid-style."""
+"""Item 108, grid-style."""
 import contextlib
 import io
 
@@ -26,7 +26,7 @@ def probed(cfg):
                           for g in (ax.xaxis.get_gridlines()[0], ax.yaxis.get_gridlines()[0])]
         scene.info["grid"] = info
         scene.info["ticks"] = (list(axes["main"].get_xticks()), list(axes["main"].get_xlim()))
-    probe = Mutator(9143, "probe-143", "draw", {}, lambda scene, m: scene.on("draw_final", read))
+    probe = Mutator(9143, "probe-grid-style", "draw", {}, lambda scene, m: scene.on("draw_final", read))
     MUTATORS[probe.key] = probe
     try:
         yield cfg.update({"mutators": {probe.key: {"on": True, "p": 1}}})
@@ -56,12 +56,12 @@ def test_a_plot_with_no_grid_keeps_none():
     with probed(cfg_with("dotted").set("base", style=["printout"])) as cfg:  # the printout look has no grid
         s = make_plot(cfg, 0)
         assert all(not visible for visible, *_ in s.info["grid"]["main"])
-        assert s.output == make_plot(cfg.only(["probe-143"]), 0).output
+        assert s.output == make_plot(cfg.only(["probe-grid-style"]), 0).output
         assert s.runs["grid-style"].values == {"restyled": [False]}  # nothing restyled, no dash or density recorded
 
 
 def test_only_the_lines_that_exist_are_styled():
-    """After grid-lines (item 142) keeps vertical lines only, the horizontal ones stay absent."""
+    """After grid-lines (item 107) keeps vertical lines only, the horizontal ones stay absent."""
     cfg = load().only(["grid-lines", "grid-style"]).set("grid-lines", lines=["vertical"])
     cfg = cfg.set("grid-style", line=["dashed"], density=[0.7, 0.7]).set("base", style=["plain"])
     with probed(cfg) as c:
@@ -94,7 +94,7 @@ def test_the_ink_follows_the_dash_and_the_density():
         assert ink_of[line, 0.4] / ink_of[line, 0.1] == pytest.approx(4, rel=0.3)
 
 
-def test_no_grid_from_item_142_means_nothing_recorded():
+def test_no_grid_from_item_107_means_nothing_recorded():
     cfg = load().only(["grid-lines", "grid-style"]).set("grid-lines", lines=["none"])
     s = make_plot(cfg, 0)
     assert s.runs["grid-style"].values == {"restyled": [False]}

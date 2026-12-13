@@ -1,4 +1,4 @@
-"""Item 20, start-hook: an exponential is added at the start of the record, its end, or both (drawn once for the plot).
+"""Item 16, start-hook: an exponential is added at the start of the record, its end, or both (drawn once for the plot).
 At its edge it equals ±a·h, h the height of the curve's highest event, and it falls off inward as exp(-|T - T_edge| /
 (τ·W)), W the window's width. a and τ are drawn for each curve and each edge, the sign too. The start is the cold edge
 on heating and the hot edge on cooling (read from the curve's direction when the curve is built)."""
@@ -42,7 +42,8 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=20, key="start-hook", stage="curve", title="Curve leaving at the edge of the record", apply=apply,
+    number=16, _stream_id=20, key="start-hook", stage="curve", title="Curve leaving at the edge of the record",
+    apply=apply,
     params={"ends": Choice(("start", "end", "both")),
             "size": FloatRange(lo=0, lo_open=True),
             "length": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},

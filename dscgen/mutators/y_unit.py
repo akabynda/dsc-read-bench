@@ -1,4 +1,4 @@
-"""Item 47, y-unit: the unit of the vertical axis is chosen from W/g, mW/mg, mW, µV/mg and a.u. W/g and mW/mg draw the
+"""Item 31, y-unit: the unit of the vertical axis is chosen from W/g, mW/mg, mW, µV/mg and a.u. W/g and mW/mg draw the
 curve itself (1 W/g is 1 mW/mg), mW draws it times each curve's own sample mass, µV/mg and a.u. draw every curve times
 one factor λ from [A, B], 0 < A ≤ B. The numbers on the axis, its limits and the plot-unit columns follow; ΔH stays in
 J/g."""
@@ -18,6 +18,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=47, key="y-unit", stage="layout", title="Unit of heat flow", apply=apply,
+    number=31, _stream_id=47, key="y-unit", stage="layout", title="Unit of heat flow", apply=apply,
     params={"unit": Choice(UNITS), "factor": FloatRange(lo=0, lo_open=True)},
 )

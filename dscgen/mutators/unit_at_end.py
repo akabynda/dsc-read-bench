@@ -1,4 +1,4 @@
-"""Item 60, unit-at-end: the horizontal axis has no label; its unit follows the last number of its row. The core's tick
+"""Item 40, unit-at-end: the horizontal axis has no label; its unit follows the last number of its row. The core's tick
 chain writes it (numbers.unit_after_last) on the main axes. Every other axes whose x axis is temperature (it shares the
 main x axis or draws curves) loses its own x label too and gets the unit the same way; an axes about something else,
 such as an inset of another quantity, keeps both. A draw hook that runs last in the stage reaches axes other mutators
@@ -65,5 +65,6 @@ def apply(scene, m):
     scene.on_axes_ready(other_axes)
 
 
-MUTATOR = Mutator(number=60, key="unit-at-end", stage="draw", title="Unit in the row of numbers", apply=apply,
+MUTATOR = Mutator(number=40, _stream_id=60, key="unit-at-end", stage="draw", title="Unit in the row of numbers",
+                  apply=apply,
                   params={}, order=LAST)

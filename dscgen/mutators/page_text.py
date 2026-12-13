@@ -1,4 +1,4 @@
-"""Item 157, page-text: lines of plain English text beside the picture, on some of its sides, whole or cut by the
+"""Item 120, page-text: lines of plain English text beside the picture, on some of its sides, whole or cut by the
 picture's edge. Image stage, step `page text`. Columns on the left and right are added first, then strips above and
 below across the widened picture, so that texts never overlap. Text is set in serif type from a small fixed list of
 neutral sentences, as a running paragraph that starts at a random sentence."""
@@ -100,7 +100,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=157, key="page-text", stage="image", image_step="page text", title="Page text round the picture",
-    apply=apply,
+    number=120, _stream_id=157, key="page-text", stage="image", image_step="page text",
+    title="Page text round the picture", apply=apply,
     params={"sides": IntRange(lo=1, hi=4), "lines": IntRange(lo=1), "cut": Choice(("whole", "cut"))},
 )

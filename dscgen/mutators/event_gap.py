@@ -1,4 +1,4 @@
-"""Item 5, event-gap: neighbouring events of a curve may overlap. Each event gets a random place of its own, independent
+"""Item 2, event-gap: neighbouring events of a curve may overlap. Each event gets a random place of its own, independent
 of the others, at which it lies whole between the margins from the window edges; if two neighbours stand closer than a
 share δ of the distance at which the left one ends where the right one begins, the curve's events are drawn again,
 params and places. δ is drawn once per curve. It replaces the core's side-by-side placement (scene.rules.place); the
@@ -73,6 +73,6 @@ def warn(settings, cfg):
 
 
 MUTATOR = Mutator(
-    number=5, key="event-gap", stage="events", title="Places of events", apply=apply, warn=warn,
+    number=2, _stream_id=5, key="event-gap", stage="events", title="Places of events", apply=apply, warn=warn,
     params={"share": FloatRange(lo=0, lo_open=True, hi=1)},
 )

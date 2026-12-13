@@ -1,4 +1,4 @@
-"""Item 22, jump; and every mutator of the base group together."""
+"""Item 17, jump; and every mutator of the base group together."""
 import numpy as np
 import pytest
 

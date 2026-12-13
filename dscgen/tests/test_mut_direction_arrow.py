@@ -1,4 +1,4 @@
-"""Item 116, direction-arrow."""
+"""Item 84, direction-arrow."""
 import numpy as np
 import pytest
 
@@ -92,8 +92,8 @@ def test_arrows_beside_stay_above_on_an_inverted_axis():
                 assert hy == np.nanmin(line.y[under])  # the lowest number is the highest point on the screen
 
 
-@pytest.mark.skipif("cooling" not in MUTATORS, reason="item 36 is not in this repository")
-def test_item_36_adds_no_words_when_this_item_marks():
+@pytest.mark.skipif("cooling" not in MUTATORS, reason="item 27 is not in this repository")
+def test_item_27_adds_no_words_when_this_item_marks():
     cfg = load().only([MUT, "cooling", "curve-count"]).set("cooling", scope=["per curve"]).set(MUT, kind=["word"])
     cfg = cfg.set("curve-count", count=[2, 3])
     made = 0

@@ -1,4 +1,4 @@
-"""Item 147, letter-case; and the label items 46 to 147 all on together with event-number and curve-count."""
+"""Item 112, letter-case; and the label items 30 to 112 all on together with event-number and curve-count."""
 import re
 
 import numpy as np

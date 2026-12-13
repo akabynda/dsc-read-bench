@@ -1,4 +1,4 @@
-"""Item 36, cooling: each curve is recorded on heating or on cooling, one direction for all curves or one per curve.
+"""Item 27, cooling: each curve is recorded on heating or on cooling, one direction for all curves or one per curve.
 On a cooling curve every peak is a crystallization: its whole heating profile, wrappers included, mirrored about its
 top and pointing up, exo; every step stays in its place and goes the other way. Shapes of other items are in the
 heating frame: this mutator runs last in the events stage, so its event_drawn callback mirrors them after theirs, and
@@ -165,7 +165,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=36, key="cooling", stage="events", title="Direction of recording", apply=apply,
+    number=27, _stream_id=36, key="cooling", stage="events", title="Direction of recording", apply=apply,
     order=float("inf"),  # last in the events stage, so it mirrors the shapes of the other mutators after them
     params={"direction": Choice(DIRECTIONS), "scope": Choice(SCOPES)},
 )

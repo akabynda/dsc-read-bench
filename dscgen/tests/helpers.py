@@ -400,7 +400,7 @@ def _noise_sd(scene, m):
 
 
 def _bump(scene, m):
-    """A curve part tied to each step, as item 14 makes one: its size drawn with the step, the step's reach extended
+    """A curve part tied to each step, as item 10 makes one: its size drawn with the step, the step's reach extended
     to the right by the part, and the part added to the baseline once the curve is prepared."""
     def drawn(scene, curve, ev, j):
         if not ev.is_step:

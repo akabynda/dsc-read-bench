@@ -1,4 +1,4 @@
-"""Item 88, curve-spacing."""
+"""Item 61, curve-spacing."""
 import contextlib
 import csv
 
@@ -85,7 +85,7 @@ def test_large_distances_stack_curves_apart():
 
 
 def _flip(scene, m):
-    """A stand-in for a sign change of the printed numbers (item 50): it wraps the placement rule set before it, then
+    """A stand-in for a sign change of the printed numbers (item 33): it wraps the placement rule set before it, then
     turns every y_map and inverts the y axis, so the drawing keeps its look."""
     old = scene.rules.place_vertically
 
@@ -128,7 +128,7 @@ def test_the_screen_order_holds_under_changes_of_the_printed_numbers():
                 for a, b in zip(s.curves, base.curves):  # the same places, printed with the other sign
                     assert np.allclose(a.y, -b.y) and a.shift == b.shift
     cfg = load().only(["curve-count", "curve-spacing", "signal-strength"]).set("curve-count", count=[3, 5])
-    for seed in range(6):  # item 8's factor on the placed curves: the spacing in shares of the range holds
+    for seed in range(6):  # item 5's factor on the placed curves: the spacing in shares of the range holds
         check_spacing(make_plot(cfg, seed))
 
 

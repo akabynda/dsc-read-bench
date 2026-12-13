@@ -1,4 +1,4 @@
-"""The ten look mutators (136-149) are shared by the panels of a figure: each draws the same values in every panel and
+"""The ten look mutators are shared by the panels of a figure: each draws the same values in every panel and
 every panel is drawn as the values say."""
 import contextlib
 

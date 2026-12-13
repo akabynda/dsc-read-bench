@@ -1,4 +1,4 @@
-"""Item 103, legend-place: with a legend (a lone curve's too, named first in one of the core's formats, as item 98 names
+"""Item 72, legend-place: with a legend (a lone curve's too, named first in one of the core's formats, as item 67 names
 it, unless another item has), the legend stands inside the frame at a random place (its lower left corner at shares
 u, v of the room the frame leaves, set again after tight_layout so it stays whole inside), right of the frame (the
 title then wrapped again to fit beside it), or under the x axis and its label in as many columns as fit the figure,
@@ -143,6 +143,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=103, key="legend-place", stage="layout", title="Place of the legend", apply=apply,
+    number=72, _stream_id=103, key="legend-place", stage="layout", title="Place of the legend", apply=apply,
     params={"place": Choice(PLACES)},
 )

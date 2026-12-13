@@ -1,4 +1,4 @@
-"""Item 101, names-heading."""
+"""Item 70, names-heading."""
 import contextlib
 
 import pytest
@@ -60,7 +60,7 @@ def headings(s):
 
 
 def made(cfg, seeds):
-    """The plots of these seeds that could be made (names that cannot be kept apart fail a plot, item 98)."""
+    """The plots of these seeds that could be made (names that cannot be kept apart fail a plot, item 67)."""
     out = []
     for seed in seeds:
         try:

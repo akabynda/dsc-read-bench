@@ -1,4 +1,4 @@
-"""Item 27, record-step."""
+"""Item 21, record-step."""
 import numpy as np
 import pytest
 

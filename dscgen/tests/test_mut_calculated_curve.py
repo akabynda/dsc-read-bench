@@ -1,4 +1,4 @@
-"""Item 45, calculated-curve."""
+"""Item 29, calculated-curve."""
 import numpy as np
 import pytest
 from matplotlib.colors import to_hex

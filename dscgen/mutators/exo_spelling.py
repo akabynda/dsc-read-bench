@@ -1,4 +1,4 @@
-"""Item 84, exo-spelling: the word of the exo note, "exo" in the base, is chosen from exo, Exo, EXO, exotherm and
+"""Item 58, exo-spelling: the word of the exo note, "exo" in the base, is chosen from exo, Exo, EXO, exotherm and
 Exothermic; the word for the endo side is spelled the same way (endo, Endo, ENDO, endotherm, Endothermic)."""
 from ..mutator import Mutator
 from ..params import Choice
@@ -12,6 +12,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=84, key="exo-spelling", stage="draw", title="Spelling of the word exo", apply=apply,
+    number=58, _stream_id=84, key="exo-spelling", stage="draw", title="Spelling of the word exo", apply=apply,
     params={"word": Choice(tuple(WORDS))},
 )

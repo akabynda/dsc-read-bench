@@ -1,4 +1,4 @@
-"""Item 132, inset: inside the axes, in the corner where least is drawn, a small plot with its own axes: the same lines
+"""Item 98, inset: inside the axes, in the corner where least is drawn, a small plot with its own axes: the same lines
 on a stretch around one random event, r of its widths long and not past the ends of its curve's recording; its size is a
 share of the plot's axes, and an arrow may point from it to that stretch. The corner is chosen once the axes' limits are
 final, after the other items' draw_labels callbacks: the lines, texts, legends and other insets drawn by then are marked
@@ -87,7 +87,7 @@ def event_point(scene, line, ev):
 
 
 MUTATOR = Mutator(
-    number=132, key="inset", stage="draw", title="Inset", apply=apply,
+    number=98, _stream_id=132, key="inset", stage="draw", title="Inset", apply=apply,
     params={"length": FloatRange(lo=1, lo_open=True),
             "size": FloatRange(lo=0, hi=0.5, lo_open=True, hi_open=True),
             "arrow": Choice(("yes", "no"))},

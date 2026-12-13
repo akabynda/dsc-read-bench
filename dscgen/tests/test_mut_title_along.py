@@ -1,4 +1,4 @@
-"""Item 61, title-along."""
+"""Item 41, title-along."""
 import pytest
 
 from dscgen import ConfigError, load, make_plot

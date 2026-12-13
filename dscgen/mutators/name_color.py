@@ -1,4 +1,4 @@
-"""Item 102, name-color: texts that belong to a curve (scene.texts owners) are written in the curve's color or in black:
+"""Item 71, name-color: texts that belong to a curve (scene.texts owners) are written in the curve's color or in black:
 its names, wherever they stand (legend names and letters included), and the texts at its events, as the drawn choice
 says. It runs at draw_final, when every text of every axes is drawn; texts without an owner are left as they are."""
 from ..mutator import Mutator
@@ -21,6 +21,6 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=102, key="name-color", stage="draw", title="Color of texts at curves", apply=apply,
+    number=71, _stream_id=102, key="name-color", stage="draw", title="Color of texts at curves", apply=apply,
     params={"colored": Choice(CHOICES)},
 )

@@ -1,4 +1,4 @@
-"""Item 99, name-text: the curves' names (the core's Curve 1, Sample A or 1 for several curves; a lone curve has none)
+"""Item 68, name-text: the curves' names (the core's Curve 1, Sample A or 1 for several curves; a lone curve has none)
 are replaced by names of a kind drawn for the plot, a lone curve named too: letters, numbers, substances (different
 words of the shared list cfg.words["substances"]), compositions (one word of that list and a share in percent) or
 times in minutes, the numbers different integers drawn from [A, B]. A name changes in the curve's name, its legend
@@ -77,6 +77,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=99, key="name-text", stage="layout", title="Text of curve names", apply=apply, check=check, warn=warn,
+    number=68, _stream_id=99, key="name-text", stage="layout", title="Text of curve names",
+    apply=apply, check=check, warn=warn,
     params={"kind": Choice(KINDS), "numbers": IntRange(lo=0)},
 )

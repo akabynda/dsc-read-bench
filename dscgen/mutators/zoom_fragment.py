@@ -1,4 +1,4 @@
-"""Item 135, zoom-fragment: the piece of a curve around one random event, r of its widths long and not past the ends of
+"""Item 101, zoom-fragment: the piece of a curve around one random event, r of its widths long and not past the ends of
 its recording, is drawn once more, M times taller and as wide, without axes, on a patch of the axes' background, above
 or below that place, where less is drawn; a dashed frame and an arrow from the piece to the line at the event may be
 drawn, and "×M" is written at its far side. The side is chosen once the main axes' data are drawn (draw_curves): of the
@@ -194,7 +194,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=135, key="zoom-fragment", stage="draw", title="Zoomed piece without axes", apply=apply,
+    number=101, _stream_id=135, key="zoom-fragment", stage="draw", title="Zoomed piece without axes", apply=apply,
     params={"magnification": FloatRange(lo=1, lo_open=True), "length": FloatRange(lo=1, lo_open=True),
             "frame": Choice(("yes", "no")), "arrow": Choice(("yes", "no"))},
 )

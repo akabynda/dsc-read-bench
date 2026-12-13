@@ -119,7 +119,7 @@ def test_signal_scales_each_branch_enthalpy_once_and_keeps_temperatures(factor, 
 
 
 @pytest.mark.parametrize("kind", ["word", "arrow beside", "head on curve", "word and arrow beside"])
-def test_real_116_marks_each_line_once_with_36_37_and_8(kind, text_owners, tmp_path):
+def test_real_84_marks_each_line_once_with_27_28_and_5(kind, text_owners, tmp_path):
     scene = make_plot(loop_config().set("direction-arrow", kind=kind), 7)
     (tmp_path / "marks.png").write_bytes(scene.output)
     lines = [line for c in scene.curves for line in c.lines]
@@ -146,7 +146,7 @@ def test_real_116_marks_each_line_once_with_36_37_and_8(kind, text_owners, tmp_p
 
 
 @pytest.mark.parametrize("on", [False, True])
-def test_37_owns_both_fallback_words_when_116_is_off_or_skipped(on, text_owners, tmp_path):
+def test_28_owns_both_fallback_words_when_84_is_off_or_skipped(on, text_owners, tmp_path):
     scene = make_plot(loop_config().set("direction-arrow", on=on, p=0), 7)
     (tmp_path / "fallback.png").write_bytes(scene.output)
     lines = [line for c in scene.curves for line in c.lines]
@@ -161,7 +161,7 @@ def test_37_owns_both_fallback_words_when_116_is_off_or_skipped(on, text_owners,
         assert scene.texts.owner(artist)[0] == line.index
 
 
-def test_36_registers_its_words_with_the_curve_owner(text_owners):
+def test_27_registers_its_words_with_the_curve_owner(text_owners):
     cfg = (load().only(["cooling", "curve-count", "plot-title-visible"])
            .set("cooling", scope="per curve").set("curve-count", count=2)
            .set("plot-title-visible", template="none"))

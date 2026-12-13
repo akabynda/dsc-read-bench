@@ -1,4 +1,4 @@
-"""Item 37, return-loop."""
+"""Item 28, return-loop."""
 import contextlib
 import csv
 import json
@@ -127,7 +127,7 @@ def test_events_shift_by_the_share_of_their_free_path_in_order():
 
 def test_return_events_do_not_overlap_and_stay_in_the_window():
     """Measured on each event's own profile (0.05 K grid), at the 2 % reach: no two events of a return line overlap and
-    every one lies inside the window; with item 36 too, on curves recorded either way."""
+    every one lies inside the window; with item 27 too, on curves recorded either way."""
     for more, n in ((["event-number"], 40), (["event-number", "cooling"], 40)):
         cfg = cfg_with(more, shift=[0.0, 0.95]).set("event-number", count=[2, 6])
         if "cooling" in more:
@@ -245,7 +245,7 @@ def test_each_line_is_marked_by_its_word_outside_the_loop():
                 assert {t.get_color() for t in s.texts.artists("other", curve=c.index)} == {c.color}
         assert n >= 16
         made = 0
-        for seed in range(3):  # item 116 applied marks every line instead
+        for seed in range(3):  # item 84 applied marks every line instead
             try:
                 s = make_plot(cfg.set("direction-arrow", on=True, kind="word", heating="heating", cooling="cooling"), seed)
             except PlotFailed as error:
@@ -267,7 +267,7 @@ def test_each_line_is_marked_by_its_word_outside_the_loop():
         assert made >= 2  # seed 1 has no clear place for the direction word
 
 
-def test_item_37_owns_both_loop_marks_when_item_36_sets_directions():
+def test_item_28_owns_both_loop_marks_when_item_27_sets_directions():
     cfg = cfg_with(["cooling", "curve-count"]).set("cooling", scope=["per curve"]).set("curve-count", count=[2, 3])
     mixed = 0
     for seed in range(10):

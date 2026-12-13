@@ -1,4 +1,4 @@
-"""Item 34, scan-rate."""
+"""Item 26, scan-rate."""
 import csv
 
 import numpy as np

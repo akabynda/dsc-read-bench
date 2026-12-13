@@ -1,4 +1,4 @@
-"""Item 162, two-color: only black and white are left. Image stage, step `black-and-white`. The brightness of a pixel is
+"""Item 122, two-color: only black and white are left. Image stage, step `black-and-white`. The brightness of a pixel is
 Pillow's grey value (0.299 R + 0.587 G + 0.114 B); the threshold lies at the share I0 of the way from the brightness
 of the lightest curve (I1) to that of the plot's background (I2): I1 + I0 (I2 − I1). Pixels brighter than it become
 white, the others black. No pixel moves."""
@@ -72,6 +72,7 @@ def apply(scene, m):
 
 
 MUTATOR = Mutator(
-    number=162, key="two-color", stage="image", image_step="black-and-white", title="Black-and-white scan", apply=apply,
+    number=122, _stream_id=162, key="two-color", stage="image", image_step="black-and-white",
+    title="Black-and-white scan", apply=apply,
     params={"share": FloatRange(lo=0, hi=1, lo_open=True, hi_open=True)},
 )
