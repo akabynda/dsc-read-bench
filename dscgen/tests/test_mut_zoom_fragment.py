@@ -100,12 +100,23 @@ def test_the_piece_magnified_above_or_below_its_place():
     assert backgrounds == {"#ffffff", "#f7f7f7"}  # the plain and printout looks, and the report look
 
 
-def _block(scene, m):
-    """A large registered text over the upper half of the axes, drawn before item 101 chooses its side."""
+@contextlib.contextmanager
+def _block(fontsize):
+    """Register a block at the top of the axes before item 101 chooses its side."""
     def place(scene, fig, axes):
-        text = axes["main"].annotate("█", xy=(0.5, 1), xycoords="axes fraction", ha="center", va="top", fontsize=150)
+        text = axes["main"].annotate("█", xy=(0.5, 1), xycoords="axes fraction", ha="center", va="top", fontsize=fontsize)
         scene.texts.add("other", text)
-    scene.on("draw_axes", place)
+
+    def apply(scene, m):
+        scene.on("draw_axes", place)
+
+    block = Mutator(9352, "test-block", "draw", {}, apply, order=100)
+    cfg = cfg_with()
+    MUTATORS[block.key] = block
+    try:
+        yield cfg.update({"mutators": {block.key: {"on": True, "p": 1}}})
+    finally:
+        MUTATORS.pop(block.key)
 
 
 def test_the_side_less_drawn_and_room_made():
@@ -121,15 +132,13 @@ def test_the_side_less_drawn_and_room_made():
     for seed in range(6):  # one curve: nothing else is drawn over the piece; the side that needs less room
         s = make_plot(cfg_with(), seed)
         assert s.runs[KEY].values["drawn_cells"] == [0]
-    block = Mutator(9352, "test-block", "draw", {}, _block, order=100)  # before item 101 in the draw stage
-    cfg = cfg_with()
-    MUTATORS[block.key] = block
-    try:
-        cfg = cfg.update({"mutators": {block.key: {"on": True, "p": 1}}})
+    with _block(46) as cfg:  # confined to the upper half, leaving room below
         sides = [make_plot(cfg, seed).runs[KEY].values["side"][0] for seed in range(8)]
-    finally:
-        MUTATORS.pop(block.key)
     assert sides == ["below"] * 8  # a text counts as drawn
+    with _block(150) as cfg:  # extends past the middle and even the lower fragment would erase part of the glyph
+        for seed in range(8):
+            with pytest.raises(PlotFailed, match="zoom-fragment: panel 0 hides '█' at "):
+                make_plot(cfg, seed)
 
 
 def test_a_coarse_recording():

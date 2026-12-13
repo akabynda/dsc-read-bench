@@ -160,6 +160,39 @@ def test_limits():
             load().set(MUT, **{name: bad})
 
 
+def test_strip_rates_stay_at_their_starts_when_the_table_moves():
+    keys = ["curve-count", "event-number", "noise-along", "range-place", "scan-rate", "title-along",
+            "axis-text-color", "cut-tip", "exo-visible", "strips", "event-word", "event-arrow",
+            "plot-title-visible", "mass-text", "rate-text", "result-block", "inset", "font-size", "page-text"]
+    cfg = load().only(keys).set("curve-count", count=7).set("event-number", count=[0, 8])
+    s = make_plot(cfg, 400010151)
+    fig = s.curves[0].handle.figure
+    main = fig.axes[0]
+    frame, = [a for a in main.patches if isinstance(a, Rectangle)]
+    cells = [a for a in s.texts.artists("corner texts") if a.get_fontfamily() == ["monospace"]]
+    assert len(cells) == 14 and "Onset, K" in {t.get_text() for t in cells}
+    assert s.runs[MUT].values["corner"] == ["lower left"]
+    assert {s.texts.owner(t)[0] for t in cells} == {None, 0, 1, 2, 3, 4, 5}
+    FigureCanvasAgg(fig)
+    for dpi in (100, s.spec.dpi):
+        fig.set_dpi(dpi)
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        block = frame.get_window_extent(r)
+        centre = main.transAxes.inverted().transform((block.p0 + block.p1) / 2)
+        assert all(0 < v < 0.5 for v in centre)
+        for t in cells:
+            cell = t.get_window_extent(r)
+            assert block.contains(*cell.p0) and block.contains(*cell.p1)
+            assert not any(cell.y0 < c.handle.axes.bbox.y0 < cell.y1 for c in s.curves)
+        for c in s.curves:
+            rate, = [t for t in s.texts.artists("other", curve=c) if t.get_text() == "5 K/min"]
+            box, strip = rate.get_window_extent(r), c.handle.axes.bbox
+            assert rate.xy == pytest.approx((c.x[0], c.y[0]))
+            assert rate.axes is c.handle.axes and strip.contains(*box.p0) and strip.contains(*box.p1)
+            assert not box.overlaps(block)
+
+
 ITEMS = ["text-backing", "event-temperature", "event-heat", "event-word", "event-letter", "event-arrow",
          "direction-arrow", "plot-title-visible", "mass-text", "rate-text", "sample-name", "result-block"]
 
@@ -183,7 +216,8 @@ def test_items_74_to_89_together(tmp_path):
     def expected_skip(reason):
         return reason == word_failure or re.fullmatch(
             r"panel 0: an event text leaves the frame of its axes or overlaps another mark "
-            r"after fitting [1-9][0-9]* labels with a 2 pt gap", reason) is not None
+            r"after fitting [1-9][0-9]* labels with a 2 pt gap \([1-9][0-9]* allowed formats tried\)",
+            reason) is not None
 
     cfg = load().only(ITEMS + ["event-number", "curve-count"])
     out = generate(cfg, 20, 300, tmp_path / "set")

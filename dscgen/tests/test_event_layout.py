@@ -7,6 +7,8 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from dscgen import PlotFailed, load, make_plot
 from dscgen.draw import event_plot_points
+from dscgen.event_layout import _alternatives, _vertical_order
+from dscgen.labels import record
 from dscgen.texts import STACK_GAP_PT, text_box
 
 KEYS = ("event-temperature", "event-heat", "event-word", "event-letter")
@@ -73,14 +75,92 @@ def test_dense_annotations_retain_owners_and_canvas(curves, keys, events, labels
     assert s.output == make_plot(cfg, 400011136).output
 
 
-def test_sixteen_direction_words_cannot_fit_among_sixty_event_labels():
-    with pytest.raises(PlotFailed, match="panel 0: heating direction word cannot fit near curve 0, branch 0"):
+def test_sixteen_direction_words_cannot_fit_among_sixty_event_labels(monkeypatch):
+    from dscgen import direction_layout
+    from dscgen.mutators import return_loop
+
+    original, options = return_loop.fit_words, direction_layout._options
+    counts, tried = [], {}
+
+    def observe(scene, fig, words, gap, slides):
+        counts.append((len(words), len(scene.texts.artists("event texts")), gap))
+        return original(scene, fig, words, gap, slides)
+
+    def candidates(line, word, *args):
+        key = (line.index, line.branch)
+        tried[key] = False
+        for choice in options(line, word, *args):
+            tried[key] = True
+            yield choice
+
+    monkeypatch.setattr(return_loop, "fit_words", observe)
+    monkeypatch.setattr(direction_layout, "_options", candidates)
+    with pytest.raises(PlotFailed, match="panel 0: heating direction word cannot fit near curve 3, branch 0"):
         make_plot(settings(8, [0, 8], "return-loop", KEYS[0]), 400011136)
+    assert counts == [(16, 60, 3)]
+    assert tried == {(c, b): True for c in range(3) for b in (0, 1)} | {(3, 0): False}
 
 
 def test_infeasible_column_of_vertical_words_is_rejected():
+    cfg = settings(15, [0, 8], "panels", "event-word")
+    fixed = cfg.set("event-word", rotation="vertical", melting="melting", step="glass transition",
+                    crystallization="Tc")
     with pytest.raises(PlotFailed, match="panel 1: .*54 labels"):
-        make_plot(settings(15, [0, 8], "panels", "event-word"), 400004736)
+        make_plot(fixed, 400004736)
+
+
+def test_allowed_spelling_keeps_every_event_and_records_the_effective_choice_per_panel():
+    s = make_plot(settings(15, [0, 8], "panels", "event-word"), 400004736)
+    assert [check_labels(panel) for panel in s.panels] == [14, 54]
+    data = record(s, "sample.png")
+    assert data["mutators"]["event-word"]["step"] == ["glass transition"]
+    panel, = data["panels"]
+    run = panel["mutators"]["event-word"]
+    assert run["events"] == ["all"] and run["step"] == ["Tg"] and run["rotation"] == ["vertical"]
+    assert run["layout_changes"] == [{"parameter": "step", "drawn": "glass transition", "effective": "Tg"}]
+    steps = [e for c in panel["curves"] for e in c["events"] if e["drawn"] and e["type"] == "glass_transition"]
+    assert steps and all(e["info"]["event-word"]["text"] == ["Tg"] for e in steps)
+
+
+def test_equal_offsets_in_a_downward_stack_preserve_the_owner_order():
+    def try_stack(y):
+        return _vertical_order(np.full(3, y), np.full(3, 3.0), np.zeros(3, bool), (0, 0, 12, 12), 1,
+                               [[0, 1, 2]] * 3, [[], [], []], [(0, 0, 0)] * 3, budget=12)
+
+    assert try_stack(1) is None
+    np.testing.assert_allclose(try_stack(8), [0, -4, -8])
+
+
+def test_strip_size_is_shared_before_render_and_the_alternate_rotation_keeps_the_anchors():
+    cfg = settings(7, [0, 8], "strips", "font-size", "event-word", "event-arrow")
+    scene = make_plot(cfg, 400010149)
+    assert check_labels(scene) == 7
+    size = scene.runs["font-size"].values["size"][-1]
+    assert {a.get_fontsize() for a in scene.texts.artists("event texts")} == {size}
+    rule, = [c for c in scene.rules.record()["constraints"] if c["owner"] == "font-size"]
+    assert 6 <= size <= rule["effective"][1] < 16
+    assert scene.runs["event-word"].values["rotation"] == ["horizontal"]
+    with pytest.raises(PlotFailed, match="event text"):
+        make_plot(cfg.set("font-size", size=16), 400010149)
+
+
+def test_one_shared_strip_font_across_panels():
+    cfg = (settings(5, 1, "panels", "strips", "font-size", "event-letter")
+           .set("strips", scales="own scales").set("panels", rows=2, cols=1))
+    scene = make_plot(cfg, 0)
+    assert [check_labels(panel) for panel in scene.panels] == [5, 5]
+    assert scene.runs["font-size"].values == scene.panels[1].runs["font-size"].values
+
+
+def test_alternate_symbol_keeps_italics_and_the_arrow_offset():
+    cfg = (settings(1, 1, "event-word", "italic", "event-arrow")
+           .set("base", event="melting").set("event-word", rotation="horizontal")
+           .set("italic", groups=["symbols"]).set("event-arrow", side="top"))
+    scene = make_plot(cfg, 3)
+    word, = scene.texts.artists("event texts")
+    offset = word.xyann
+    assert {word.get_text() for _ in _alternatives(scene)} == {"melting", r"$\mathit{Tm}$"}
+    assert word.xyann == offset
 
 
 @pytest.mark.parametrize("key", KEYS)

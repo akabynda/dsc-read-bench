@@ -42,11 +42,33 @@ def test_timing_contracts(doc, ranks):
     assert ("range-place", "x-margin") in rows
     assert ("curve-left-end", "line-breaks") in rows
     assert ("curve-thickness", "second-quantity") in rows
+    assert ("strips.draw_curves", "rate-text.draw_final") in rows
+    assert ("title-distance.draw_layout", "title-distance.draw_final") in rows
+    assert ("name-place", "zoom-fragment.draw_curves") in rows
+    assert ("name-place.draw_final", "zoom-fragment.draw_labels.draw_final") in rows
+    for words in ("cooling.draw_labels.draw_final", "return-loop.layout_done.draw_labels.draw_final",
+                  "direction-arrow.draw_labels.draw_final"):
+        assert (words, "zoom-fragment.draw_labels.draw_final") in rows
+        for before in ("legend-place.draw_final", "legend-place.draw_layout",
+                       "legend-place.draw_curves.draw_labels.draw_layout", "event-arrow.draw_final",
+                       "inset.draw_final", "inset-other.draw_final", "zoom-fragment.draw_labels"):
+            assert (before, words) in rows
+    assert ("event-arrow.draw_curves", "zoom-fragment.draw_curves") in rows
+    assert ("inset.draw_final", "inset-other.draw_final") in rows
+    for key in ("inset", "inset-other"):
+        for before in ("event-arrow.draw_final", "zoom-fragment.draw_labels", "rate-text.draw_final"):
+            assert (before, f"{key}.draw_final") in rows
     for label in LABELS:
+        assert (label, "font-size.draw_axes") in rows
+        assert ("font-size.draw_axes", f"{label}.draw_curves") in rows
+        for key in ("inset", "inset-other"):
+            assert (f"{label}.draw_curves", f"{key}.draw_final") in rows
+            assert (f"{key}.draw_final", f"{label}.draw_curves.draw_final") in rows
         assert (f"{label}.draw_curves", "zoom-fragment.draw_curves") in rows
         assert ("event-arrow.draw_final", f"{label}.draw_curves.draw_final") in rows
         assert (f"{label}.draw_curves.draw_final", "cooling.draw_labels.draw_final") in rows
         assert (f"{label}.draw_curves.draw_final", "return-loop.layout_done.draw_labels.draw_final") in rows
+        assert (f"{label}.draw_curves.draw_final", "direction-arrow.draw_labels.draw_final") in rows
 
 
 def test_future_settings_are_separate_from_calls(doc, ranks):
@@ -76,6 +98,8 @@ def test_future_settings_are_separate_from_calls(doc, ranks):
     ("markers", {"order": 1}),
     ("curve-spacing", {"order": 63}),
     ("event-letter", {"order": 102}),
+    ("rate-text", {"order": 100}),
+    ("inset-other", {"order": 97}),
     ("area-hatch", {"order": 91}),
     ("range-place", {"order": 22}),
     ("step-overshoot", {"stage": "curve"}),

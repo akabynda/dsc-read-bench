@@ -213,6 +213,7 @@ def _units(scene, m):
 def _texts(scene, m):
     """Places texts with the core helpers and styles two groups; what a test checks goes to scene.info."""
     from dscgen.draw import event_plot_points
+    from dscgen.event_texts import fit_labels
     from dscgen.texts import event_side, free_corner, text_at_curve, text_beside_event, text_in_corner
     scene.texts.style("axis labels", fontsize=13, fontweight="bold")
     scene.texts.style("tick numbers", fontsize=6)
@@ -228,6 +229,8 @@ def _texts(scene, m):
             text_beside_event(scene, c, ev, "a" if rotation == 0 else "first text", rotation=rotation)
             text_beside_event(scene, c, ev, "b" if rotation == 0 else "second", rotation=rotation)
         text_at_curve(scene, c, "name", "start")
+        fit_labels(scene, scene.texts.artists("event texts"))
+        scene.on("draw_final", measure)
 
     def measure(scene, fig, axes):
         to_frac = fig.transFigure.inverted().transform
@@ -253,7 +256,6 @@ def _texts(scene, m):
             "name": [texts.owner(a) for a in texts.artists("curve names", curve=0)],
             "corner": [texts.owner(a) for a in texts.artists("corner texts")]}
     scene.on("draw_curves", place)
-    scene.on("draw_final", measure)
 
 
 EXO_VARIANTS = ("label-arrow", "under", "inside", "along", "above", "nowhere", "direct")

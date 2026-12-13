@@ -110,7 +110,10 @@ def _edge_texts(scene, m):
         ax, c = axes["main"], scene.curves[0]
         corners = [(x, y) for x in (c.x.min(), c.x.max()) for y in (np.nanmin(c.y), np.nanmax(c.y))]
         for k in range(48):
-            dx, dy = m.rng.uniform(-30, 30, 2)
+            # Jitter a 4 by 3 grid at each corner. Straddle the top edge and leave room for the tick labels.
+            dx, dy = m.rng.uniform(-2, 2, 2)
+            dx += (1 if k % 4 < 2 else -1) * (k // 4 % 4) * 16
+            dy += (24 if k % 2 else 32) - (k // 16) * 16
             scene.texts.add("other", ax.annotate("x", xy=corners[k % 4], xytext=(dx, dy), textcoords="offset points",
                                                  ha="center", va="center", annotation_clip=False))
     scene.on("draw_curves", put)
@@ -129,6 +132,7 @@ def test_texts_at_their_places_after_the_layout():
         for seed in range(4):
             s = make_plot(cfg, seed)
             texts = s.texts.artists("other")
+            assert len(texts) == 48
             r = renderer_of(texts[0])
             frame = texts[0].axes.get_window_extent(r)
             for t in texts:

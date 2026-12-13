@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
+from matplotlib.text import Text
 
 from dscgen import MUTATORS, PlotFailed, load, make_plot
 from dscgen.labels import columns, rows
@@ -120,3 +121,53 @@ def test_inset_keeps_each_tick_clear_of_other_numbers_and_curves(seed, keys):
     assert not any(a.overlaps(b) for a, b in combinations(boxes, 2))
     assert not any(h.get_path().transformed(h.get_transform()).intersects_bbox(b, filled=False)
                    for h in scene.line_handles for b in boxes)
+
+
+def assert_inset_ink_separate(scene, check_name=False):
+    """Draw the visible labels and the original plotted lines in independent layers at both resolutions."""
+    fig = scene.curves[0].handle.axes.figure
+    FigureCanvasAgg(fig)
+    inset, = [ax for ax in fig.axes[0].child_axes if ax.axison]
+    for dpi in (fig.dpi, scene.spec.dpi):
+        fig.set_dpi(dpi)
+        fig.canvas.draw()
+        renderer = RendererAgg(*map(int, fig.bbox.size), dpi)
+        numbers = [a for axis in (inset.xaxis, inset.yaxis) for t in axis.get_major_ticks()
+                   if t.get_visible() and min(axis.get_view_interval()) <= t.get_loc() <= max(axis.get_view_interval())
+                   for a in (t.label1, t.label2) if a.get_visible() and a.get_text()]
+        assert numbers
+        for label in [*numbers, inset.xaxis.label, inset.yaxis.label]:
+            label.draw(renderer)
+        ink = np.asarray(renderer.buffer_rgba())[:, :, 3].copy() > 0
+        renderer.clear()
+        for handle in scene.line_handles:
+            handle.draw(renderer)
+        assert not np.any(ink & (np.asarray(renderer.buffer_rgba())[:, :, 3] > 0))
+        if check_name:
+            assert "130" in {a.get_text() for a in numbers}
+            names = scene.texts.artists("curve names")
+            assert "sucrose, Tc = 419.3 K" in {a.get_text() for a in names}
+            renderer.clear()
+            for name in names:
+                Text.draw(name, renderer)
+            assert not np.any(ink & (np.asarray(renderer.buffer_rgba())[:, :, 3] > 0))
+
+
+def test_inset_numbers_clear_thick_strokes_and_markers_without_changing_a_fixed_size():
+    cfg = (settings("inset", "markers", "curve-thickness").set("inset", size=0.32)
+           .set("markers", size=8, count=20).set("curve-thickness", width=3))
+    scene = make_plot(cfg, 5)
+    assert scene.runs["inset"].values["size"] == [0.32]
+    assert_inset_ink_separate(scene)
+
+
+def test_other_inset_repositions_the_number_130_off_the_sucrose_label():
+    keys = ("peak-width noise-grain record-step calculated-curve right-scale minor-ticks axis-line-place "
+            "exo-visible exo-side curve-spacing name-place name-text name-results name-color neighbour "
+            "zoom-panel footer inset-other region-mark zoom-fragment grid-lines font-weight jpeg two-color").split()
+    cfg = settings(*keys).set("curve-count", count=7).set("event-number", count=[0, 8])
+    scene = make_plot(cfg, 400006368)
+    data = scene.runs["inset-other"].values
+    assert 0.25 <= data["size"][0] <= 0.4
+    assert data["drawn_cells"][0][CORNERS.index(data["corner"][0])] == min(data["drawn_cells"][0])
+    assert_inset_ink_separate(scene, check_name=True)

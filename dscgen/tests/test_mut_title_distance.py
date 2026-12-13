@@ -24,26 +24,51 @@ def gaps_pt(s):
 
 def test_the_measured_distance_is_the_drawn_one_on_each_axis():
     with probing() as cfg:
-        for d in (-8.0, 0.0, 4.0, 11.5, 30.0):
+        for d in (-0.1, 0.0, 4.0, 11.5, 30.0):
             for seed in range(5):
                 s = make_plot(cfg(["title-distance"], **cfg63([d, d])), seed)
                 x_gap, y_gap = gaps_pt(s)
                 assert x_gap == pytest.approx(d, abs=1.0) and y_gap == pytest.approx(d, abs=1.0), (d, x_gap, y_gap)
         s = make_plot(cfg(["title-distance"], **cfg63([-8, 30])), 2)
         x, y = s.runs["title-distance"].values["distance"]  # the axes draw independently
+        x_change, y_change = s.runs["title-distance"].values["layout_changes"]
+        assert x_change["axis"] == ["main", "x"] and -8 <= x_change["drawn"] < x_change["effective"] == x
+        assert y_change["axis"] == ["main", "y"] and -8 <= y_change["drawn"] < y_change["effective"] == y
+        assert s.spec.labelpad == (x, y)
         assert x != y and -8 <= min(x, y) and max(x, y) <= 30
         x_gap, y_gap = gaps_pt(s)
         assert x_gap == pytest.approx(x, abs=1.0) and y_gap == pytest.approx(y, abs=1.0)
 
 
-def test_a_negative_distance_overlaps_the_numbers():
+def test_a_negative_distance_can_overlap_the_number_boxes_without_touching_ink():
     with probing() as cfg:
-        s = make_plot(cfg(["title-distance"], **cfg63([-8, -8])), 3)
+        s = make_plot(cfg(["title-distance"], **cfg63([-1, -1])), 3)
         p = probe(s)
         assert p["xbox"][3] > p["xticks"][1] and p["ybox"][2] > p["yticks"][0]  # label edge past the numbers' edge
+        s = make_plot(cfg(["title-distance"], **cfg63([-8, 30])), 0)
+        values = s.runs["title-distance"].values
+        assert max(values["distance"]) < 0 and "layout_changes" not in values
+        assert gaps_pt(s) == pytest.approx(values["distance"], abs=1.0)
 
 
-@pytest.mark.parametrize("distance", [-8, 11, 30, [-8, 30]])
+def test_fixed_negative_distance_cannot_merge_the_letters():
+    cfg = load().only(["title-distance"]).set("title-distance", distance=-8)
+    for seed in range(6):
+        with pytest.raises(PlotFailed, match=r"text collision at 100 dpi .* panel 0 main"):
+            make_plot(cfg, seed)
+    for seed in range(4):
+        with pytest.raises(PlotFailed, match="text collision"):
+            make_plot(cfg.set("base", noise="low"), seed)
+    extra = load().only(["curve-count", "title-distance", "right-scale", "second-quantity", "y-title-turn"])
+    extra = extra.set("curve-count", count=2)
+    for seed, turn in ((5, "top to bottom"), (15, "bottom to top"), (5, "horizontal")):
+        with pytest.raises(PlotFailed, match="text collision"):
+            make_plot(extra.set("title-distance", distance=-8).set("y-title-turn", turn=turn), seed)
+    with pytest.raises(PlotFailed, match=r"text collision at 150 dpi .* panel 0 right"):
+        make_plot(extra.set("title-distance", distance=-0.5).set("y-title-turn", turn="bottom to top"), 15)
+
+
+@pytest.mark.parametrize("distance", [-0.1, 11, 30, [-8, 30]])
 def test_extra_scales_get_independent_distances_and_stay_apart(distance):
     keys = ["curve-count", "title-distance", "right-scale", "second-quantity", "y-title-turn"]
     cfg = load().only(keys).set("curve-count", count=2).set("title-distance", distance=distance)
@@ -72,11 +97,36 @@ def test_extra_scales_get_independent_distances_and_stay_apart(distance):
         assert mass.yaxis.get_tightbbox(r).x1 < right.yaxis.get_tightbbox(r).x0
 
 
+def test_shared_y_label_must_clear_the_numbers_on_every_strip():
+    cfg = load().only(["curve-count", "strips", "title-distance"]).set("curve-count", count=4)
+    cfg = cfg.set("strips", scales="own scales").set("title-distance", distance=[-8, 8])
+    scene = make_plot(cfg, 1)
+    fig = scene.curves[0].handle.figure
+    main = fig.axes[0]
+    values = scene.runs["title-distance"].values
+    change, = values["layout_changes"]
+    x, y = values["distance"]
+    assert change["axis"] == ["main", "y"] and -8 <= change["drawn"] < change["effective"] == y <= 8
+    assert (main.xaxis.labelpad, main.yaxis.labelpad) == (x, y) == scene.spec.labelpad
+    assert not main.get_yticklabels()
+    FigureCanvasAgg(fig)
+    for dpi in (100, scene.spec.dpi):
+        fig.set_dpi(dpi)
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        ticks = [t.label1 for c in scene.curves for t in c.handle.axes.yaxis._update_ticks()
+                 if t.label1.get_visible() and t.label1.get_text()]
+        assert "−30" in {t.get_text() for t in ticks}
+        label = main.yaxis.label.get_window_extent(r)
+        numbers = min(t.get_window_extent(r).x0 for t in ticks)
+        assert (numbers - label.x1) * 72 / dpi == pytest.approx(y, abs=1.0)
+
+
 def test_axes_make_room_for_labels_on_the_original_canvas():
     with probing() as cfg:
         for seed in range(6):
             base = make_plot(cfg([]), seed)
-            for d in (-8.0, 4.0, 30.0, 60.0):
+            for d in (-0.1, 4.0, 30.0, 60.0):
                 s = make_plot(cfg(["title-distance"], **cfg63([d, d])), seed)
                 p, b = probe(s), probe(base)
                 # the label keeps the pad (10.8 pt) from the figure's edge, at least
@@ -108,7 +158,7 @@ def test_the_distance_of_the_base_is_the_base_plot():
 
 
 def test_columns_follow_the_smaller_axes_and_points_are_on_ink():
-    for d in (-8, 30, 60):
+    for d in (-0.1, 30, 60):
         for seed in range(4):
             cfg = load().only(["title-distance"]).set("title-distance", distance=[d, d]).set("base", noise="low")
             s = make_plot(cfg, seed)

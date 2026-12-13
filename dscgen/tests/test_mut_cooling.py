@@ -425,10 +425,10 @@ def test_items_23_24_26_27_together(tmp_path, dense):
     assert {rec["seed"] for rec in records} | {int(f["seed"]) for f in failed} == set(range(900, 930))
     assert len(records) + len(failed) == 30
     if dense:
-        # At a common x near the start, the spaces between traces and the legend can hold at most 5 of
-        # 7 cooling words on seed 908, and 3 of 9 on 911. Other seeds exhaust the permitted trial positions.
-        no_place = {908, 918, 929}
-        no_joint_fit = {905, 910, 911, 912, 925}
+        # A detached word needs a clear leader. Distinguish an exhausted individual domain from
+        # exhaustion of combinations when each word has at least one unobstructed candidate.
+        no_place = {905, 908, 911}
+        no_joint_fit = {910, 912, 918, 925, 929}
         assert {int(f["seed"]) for f in failed} == no_place | no_joint_fit
         for f in failed:
             expected = "direction word cannot fit near curve" if int(f["seed"]) in no_place else "cannot fit all"
