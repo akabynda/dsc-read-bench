@@ -5,7 +5,7 @@ from ..mutator import Mutator
 
 
 def apply(scene, m):
-    scene.rules.margin_K = 0.0
+    scene.rules.set("event-shift", "margin_K", 0.0)
 
 
 MUTATOR = Mutator(

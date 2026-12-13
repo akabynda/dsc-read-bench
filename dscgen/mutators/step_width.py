@@ -5,10 +5,11 @@ so the share holds with it too. The generator does not tie the bow of the baseli
 plot whose only event is such a step places it as several events are placed, whole inside the window."""
 import math
 
-from .. import stages
+from .. import recording, stages
 from .._bench import generator
 from ..mutator import Mutator
 from ..params import FloatRange
+from ..scene import PlotFailed
 from ..step_bells import lone_reach
 
 ROOM = 1 - 2 * stages.MARGIN_K / generator.WINDOW_K  # the window's share between the 5 K margins
@@ -17,12 +18,33 @@ ROOM = 1 - 2 * stages.MARGIN_K / generator.WINDOW_K  # the window's share betwee
 WIDEST = ROOM / math.atanh(1 - 2 * stages.REACH)
 
 
+def draw_width(scene, curve, ev, m):
+    requested = m.settings["width"]
+    grid = scene.runs.get("record-step")
+    bell = scene.runs.get("step-overshoot")
+    if (curve.count != 1 or requested[0] == requested[1] or not grid or not grid.applied
+            or (bell and bell.applied and curve.direction == "heating")):
+        return m.draw("width", into=ev)
+    margin = scene.rules.margin_K / scene.window.width
+    span = math.atanh(1 - 2 * scene.rules.reach_level)
+    bands = recording.width_bands(requested, grid.settings["step"], margin, span)
+    if not bands:
+        raise PlotFailed(f"record-step: curve {curve.index} has no step width in {requested} fitting the recorded grid")
+    value = m.mutator.params["width"].draw(m.rng, requested)
+    value, band = recording.select_band(requested, value, bands)
+    scene.rules.constrain("step-width", "width", requested, band,
+                          "Cover both 2% ends of the step with whole recording intervals",
+                          curve=curve.index, event=ev.index, bands=bands)
+    m.record("width", value, into=ev)
+    return value
+
+
 def apply(scene, m):
     def drawn(scene, curve, ev, j):
         if not ev.is_step or not ev.drawn:
             return
-        ev.p["width_K"] = m.draw("width", into=ev) * generator.WINDOW_K  # the step and its reach read p
-        scene.rules.place_lone_event = True
+        ev.p["width_K"] = draw_width(scene, curve, ev, m) * generator.WINDOW_K
+        scene.rules.set("step-width", "place_lone_event", True)
     scene.on("event_drawn", drawn)
 
 
@@ -45,7 +67,7 @@ def warn(settings, cfg):
                 "with such steps are skipped"]
     if b > limit:
         return [f"width B = {b:g}: {what} wider than {limit:.3f} of the window does not fit it even alone, so such "
-                "draws are drawn again and the kept widths lean to the narrow end"]
+                "draws use a narrower interval if a width within the configured range fits"]
     return []
 
 

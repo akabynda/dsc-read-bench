@@ -1,7 +1,8 @@
 """Item 97, area-hatch: the area between a peak and the straight line under it is hatched or filled. The line joins two
 points of the drawn curve, one left and one right of the top, at t1 and t2 peak widths from it (the full width at half
 maximum of the noise-free peak), but not beyond the ends of the recording or half the way to a neighbouring event of
-the curve; it is drawn too. The area follows the drawn curve between the two points.
+the curve. An identical chord already drawn by item 92 keeps its line style. The area follows the drawn curve
+between the two points.
 
 Decoration only: the area and the line are artists added at draw_final under the curves, clipped to the axes, so the
 axis limits, the curves, the right answers and the label rows stay as they were."""
@@ -47,10 +48,12 @@ def apply(scene, m):
             else:
                 patch = Polygon(xy, closed=True, facecolor=line.color, alpha=FILL_ALPHA, edgecolor="none", lw=0,
                                 zorder=1.8)
-            chord = Line2D(xy[[0, -1], 0], xy[[0, -1], 1], **LINE)
-            for artist in (patch, chord):
-                add_decoration(ax, artist)  # not ax.fill or ax.plot: the data limits stay those of the curves
-            m.record("ends_C", [float(T1), float(T2)], into=ev)
+            add_decoration(ax, patch)
+            temperatures = [float(T1), float(T2)]
+            # Each branch owns its events. Compare both clipped ends on this event only.
+            if temperatures not in ev.info.get("peak-line", {}).get("ends_C", ()):
+                add_decoration(ax, Line2D(xy[[0, -1], 0], xy[[0, -1], 1], **LINE))
+            m.record("ends_C", temperatures, into=ev)
 
     scene.on("draw_final", draw)
 

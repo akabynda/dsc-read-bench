@@ -14,9 +14,17 @@ import numpy as np
 from scipy import special
 from scipy.stats import exponnorm
 
+BOW_WIDTH_K = 10  # generator.draw_params: the bow drawn with a peak wider than this is scaled by (10 K / width)²
+TABLE_ERROR = 2e-3  # bound on relative error of the tabulated foot reach (tests/test_mut_peak_foot_left.py)
+
 _X = np.arange(-20, 40, 0.001)  # generator.peak_shape's measuring grid
 _STEP = 50                      # coarse pass: every 50th grid point
 _WINDOW = 3 * _STEP             # grid points searched on each side of a coarse estimate
+
+
+def bow_factor(width_K):
+    """The generator's bow factor at a peak's full width at half height in the 100 K frame."""
+    return min(1, (BOW_WIDTH_K / width_K) ** 2)
 
 
 def exponnorm_pdf(x, K):

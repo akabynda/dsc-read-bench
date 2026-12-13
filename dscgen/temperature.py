@@ -6,6 +6,25 @@ ABSOLUTE_ZERO_C = -273.15  # the drawn temperature axis never goes below absolut
 AXIS_MARGIN = 0.05
 
 
+def minimum_margin(scene):
+    """The coldest side's minimum extension, in window widths, known at the events stage."""
+    margins = scene.runs.get("x-margin")
+    if margins and margins.applied:
+        return margins.settings["margin"][0]
+    step = scene.runs.get("record-step")
+    # A custom recording can stop short of the window. Autoscaling then needs its actual endpoints.
+    return None if step and step.applied else AXIS_MARGIN
+
+
+def window_issue(middle, width, margin):
+    """Use the same rounded left edge as Window.start, and only the known axis extension."""
+    start = round(middle - width / 2, 1)
+    if start <= COLDEST_C:
+        return f"the window starts at {start:g} °C, not warmer than {COLDEST_C} °C"
+    if margin is not None and start - margin * width < ABSOLUTE_ZERO_C:
+        return f"the temperature axis starts at {start - margin * width:g} °C, below 0 K"
+
+
 def check_left_edge(scene, who):
     w = scene.window
     if not w.start > COLDEST_C:

@@ -3,13 +3,21 @@ drawn, and the baseline and noise take their sizes from its height, but it is no
 events on a plot the core's default rules apply: events side by side with a 5 K margin, low events lifted to 1/5."""
 from ..mutator import Mutator
 from ..params import IntRange
-
-MAX_EVENTS = 8  # the most events on one curve in the author's survey of 198 panels from papers
+from ..width_budget import MAX_EVENTS, available_counts
 
 
 def apply(scene, m):
     for c in scene.curves:
-        c.count = m.draw("count")
+        requested = m.settings["count"]
+        allowed = available_counts(scene, c, requested)
+        if len(allowed) == requested[1] - requested[0] + 1:
+            c.count = m.draw("count")
+            continue
+        if len(allowed) == allowed[-1] - allowed[0] + 1:
+            c.count = m.mutator.params["count"].draw(m.rng, (allowed[0], allowed[-1]))
+        else:
+            c.count = allowed[int(m.rng.integers(len(allowed)))]
+        m.record("count", c.count)
 
 
 MUTATOR = Mutator(

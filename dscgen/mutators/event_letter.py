@@ -3,7 +3,7 @@ capital letters A-Z, small letters a-z, numbers 1-20, roman numbers I-XX or gree
 take different signs of that kind at random. The axes' margins widen to make room for the signs, as in the item's
 pictures (a right axis: its y limits); a plot where one still leaves the frame of its axes after the final layout
 raises PlotFailed."""
-from ..event_texts import check_inside, make_room, warn
+from ..event_texts import fit_labels, warn
 from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
@@ -33,12 +33,8 @@ def apply(scene, m):
         for c, ev, sign in chosen:
             placed.append(text_beside_event(scene, c, ev, sign))
             m.record("text", sign, into=ev)
-        make_room(scene, scene.texts.artists("event texts"))
+        fit_labels(scene, placed)
     scene.on("draw_curves", place)
-    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 83
-    # moves texts out to its arrows' far ends there)
-    scene.on("draw_labels", lambda scene, fig, axes: scene.on(
-        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 82")))
 
 
 MUTATOR = Mutator(

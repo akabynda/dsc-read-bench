@@ -1,11 +1,12 @@
-"""Write a dataset: images, labels.csv, plots.jsonl, failed.csv, the config used and the run's versions."""
+"""Write each image once, with separate full references, numerical targets and route lists."""
 import csv
-import io
 import json
 import os
 import platform
 import subprocess
 import sys
+from collections import deque
+from contextlib import ExitStack, closing
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -16,12 +17,38 @@ import scipy
 import yaml
 
 from ._bench import REPO
+from .chain import ordered_keys
 from .config import Config
 from .labels import columns, record, rows
 from .pipeline import check_seed, make_plot
 from .scene import PlotFailed
+from .visibility import available_targets
 
 FAILED_COLUMNS = ["seed", "reason"]
+PATH_ROUTES = ("refusal", "review", "empty")
+
+
+def target_record(path, plot_rows):
+    """Project one image's label rows (including csv.DictReader rows) to its numerical targets, or None."""
+    groups = {}
+    for row in plot_rows:
+        targets = available_targets(row)
+        if targets:
+            curves = groups.setdefault(row["panel"], {})
+            branches = curves.setdefault(row["curve"], {})
+            branches.setdefault(row["branch"], []).append(targets)
+    if not groups:
+        return None
+
+    # Even list order must not identify the original branch, recording order or gaps in event indices.
+    panels = []
+    for curves in groups.values():
+        panel = []
+        for branches in curves.values():
+            lines = [{"events": sorted(events, key=json.dumps)} for events in branches.values()]
+            panel.append({"branches": sorted(lines, key=json.dumps)})
+        panels.append({"curves": sorted(panel, key=json.dumps)})
+    return {"path": path, "panels": sorted(panels, key=json.dumps)}
 
 
 def _write_atomic(path, data):
@@ -50,6 +77,51 @@ def _make_files(job):
         return "failed", seed, str(e)
 
 
+def _results(jobs, workers):
+    """Yield in seed order. Bound queued and completed jobs even when the first one is slow."""
+    if workers <= 1:
+        yield from map(_make_files, jobs)
+        return
+    with Pool(workers) as pool:
+        pending = deque()
+        for job in jobs:
+            pending.append(pool.apply_async(_make_files, (job,)))
+            if len(pending) == 2 * workers:
+                yield pending.popleft().get()
+        while pending:
+            yield pending.popleft().get()
+
+
+def _write_records(results, files, cols):
+    labels = csv.DictWriter(files["labels.csv"], cols)
+    labels.writeheader()
+    errors = csv.writer(files["failed.csv"])
+    errors.writerow(FAILED_COLUMNS)
+    routes = dict.fromkeys(("numeric", *PATH_ROUTES), 0)
+    failed, first_failure = 0, None
+    for result in results:
+        if result[0] == "failed":
+            _, seed, reason = result
+            errors.writerow((seed, reason))
+            if not failed:
+                first_failure = f"seed {seed}: {reason}"
+            failed += 1
+            continue
+        _, plot_rows, rec = result
+        path, route = rec["path"], rec["image_route"]
+        targets = target_record(path, plot_rows)
+        if (targets is not None) != (route == "numeric"):
+            raise ValueError(f"{path}: image route {route!r} disagrees with available targets")
+        labels.writerows(plot_rows)
+        files["plots.jsonl"].write(json.dumps(rec, ensure_ascii=False) + "\n")
+        routes[route] += 1
+        if targets is not None:
+            files["targets.jsonl"].write(json.dumps(targets, separators=(",", ":"), allow_nan=False) + "\n")
+        else:
+            files[f"{route}.txt"].write(path + "\n")
+    return routes, failed, first_failure
+
+
 def versions():
     """Package versions and the repository commit, for the record of a run."""
     try:
@@ -64,9 +136,9 @@ def versions():
 
 def generate(cfg, n, first_seed, out_dir, workers=1):
     """Plots for seeds first_seed .. first_seed + n - 1, written to out_dir, which must be new or empty:
-      <shard>/<seed>.png or .jpg (shard = seed // 1000), labels.csv (one row per drawn event),
-      plots.jsonl (one record per plot), failed.csv (seed and reason of each plot that could not be made),
-      config.yaml (the config used) and run.json (arguments and versions).
+      <shard>/<seed>.png or .jpg (shard = seed // 1000), full labels.csv and plots.jsonl,
+      targets.jsonl for numeric images, refusal.txt, review.txt and empty.txt for the other images,
+      failed.csv (seed and reason), config.yaml and run.json (arguments, versions, chain and counts).
     A plot that cannot be made (PlotFailed) is skipped: no image, no row, no record line; the count is printed at the
     end. If every plot fails, the run raises PlotFailed. Any other exception stops the run with its traceback.
     Files appear under their final names only when complete. Returns the output folder."""
@@ -80,45 +152,26 @@ def generate(cfg, n, first_seed, out_dir, workers=1):
     cfg_dict = cfg.to_dict()
     Config.from_dict(cfg_dict)  # the config written is a valid one
     _write_atomic(out / "config.yaml", cfg.to_yaml().encode("utf-8"))
-    run = {"n": n, "first_seed": first_seed, "workers": workers, "mutators_on": cfg.on_keys(), "versions": versions()}
-    _write_atomic(out / "run.json", json.dumps(run, indent=2, ensure_ascii=False).encode("utf-8"))
-    jobs = [(cfg_dict, seed, str(out)) for seed in range(first_seed, first_seed + n)]
-    cols = columns(MUTATORS)
-    labels_tmp, plots_tmp = out / "labels.csv.tmp", out / "plots.jsonl.tmp"
-    failed = []
+    run = {"n": n, "first_seed": first_seed, "workers": workers, "ordered_keys": ordered_keys(MUTATORS),
+           "mutators_on": ordered_keys(MUTATORS, cfg.on_keys()), "versions": versions()}
+    jobs = ((cfg_dict, seed, str(out)) for seed in range(first_seed, first_seed + n))
+    names = ("labels.csv", "plots.jsonl", "failed.csv", "targets.jsonl", *(f"{r}.txt" for r in PATH_ROUTES))
     try:
-        with (open(labels_tmp, "w", newline="", encoding="utf-8") as fl,
-              open(plots_tmp, "w", encoding="utf-8", newline="\n") as fp):
-            writer = csv.DictWriter(fl, cols)
-            writer.writeheader()
-
-            def write(result):
-                if result[0] == "failed":
-                    failed.append({"seed": result[1], "reason": result[2]})
-                    return
-                writer.writerows(result[1])
-                fp.write(json.dumps(result[2], ensure_ascii=False) + "\n")
-
-            if workers <= 1:
-                for job in jobs:
-                    write(_make_files(job))
-            else:
-                with Pool(workers) as pool:
-                    for result in pool.imap(_make_files, jobs, chunksize=max(1, min(32, n // (4 * workers)))):
-                        write(result)
-        buf = io.StringIO(newline="")
-        failed_writer = csv.DictWriter(buf, FAILED_COLUMNS)
-        failed_writer.writeheader()
-        failed_writer.writerows(failed)
-        _write_atomic(out / "failed.csv", buf.getvalue().encode("utf-8"))
+        with ExitStack() as stack:
+            files = {name: stack.enter_context((out / f"{name}.tmp").open("w", newline="", encoding="utf-8"))
+                     for name in names}
+            with closing(_results(jobs, workers)) as results:
+                routes, failed, first_failure = _write_records(results, files, columns(MUTATORS))
+        for name in names:
+            os.replace(out / f"{name}.tmp", out / name)
+        run.update(image_routes=routes, failed=failed)
+        _write_atomic(out / "run.json", json.dumps(run, indent=2, ensure_ascii=False).encode("utf-8"))
     except BaseException:
         for tmp in out.rglob("*.tmp"):
             tmp.unlink(missing_ok=True)
         raise
-    os.replace(labels_tmp, out / "labels.csv")
-    os.replace(plots_tmp, out / "plots.jsonl")
-    if failed and len(failed) == n:
-        raise PlotFailed(f"all {n} plots failed; the first: seed {failed[0]['seed']}: {failed[0]['reason']}")
+    if failed and failed == n:
+        raise PlotFailed(f"all {n} plots failed; the first: {first_failure}")
     if failed:
-        print(f"{len(failed)} of {n} plots skipped; their seeds and reasons are in {out / 'failed.csv'}")
+        print(f"{failed} of {n} plots skipped; their seeds and reasons are in {out / 'failed.csv'}")
     return out

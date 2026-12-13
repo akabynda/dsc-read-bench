@@ -6,6 +6,7 @@ that stops short of its right edge (item 21) keep them; set at the draw stage, i
 No plot may show temperatures below absolute zero (decisions.md point 19): a plot whose drawn temperature axis starts
 below 0 K fails with PlotFailed at draw_final, and warn() names margins with which a cold window can reach there."""
 from .._bench import generator
+from ..feasible import bounded
 from ..mutator import Mutator
 from ..params import FloatRange
 from ..temperature import ABSOLUTE_ZERO_C, check_axis
@@ -22,9 +23,19 @@ def window_limits(window, units, left, right):
 
 
 def apply(scene, m):
-    left, right = m.draw("margin"), m.draw("margin")
     lim = scene.spec.limits["x"]
-    low, high = window_limits(scene.window, scene.units, *((right, left) if lim.inverted else (left, right)))
+    w, x = scene.window, scene.units.x
+
+    def cold_margin():
+        return bounded(scene, m, "margin", lambda a: x(w.start) - a * w.width >= x(ABSOLUTE_ZERO_C),
+                       "A larger cold-side margin takes the temperature axis below 0 K",
+                       side="right" if lim.inverted else "left")
+
+    if lim.inverted:
+        hot, cold = m.draw("margin"), cold_margin()
+    else:
+        cold, hot = cold_margin(), m.draw("margin")
+    low, high = window_limits(scene.window, scene.units, cold, hot)
     lim.limits = (low, high)
     scene.on("draw_final", lambda scene, fig, axes: check_axis(scene, fig, axes, "x-margin"))
 

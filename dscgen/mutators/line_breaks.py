@@ -4,6 +4,8 @@ so a point that falls into a break is still recorded; the columns `onset_in_brea
 tell which points do. The axes keep the limits of the whole curve."""
 import numpy as np
 
+from ..boundaries import in_break
+from ..feasible import bounded, packed
 from ..mutator import Mutator
 from ..params import FloatRange, IntRange
 from ..scene import PlotFailed
@@ -55,23 +57,29 @@ def check(settings):
 
 
 def apply(scene, m):
-    w, to_x = scene.window, scene.units.x
+    w = scene.window
     cuts = []
     for c in scene.curves:
-        lengths = [m.draw("length") * w.width for _ in range(m.draw("number"))]
+        room = float(c.T[-1] - c.T[0]) / w.width
+        n = bounded(scene, m, "number", lambda k: k * m.settings["length"][0] < room,
+                    "Breaks of minimum length would hide the whole recorded curve", curve=c.index)
+        shares = packed(scene, m, "length", n, room, "Reserve the other breaks on the recorded grid", curve=c.index)
+        lengths = [share * w.width for share in shares]
         if sum(lengths) >= c.T[-1] - c.T[0]:  # a coarse grid (item 21) can be shorter than the window
             raise PlotFailed(f"curve {c.index}: breaks of {sum(lengths):.3g} K hide the whole recorded curve")
         gaps = place_breaks(m.rng, c.T[0], c.T[-1], lengths)
         m.record("gaps_C", gaps, into=c)
-        for ev in c.drawn_events:  # right answers are known: which of this event's points are in a break
-            for kind in ("onset", "peak", "tg"):
-                t = ev.truth[f"{kind}_C"]
-                ev.extra[f"{kind}_in_break"] = None if t is None else int(any(a < t < b for a, b in gaps))
-        cuts.append((c, [(to_x(a), to_x(b)) for a, b in gaps]))
+        for line in c.lines:
+            for ev in line.drawn_events:
+                for kind in ("onset", "peak", "tg"):
+                    ev.extra[f"{kind}_in_break"] = in_break(line, ev.truth[f"{kind}_C"])
+        cuts.append((c, gaps))
     kept = []
 
     def cut(scene):
-        for c, gaps in cuts:
+        to_x = scene.units.x  # item 30 has now set the final unit of the lines
+        for c, gaps_C in cuts:
+            gaps = [(to_x(a), to_x(b)) for a, b in gaps_C]
             for line in scene.spec.lines:
                 if line.curve != c.index:
                     continue

@@ -12,10 +12,11 @@ from dataclasses import dataclass, field
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_hex
+from matplotlib.ticker import FixedLocator
 from matplotlib.transforms import Bbox
 from PIL import Image
 
-from . import numbers
+from . import boundaries, numbers
 
 
 @dataclass
@@ -392,10 +393,12 @@ def _draw_panel(scene, spec, fig, ax, made):
 def _finish(scenes, fig, dpi):
     """The figure's tight_layout, then each scene's texts kept apart, draw_final hooks and text styles; the figure saved
     once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
+    from .names import fit_final_title
     fig.tight_layout()
     update_axes_locators(scenes, fig)
     place_axis_labels(scenes, fig)
     for scene in scenes:
+        fit_final_title(scene, fig, dpi)
         scene.texts.separate(fig)
         scene.fire("draw_final", fig, scene.axes)
         scene.close("draw_final")
@@ -422,8 +425,8 @@ def update_axes_locators(scenes, fig):
                 ax.apply_aspect(locator(ax, renderer))
 
 
-def _separate_label_panels(scenes, fig, pad):
-    """Expand gaps between panel rows and columns, translating axes without scaling their contents."""
+def _label_positions(scenes, fig, pad):
+    """Reserve missing space at the edges and between panels, sharing the cost across equal-size frames."""
     renderer = fig.canvas.get_renderer()
     boxes = [Bbox.union([ax.get_tightbbox(renderer) for ax in scene.axes.values() if ax.get_visible()])
              for scene in scenes]
@@ -433,26 +436,63 @@ def _separate_label_panels(scenes, fig, pad):
     rows = [Bbox.union([b for s, b in zip(scenes, boxes) if s.panel // ncols == row])
             for row in reversed(range(nrows))]
 
-    def shifts(groups, low, high):
-        out = [0.0]
-        for a, b in zip(groups, groups[1:]):
-            out.append(out[-1] + max(0.0, getattr(a, high) + pad - getattr(b, low)))
-        return out
+    def shifts(groups, low, high, size):
+        def missing(gap):
+            return pad - gap if gap < pad - 0.5 else 0.0  # ignore subpixel differences at tight_layout's pad
 
-    xs, ys = shifts(columns, "x0", "x1"), shifts(rows, "y0", "y1")
+        out = [missing(getattr(groups[0], low))]
+        for a, b in zip(groups, groups[1:]):
+            out.append(out[-1] + missing(getattr(b, low) - getattr(a, high)))
+        shrink = (out[-1] + missing(size - getattr(groups[-1], high))) / len(groups)
+        return [v - i * shrink for i, v in enumerate(out)], shrink
+
     width, height = fig.bbox.size
-    positions = {ax: ax.get_position().frozen() for ax in fig.axes}
+    xs, dw = shifts(columns, "x0", "x1", width)
+    ys, dh = shifts(rows, "y0", "y1", height)
+    positions = {}
+    if dw == dh == 0:
+        return positions
     for scene in scenes:
         dx, dy = xs[scene.panel % ncols], ys[nrows - 1 - scene.panel // ncols]
-        if dx or dy:
-            for ax in scene.axes.values():
-                if ax in positions:  # child insets follow their parent's locator
-                    ax.set_position(positions[ax].translated(dx / width, dy / height))
+        for ax in scene.axes.values():
+            if ax in fig.axes:  # child insets follow their parent's locator
+                x, y, w, h = ax.get_position().bounds
+                positions[ax] = (x + dx / width, y + dy / height, w - dw / width, h - dh / height)
+    return positions
+
+
+def _fit_label_panels(scenes, fig):
+    """Remeasure centred texts after moving the axes. Try smaller gutters before rejecting a crowded figure."""
+    from .scene import PlotFailed
+
+    original = {ax: ax.get_position().frozen() for ax in fig.axes}
+    pinned = False
+    for pad_pt in (10.8, 2):  # tight_layout's base padding, then a small clearance for raster rounding
+        if pinned:
+            for ax, pos in original.items():
+                ax.set_position(pos)
+            fig.canvas.draw()
+        for _ in range(12):  # a centred label moves by half the correction to one edge
+            positions = _label_positions(scenes, fig, pad_pt * fig.dpi / 72)
+            if not positions:
+                return
+            if any(w <= 0 or h <= 0 for x, y, w, h in positions.values()):
+                break
+            if not pinned:
+                # Automatic locators would otherwise change the scale's tick step when the frame shrinks.
+                for scene in scenes:
+                    for ax in scene.axes.values():
+                        for axis in (ax.xaxis, ax.yaxis):
+                            axis.set_major_locator(FixedLocator(axis.get_majorticklocs()))
+                pinned = True
+            for ax, pos in positions.items():
+                ax.set_position(pos)
+            fig.canvas.draw()
+    raise PlotFailed("axis labels and panel contents do not fit on the fixed canvas")
 
 
 def place_axis_labels(scenes, fig):
-    """Apply explicit label distances together, then fit the full drawing by expanding gaps and canvas edges.
-    Axes keep their pixel dimensions; inset locators and label-anchored annotations follow their parents."""
+    """Apply explicit label distances together. Insets and label-anchored annotations follow the resized axes."""
     distances = any(scene.spec.labelpad is not None for scene in scenes)
     has_callbacks = any(scene._hooks["draw_layout"] for scene in scenes)
     for scene in scenes:
@@ -467,26 +507,7 @@ def place_axis_labels(scenes, fig):
     if not (distances or has_callbacks):
         return
     fig.canvas.draw()
-    pad = 1.08 * 10 * fig.dpi / 72  # the base tight_layout padding: 1.08 times the 10 pt font size
-    if len(scenes) > 1:
-        _separate_label_panels(scenes, fig, pad)
-        fig.canvas.draw()
-    box = fig.get_tightbbox(fig.canvas.get_renderer()).transformed(fig.dpi_scale_trans)
-    width, height = fig.bbox.size
-    tolerance = 0.5  # subpixel differences at tight_layout's existing pad do not grow the base
-    left = max(0.0, pad - box.x0 - tolerance)
-    bottom = max(0.0, pad - box.y0 - tolerance)
-    right = max(0.0, box.x1 + pad - width - tolerance)
-    top = max(0.0, box.y1 + pad - height - tolerance)
-    if not (left or bottom or right or top):
-        return
-    new_width, new_height = width + left + right, height + bottom + top
-    positions = [(ax, ax.get_position().bounds) for ax in fig.axes]
-    fig.set_size_inches(new_width / fig.dpi, new_height / fig.dpi)
-    for ax, (x, y, w, h) in positions:
-        ax.set_position(((x * width + left) / new_width, (y * height + bottom) / new_height,
-                         w * width / new_width, h * height / new_height))
-    fig.canvas.draw()  # refresh inset positions and label-anchored letters before final hooks measure them
+    _fit_label_panels(scenes, fig)
 
 
 def apply_limits(ax, limits):
@@ -577,10 +598,8 @@ def add_covers(scene, fig, dpi, size, points):
 
 
 def event_points(scene, fig, dpi, size):
-    """Named points in pixels: the four corners of the main axes box, and for every drawn event its peak top and onset
-    (peaks) or its Tg point (steps), on the axes of the curve's first line. Every y comes through the curve's y_map:
-    peak top and Tg on the noise-free curve, the onset on the curve without this event (its extended baseline), where
-    the tangent of the construction meets it. The plot-unit points are kept in event.plot_points."""
+    """Axes corners and each event's recorded points in the original pixels. Carry both physical tangent
+    intersections through every image transform before identifying their left and right sides."""
     names, xy, of_axes = [], [], []
     for axes_name, a in scene.axes.items():  # the main box, named ("box_tl",); boxes of other axes with rows,
         if axes_name != "main" and not scene.axes_meta[axes_name]["rows"]:  # named ("box_tl", axes)
@@ -598,7 +617,7 @@ def event_points(scene, fig, dpi, size):
         for line in c.lines:  # a branch's points are named (kind, curve, event, branch)
             ax = scene.axes[line.axes_name if line.branch else c.axes_name]
             for j, ev in enumerate(line.drawn_events):
-                ev.plot_points = event_plot_points(scene, line, ev)
+                ev.plot_points = boundaries.plot_points(scene.units, line, ev, recording=True)
                 for kind, point in ev.plot_points.items():
                     names.append((kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch))
                     xy.append(to_pixels(fig, ax, point, dpi, size)[0])
@@ -607,15 +626,5 @@ def event_points(scene, fig, dpi, size):
 
 
 def event_plot_points(scene, c, ev):
-    """The points of a drawn event in plot units, through the curve's y_map: "peak" and "onset" of a peak, "tg" of a
-    step. Usable from the layout stage on; the renderer keeps them in event.plot_points."""
-    t, u, points = ev.truth, scene.units, {}
-    on_curve = c.y_map(c.clean)
-    if t.get("peak_C") is not None:
-        points["peak"] = (u.x(t["peak_C"]), float(np.interp(t["peak_C"], c.T, on_curve)))
-    if t.get("onset_C") is not None:
-        without = c.y_map(c.clean - ev.profile(c.T))
-        points["onset"] = (u.x(t["onset_C"]), float(np.interp(t["onset_C"], c.T, without)))
-    if t.get("tg_C") is not None:
-        points["tg"] = (u.x(t["tg_C"]), float(np.interp(t["tg_C"], c.T, on_curve)))
-    return points
+    """Plot-unit anchors for layout and annotations, including those outside the recording."""
+    return boundaries.plot_points(scene.units, c, ev, recording=False)

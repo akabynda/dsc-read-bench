@@ -6,6 +6,7 @@ to the drawing; then every panel is drawn into one figure, and the image stage r
 import numpy as np
 
 from . import stages, streams
+from .chain import ordered_keys
 from .draw import render, render_panels
 from .image import ImageState
 from .mutator import STAGES, MutatorRun
@@ -49,7 +50,7 @@ STAGE_CORE = {
     "draw": (_draw_prepare, _draw_execute),
     "image": (_image_prepare, _image_execute),
 }
-assert tuple(STAGE_CORE) == STAGES
+assert set(STAGE_CORE) == set(STAGES)
 
 
 MAX_SEED = 2**32  # numpy splits larger seeds into 32-bit words, so [seed, k] streams of different plots would collide
@@ -63,28 +64,38 @@ def check_seed(seed):
 def _set_runs(scene, cfg, on):
     """The mutators on a scene, in run order: panel 0 runs them all on the plot's streams; a panel >= 1 those of the
     stages before image, each on the panel's key, a shared one on the plot's."""
+    runs = []
     for m in on:
         if scene.panel and m.stage == "image":
             continue
-        scene.runs[m.key] = MutatorRun(m, cfg.mutators[m.key], scene.seed if m.shared else scene.key)
+        run = MutatorRun(m, cfg.mutators[m.key], scene.seed if m.shared else scene.key)
+        scene.runs[m.key] = run
+        if run.applied:
+            runs.append(run)
+    return tuple(runs)
 
 
-def _stage(scene, stage, execute=True):
+def _stage(scene, stage, execute=True, *, runs=None):
+    if runs is None:  # Image replay on a shallow copy has fresh streams and its own trace.
+        registry = {k: r.mutator for k, r in scene.runs.items()}
+        runs = tuple(scene.runs[k] for k in ordered_keys(registry) if scene.runs[k].applied)
+        scene.applied_keys = []
     prepare, run = STAGE_CORE[stage]
     prepare(scene)
-    for r in scene.runs.values():
-        if r.mutator.stage == stage and r.applied:
+    for r in runs:
+        if r.mutator.stage == stage:
+            scene.applied_keys.append(r.mutator.key)
             r.mutator.apply(scene, r)
     if execute:
         run(scene)
 
 
-def _up_to_drawing(scene):
+def _up_to_drawing(scene, runs):
     """The stages of one panel up to the drawing: plot, events, curve and layout, then the draw stage's defaults and
     mutators."""
     for stage in STAGES[:STAGES.index("draw")]:
-        _stage(scene, stage)
-    _stage(scene, "draw", execute=False)
+        _stage(scene, stage, runs=runs)
+    _stage(scene, "draw", execute=False, runs=runs)
 
 
 def grid_cells(grid):
@@ -102,8 +113,8 @@ def _panel(cfg, on, figure, panel, attempt):
     s = Scene(cfg, figure.seed)
     s.panel, s.attempt, s.key = panel, attempt, streams.panel_key(figure.seed, panel, attempt)
     s.panels = figure.panels
-    _set_runs(s, cfg, on)
-    _up_to_drawing(s)
+    runs = _set_runs(s, cfg, on)
+    _up_to_drawing(s, runs)
     return s
 
 
@@ -127,12 +138,12 @@ def make_plot(cfg, seed):
     from . import MUTATORS
     check_seed(seed)
     scene = Scene(cfg, seed)
-    on = sorted((MUTATORS[k] for k in cfg.on_keys()), key=lambda m: m.run_order)
-    _set_runs(scene, cfg, on)
-    _up_to_drawing(scene)
+    on = tuple(MUTATORS[key] for key in ordered_keys(MUTATORS, cfg.on_keys()))
+    runs = _set_runs(scene, cfg, on)
+    _up_to_drawing(scene, runs)
     add_panels(scene, cfg, on)
     _draw_execute(scene)
     before = set(scene.extra)
-    _stage(scene, "image")
+    _stage(scene, "image", runs=runs)
     scene.figure_extra = {k: v for k, v in scene.extra.items() if k not in before}
     return scene

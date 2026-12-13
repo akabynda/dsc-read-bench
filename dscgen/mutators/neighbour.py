@@ -8,6 +8,7 @@ from matplotlib.patches import FancyArrowPatch, Rectangle
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
+from ..feasible import bounded, draw_from
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 from ..scene import PlotFailed
@@ -111,11 +112,18 @@ PICTURES = {"spectrum": spectrum, "grainy field": grain, "scheme": scheme}
 
 
 def apply(scene, m):
-    kind, side, size = m.draw("picture"), m.draw("side"), m.draw("size")
     w, h = scene.image.size
+    scale = {"left": w, "right": w, "top": h, "bottom": h}
+    largest = m.settings["size"][1]
+    sides = [s for s in m.settings["side"] if round(largest * scale[s]) > 0]
+    if not sides:
+        raise PlotFailed(f"neighbour: size {largest:g} rounds to zero pixels on {m.settings['side']} for {w} x {h}")
+    if sides != m.settings["side"]:
+        m.record("available_sides", sides)
+    kind, side = m.draw("picture"), draw_from(m, "side", sides)
+    size = bounded(scene, m, "size", lambda x: round(x * scale[side]) > 0,
+                   "Keep at least one pixel after rounding", lower=True, side=side, pixels=scale[side])
     nw, nh = (round(size * w), h) if side in ("left", "right") else (w, round(size * h))
-    if nw == 0 or nh == 0:
-        raise PlotFailed(f"neighbour: size {size:g} on {side} rounds to zero pixels for a {w} x {h} image")
     picture = PICTURES[kind](m.rng, nw, nh)
     pads = {"left": (nw, 0, 0, 0), "right": (0, 0, nw, 0), "top": (0, nh, 0, 0), "bottom": (0, 0, 0, nh)}[side]
     at = {"left": (0, 0), "right": (w, 0), "top": (0, 0), "bottom": (0, h)}[side]

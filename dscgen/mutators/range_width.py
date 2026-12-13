@@ -8,14 +8,19 @@ A lone event is placed as several are (rules.place_lone_event), whole inside the
 A plot fails (PlotFailed) when its window starts at or below −273 °C, when its drawn temperature axis reaches below
 0 K, or when the window is too narrow for the right answers: grids of fewer than two distinct points, or, below 10 K,
 right answers the generator's constructions reject on the 0.01 K grid."""
+import math
+from copy import deepcopy
+
 import numpy as np
 
 from .._bench import generator
+from ..feasible import bounded, draw_from
 from ..mutator import Mutator
 from ..params import FloatRange
 from ..scene import FINE_STEP, PlotFailed
 from ..stages import truth_of
-from ..temperature import ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis
+from ..temperature import (ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis,
+                           minimum_margin, window_issue)
 
 EVENT_MIN_C = 60           # generator.draw_params: the base event at 60-300 °C, the window's middle within 10 K of it
 OFFSET_K = 10
@@ -48,13 +53,41 @@ def check_narrow(scene):
                                      f"event {ev.index} cannot be taken on the {FINE_STEP:g} K grid: {e}") from None
 
 
+def draw_width(scene, m):
+    margin = minimum_margin(scene)
+    place = scene.runs.get("range-place")
+    low, high = m.settings["width"]
+    if high <= FINE_STEP / 2:
+        raise PlotFailed(f"range-width: at most {high:g} K gives fewer than two truth-grid points")
+    # Window.fine uses round(width / FINE_STEP) + 1 and round(0.5) is zero.
+    limits = scene.rules.constrain("range-width", "width", (low, high),
+                                   (math.nextafter(FINE_STEP / 2, math.inf), math.inf),
+                                   "Keep two distinct truth-grid points")
+    if place and place.applied:
+        center, offset = place.settings["middle"][1], 0
+    elif not window_issue(EVENT_MIN_C - high / generator.WINDOW_K * OFFSET_K, high, margin):
+        return draw_from(m, "width", limits)
+    else:
+        # The core draws this event after the mutators. Its real stream still owns that draw and the noise.
+        c = scene.curves[0]
+        p = generator.draw_params(c.noise, c.baseline, scene.knobs["event"], deepcopy(scene.base_rng))
+        center, offset = p["event_C"], p["window_mid_C"] - p["event_C"]
+
+    def issue(width):
+        return window_issue(center + width / generator.WINDOW_K * offset, width, margin)
+
+    return bounded(scene, m, "width", lambda width: not issue(width),
+                   issue(limits[0]) or "Keep the rounded window and the minimum axis margin above absolute zero",
+                   requested=limits)
+
+
 def apply(scene, m):
-    width = m.draw("width")
+    width = draw_width(scene, m)
     s = width / generator.WINDOW_K
     scene.window.width = width
     scene.window.step *= s
-    scene.rules.margin_K *= s
-    scene.rules.place_lone_event = True
+    scene.rules.set("range-width", "margin_K", scene.rules.margin_K * s)
+    scene.rules.set("range-width", "place_lone_event", True)
     scene.on("event_drawn", lambda scene, curve, ev, j: scale_event(ev.p, s))
     scene.on("events_placed", lambda scene: check_left_edge(scene, "range-width"))
     scene.on("events_placed", check_narrow)

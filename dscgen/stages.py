@@ -6,8 +6,9 @@ import colorsys
 
 import numpy as np
 from matplotlib.colors import to_hex, to_rgb
+from scipy.optimize import brentq
 
-from . import streams
+from . import recording, streams, width_budget
 from ._bench import generator, render
 from .config import KNOBS
 from .draw import DrawSpec, ExoNote, Label, Title
@@ -63,18 +64,22 @@ MARGIN_K = 5          # gen_events.MARGIN_K: no event reaches closer than this t
 REACH = 0.02          # gen_events.REACH: an event ends where it is within this share of its height of its levels
 LIFT_RATIO = 1 / 5    # gen_multi.MAX_HEIGHT_RATIO: events lower than this share of the highest are lifted to it
 SCALED = ("height", "offset", "slope", "bow", "noise_sd")  # gen_multi.SCALED: set relative to the event height
-MAX_TRIES = 10_000    # draws of a curve's events before the plot fails: 8 base peaks fit about 1 draw in 1000
+MAX_TRIES = 10_000    # upper bound on draws of a curve's shapes
 
 
 def events_prepare(scene):
     for c in scene.curves:
         c.count = 1
     r = scene.rules
-    r.margin_K, r.reach_level, r.lift_ratio, r.max_tries = MARGIN_K, REACH, LIFT_RATIO, MAX_TRIES
-    r.place = place_side_by_side
-    r.lift = lift_low_events
-    r.place_lone_event = False  # True: a plot's only event is placed as several are (margin, fit); for mutators that
-    #                             change event widths or the window, so the event lies whole inside the window
+    r.set("events", "margin_K", MARGIN_K)
+    r.set("events", "reach_level", REACH)
+    r.set("events", "lift_ratio", LIFT_RATIO)
+    r.set("events", "max_tries", MAX_TRIES)
+    r.set("events", "place", place_side_by_side)
+    r.set("events", "width_limits", width_budget.width_limits)
+    r.set("events", "mirror_shift", None)
+    r.set("events", "lift", lift_low_events)
+    r.set("events", "place_lone_event", False)  # width or window changes can request full placement even for one
 
 
 def new_event(scene, curve, j, kind, draw_rng, redraw_rng):
@@ -105,31 +110,98 @@ def redraw_events(scene, curve):
     curve.events = [new_event(scene, curve, j, ev.kind, ev.rng, ev.rng) for j, ev in enumerate(curve.events)]
 
 
+def refine_peak(ev, reach, width, level, mirror, *, exact=False):
+    """Reserve at least the actual reach on both peak slopes. Preserve the event's reach for other levels."""
+    fixed = list(reach)
+    for side, sign in enumerate((-1, 1)):
+        def excess(x):
+            return abs(ev.profile(np.array([ev.center + sign * x]))[0]) / ev.height - level
+        # A long foot can reach beyond the window before a narrower width is chosen.
+        upper = max(width, 2 * reach[side])
+        root = brentq(excess, 0, upper) if excess(upper) <= 0 else upper
+        fixed[side] = root if exact else max(fixed[side], root)
+    fixed = (max(fixed),) * 2 if mirror else tuple(fixed)
+    if fixed != reach:
+        old = ev.reach
+        original = ev.p["width_K"]
+
+        def refined(span, threshold):
+            if threshold != level or span != width:
+                return old(span, threshold)
+            scale = ev.p["width_K"] / original
+            return fixed[0] * scale, fixed[1] * scale
+
+        ev.reach = refined
+    return fixed
+
+
+def refine_edges(scene, curve, centers, reaches):
+    """Correct underestimated peak reaches only if the actual profile crosses a margin above the placement level.
+    Steps already use closed-form reaches or roots including the overshoot. For a return line allow for the full
+    shift towards its destination edge (a neighbour can only shorten it) and reserve both peak slopes on each side."""
+    w, r = scene.window, scene.rules
+    changed = False
+    for i, (ev, center) in enumerate(zip(curve.events, centers)):
+        if ev.is_step or not ev.drawn:
+            continue
+        left, right = reaches[i]
+        a = center - (w.start + r.margin_K)
+        b = w.start + w.width - r.margin_K - center
+        if r.mirror_shift is not None:
+            if curve.direction == "heating":  # return on cooling, towards the cold edge
+                a -= r.mirror_shift * max(a - right, 0)
+            else:
+                b -= r.mirror_shift * max(b - left, 0)
+            a = b = min(a, b)
+        edge = np.abs(ev.profile(ev.center + np.array([-a, b]))) / ev.height
+        if max(edge) <= r.reach_level:
+            continue
+        # A corrected interval needs both ends to preserve a uniform draw's quantile within it.
+        fixed = refine_peak(ev, reaches[i], w.width, r.reach_level, r.mirror_shift is not None)
+        if fixed != reaches[i]:
+            reaches[i] = fixed
+            changed = True
+    return changed
+
+
 def place_side_by_side(scene, curve):
-    """gen_events.draw_events: the events, left to right, do not overlap and keep the margin from the window edges.
-    Their params are drawn again until they fit; the room left is split at random."""
+    """Keep fitting widths. Otherwise, draw widths reserving the minimum for all remaining events.
+    Split the free space by the original Dirichlet fractions."""
     w, r = scene.window, scene.rules
     room = w.width - 2 * r.margin_K
-    for _ in range(r.max_tries):
-        reaches, used = [], 0.0
-        for ev in curve.events:  # stop measuring as soon as the room is used up
-            left, right = ev.reach(w.width, r.reach_level)
-            reaches.append((left, right))
-            used += left + right
+    best, best_trial = float("inf"), 0
+    fractions = streams.placement(scene.key, curve.index).dirichlet(np.ones(len(curve.events) + 1))
+    for trial in range(1, r.max_tries + 1):
+        reaches = [ev.reach(w.width, r.reach_level) for ev in curve.events]
+        fitted = False
+        while True:
+            used = sum(map(sum, reaches))
             if used > room:
-                break
-        if used <= room:
-            free = room - used
-            break
-        redraw_events(scene, curve)
+                if fitted:
+                    break
+                candidate = width_budget.fit_widths(scene, curve, reaches, room, refine_peak)
+                if candidate is None:
+                    break
+                reaches, fitted = candidate, True
+                continue
+            x = w.start + r.margin_K
+            centers = []
+            for (left, right), gap in zip(reaches, fractions * (room - used)):
+                centers.append(x + gap + left)
+                x = centers[-1] + right
+            if not refine_edges(scene, curve, centers, reaches):
+                for ev, center in zip(curve.events, centers):
+                    ev.p["event_C"] = center
+                return
+        if used < best:
+            best, best_trial = used, trial
+        if trial < r.max_tries:
+            redraw_events(scene, curve)
     else:
         raise PlotFailed(f"curve {curve.index}: {len(curve.events)} events did not fit side by side in the "
-                         f"{w.width:g} K window in {r.max_tries} draws")
-    x = w.mid - w.width / 2 + r.margin_K
-    gaps = streams.placement(scene.key, curve.index).dirichlet(np.ones(len(curve.events) + 1)) * free
-    for ev, (left, right), gap in zip(curve.events, reaches, gaps):
-        ev.p["event_C"] = x + gap + left
-        x = ev.p["event_C"] + right
+                         f"{w.width:g} K window in {r.max_tries} draws. Between {r.margin_K:g} K margins: "
+                         f"{room:g} K available, minimum total reach at {r.reach_level:g} was {best:.9g} K "
+                         f"(draw {best_trial})")
 
 
 def lift_low_events(scene):
@@ -158,12 +230,14 @@ def events_execute(scene):
             scene.window.mid = drawn_mid
         for c in scene.curves:
             scene.rules.place(scene, c)
+            width_budget.record_limits(scene, c)
         if several:
             scene.rules.lift(scene)
     elif scene.window.mid is None:
         scene.window.mid = drawn_mid
     else:  # a mutator moved the window: the base event keeps its place in it
         base_event.p["event_C"] += scene.window.mid - drawn_mid
+    recording.plan(scene, refine_peak)
     for c in scene.curves:
         for ev in c.events:
             ev.p["window_mid_C"] = scene.window.mid
@@ -338,7 +412,7 @@ def layout_prepare(scene):
     spec.exo = ExoNote(exo_up=scene.units.exo_up)
     spec.ylabel.exo = spec.exo.label_text = spec.exo.text(90)  # "exo up" or "exo down", as render.draw writes it
     scene.spec = spec
-    scene.rules.place_vertically = place_by_steps
+    scene.rules.set("layout", "place_vertically", place_by_steps)
     for c in scene.curves:
         c.y_map = default_y_map(scene, c)
     n = len(scene.curves)

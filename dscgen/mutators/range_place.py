@@ -4,13 +4,19 @@ middle, as the core moves it; several events are placed in the window. The windo
 −273 °C: A > −273 is checked on loading, and a plot fails when its window starts at or below −273 °C with its drawn
 middle and width, or when its drawn temperature axis reaches below 0 K."""
 from .._bench import generator
+from ..feasible import bounded
 from ..mutator import Mutator
 from ..params import FloatRange
-from ..temperature import ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis
+from ..temperature import (ABSOLUTE_ZERO_C, COLDEST_C, check_axis, check_left_edge, coldest_axis,
+                           minimum_margin, window_issue)
 
 
 def apply(scene, m):
-    scene.window.mid = m.draw("middle")
+    width, margin = scene.window.width, minimum_margin(scene)
+    reason = (window_issue(m.settings["middle"][1], width, margin)
+              or "Keep the rounded window and the minimum axis margin above absolute zero")
+    scene.window.mid = bounded(scene, m, "middle", lambda x: not window_issue(x, width, margin), reason,
+                               lower=True, width_K=width)
     scene.on("events_placed", lambda scene: check_left_edge(scene, "range-place"))
     scene.on("draw_final", lambda scene, fig, axes: check_axis(scene, fig, axes, "range-place"))
 

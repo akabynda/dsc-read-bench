@@ -15,6 +15,7 @@ try t the list [seed, 11, p, t], which then takes the place of `seed` in every k
   [seed, 9, i]          sample mass of curve i >= 1
   [seed, 10, i, b]      noise of branch b of curve i
   [seed, 11, p, t]      panel p >= 1 of a figure, try t: that panel's key, its base stream and its streams' prefix
+  [seed, 12, i]         order and conditional widths when the original widths on curve i cannot fit
   [seed, 100, stream_id]   values drawn by a mutator on its fixed stream
   [seed, 101, stream_id]   whether that mutator is applied to the plot (its p)
 """
@@ -62,6 +63,10 @@ def noise(seed, i):
 
 def placement(seed, i):
     return np.random.default_rng(_key(seed, 7, i))
+
+
+def widths(seed, i):
+    return np.random.default_rng(_key(seed, 12, i))
 
 
 def layout(seed):

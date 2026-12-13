@@ -8,7 +8,7 @@ the order of their levels: each curve's middle (between its lowest and highest p
 height S above the one below, where S is the largest range of a curve plus matplotlib's margin of 5 % on each side; the
 bottom curve stays where it was drawn. The strips' limits then cut that scale into pieces of S: a curve's strip is its
 place in the stack. Item 32's offset and item 33's sign change, which wrap the placement, act after the stacking; an
-inverted axis puts the lowest numbers on top. Own scales: the curves keep their own numbers (no vertical placement)
+inverted axis puts the lowest numbers on top. Own scales: the curves keep their own numbers (including any item 61 shift)
 and each strip's limits come from its own curve, from its lowest to its highest point with matplotlib's margins or
 the configured y margins. One scale keeps its fixed margins; both modes record explicit combined-axis limits as
 overridden because they do not describe the separate strips. The actual limits are recorded for every strip.
@@ -16,13 +16,12 @@ overridden because they do not describe the separate strips. The actual limits a
 The strips are made inside the main axes, which keeps the frame, the temperature axis at the bottom, the title, the
 legend and the one label of the vertical axis for the whole height, placed left of every strip's numbers (the strips
 join its label's alignment group). The main axes' own vertical axis counts strips (0 at the bottom edge, 1 at the
-first boundary, ...) and shows no ticks or numbers. Every curve takes a strip, also one another item put on another
-axes: its lines are put back on the main axes when the lines exist (layout_done), so no other axes is made for them,
-and moved to the strips when these are made (draw_axes). With one curve there are no strips."""
+first boundary, ...) and shows no ticks or numbers. Curves selected by item 35 keep its right-hand scale and
+relative height within their individual strips. With one curve there are no strips."""
 import numpy as np
 from matplotlib.ticker import FixedLocator, Locator, NullLocator
 
-from ..axes import align_strip_labels, label_groups, line_range
+from ..axes import align_strip_labels, fixed_axes, label_groups, line_range
 from ..mutator import Mutator
 from ..params import Choice
 
@@ -116,22 +115,24 @@ def one_scale_pieces(ranges, inverted):
 def apply(scene, m):
     n = len(scene.curves)
     if n < 2:  # with one curve there are no strips
+        scene.info["strips"] = "requires at least two curves"
         return
     scales = m.draw("scales")
     levels = [int(v) for v in m.rng.permutation(n)]  # level of each curve, from the bottom
     m.record("levels", levels)
     strips, plan = {}, {}
+    owner = scene.rules.owner("place_vertically")
+    previous = scene.rules.place_vertically
 
     def place(scene):
+        if owner == "curve-spacing":
+            previous(scene)
+            scene.runs[owner].record("screen_spacing_overridden", "strips stack centres at fixed intervals"
+                                     if scales == "one scale" else "each strip has its own vertical limits")
         if scales == "one scale":
             stack(scene, levels, m)
         return "strips"
-    scene.rules.place_vertically = place  # replaces the core's and any other item's placement
-
-    def claim(scene):
-        for line in scene.spec.lines:
-            if line.curve is not None:
-                line.axes = "main"
+    scene.rules.set("strips", "place_vertically", place)
 
     def make(scene, fig, axes):
         main = axes["main"]
@@ -147,6 +148,12 @@ def apply(scene, m):
         for line in scene.spec.lines:
             if line.curve is not None:
                 line.axes = strip_name(bands[line.curve])
+        right = scene.runs.get("right-scale")
+        if right and right.applied:
+            names = [strip_name(bands[i]) for i in right.values["curves"][0]]
+            right.record("strip_axes", names)
+            m.record("overridden_strip_limits", {"axes": names, "reason": "right-scale fits share and place "
+                                                "inside each selected strip"})
         for c in scene.curves:  # each strip's data: its whole curve, also where an item cuts the drawn line
             for line in c.lines:
                 strips[bands[c.index]].update_datalim(np.column_stack([line.x, line.y]))
@@ -167,6 +174,7 @@ def apply(scene, m):
                                     else "combined-axis limits do not describe individual curve scales")
             m.record("overridden_limits", overridden)
         grid = {k: v for k, v in (spec.grid or {}).items() if k not in ("visible", "which", "axis")}
+        right = [axes[name] for name in fixed_axes(scene)]
         for band, ax in strips.items():
             ax.patch.set_visible(False)  # the main axes' face and vertical grid lines show through
             if spec.grid is not None:
@@ -176,7 +184,9 @@ def apply(scene, m):
             if spec.tick_params:
                 ax.tick_params(**spec.tick_params)
             ax.tick_params(axis="x", which="both", bottom=False, top=False, labelbottom=False, labeltop=False)
-            if scales == "one scale":
+            if ax in right:
+                ax.yaxis.tick_right()
+            elif scales == "one scale":
                 ax.set_ylim(*plan["limits"][band])
             else:
                 ax.margins(y=MARGIN)  # retain matplotlib's handling of flat curves with default margins
@@ -187,7 +197,9 @@ def apply(scene, m):
                 if lim.inverted:
                     ax.invert_yaxis()
         m.record("y_limits", {strip_name(band): list(ax.get_ylim()) for band, ax in strips.items()})
-        align_strip_labels(main, strips.values())
+        align_strip_labels(main, [ax for ax in strips.values() if ax not in right])
+        if len(right) > 1:
+            align_strip_labels(right[0], right[1:])
         for locator in (main.yaxis.set_major_locator, main.yaxis.set_minor_locator):
             locator(NullLocator())  # no ticks of its own: items that set ticks pass it by
         scene.on("draw_labels", finish)  # registered now: after the draw_labels hooks of the draw stage
@@ -196,6 +208,8 @@ def apply(scene, m):
         """After every item's ticks: the main vertical axis counts strips, without ticks or numbers; each strip keeps
         the ticks whose numbers stay inside it."""
         main = axes["main"]
+        # Event labels or a zoom may have required room on an unconstrained scale.
+        m.values["y_limits"][0].update({strip_name(band): list(ax.get_ylim()) for band, ax in strips.items()})
         low, high = main.get_ylim()
         main.set_ylim((n, 0) if low > high else (0, n))
         main.yaxis.set_major_locator(FixedLocator(np.arange(n + 1)))
@@ -205,7 +219,6 @@ def apply(scene, m):
             if not isinstance(ax.yaxis.get_major_locator(), (NullLocator, InsideStrip)):
                 ax.yaxis.set_major_locator(InsideStrip(ax.yaxis.get_major_locator()))
 
-    scene.on("layout_done", claim)
     scene.on("draw_axes", make)
     scene.on("draw_curves", look)
 

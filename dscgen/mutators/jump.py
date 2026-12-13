@@ -29,7 +29,10 @@ def apply(scene, m):
     for c in scene.curves:
         items = []
         for _ in range(m.draw("count", into=c)):
-            t_s = float(m.rng.uniform(w.start, w.start + w.width))
+            t_s = float(m.rng.uniform(c.T[0], c.T[-1]))
+            # An endpoint draw (including rounding) still needs a sample on either side.
+            if t_s == c.T[0] or t_s == c.T[-1]:
+                t_s = float(np.nextafter(t_s, c.T[-1] if t_s == c.T[0] else c.T[0]))
             sign = 1 if m.rng.random() < 0.5 else -1
             j = m.draw("size", into=c)
             after = m.draw("after", into=c)
@@ -42,6 +45,7 @@ def apply(scene, m):
 
 MUTATOR = Mutator(
     number=17, _stream_id=22, key="jump", stage="curve", title="Jumps of the curve", apply=apply,
+    order=10_002,  # after record-step (21) and curve-left-end (25) set the final grid
     params={"count": IntRange(lo=1),
             "size": FloatRange(lo=0, lo_open=True),
             "after": Choice(("stays", "returns")),

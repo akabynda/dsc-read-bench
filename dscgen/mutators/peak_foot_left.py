@@ -22,12 +22,12 @@ import numpy as np
 from ..mutator import Mutator
 from ..params import FloatRange
 from ..scene import generator_peak
-from ..shapes import Slopes, half_height_parts, unit_slope, exact_foot_reach as exact_reach, foot_reach as lone_reach
+from ..shapes import (TABLE_ERROR, Slopes, half_height_parts, unit_slope, exact_foot_reach as exact_reach,
+                      foot_reach as lone_reach)
 
 TABLE_SKEWS = np.round(np.linspace(0.3, 1.0, 15), 2)  # skews of skewed generator peaks, [0.3, 1]
 TABLE_SHARES = np.round(np.linspace(0.05, 0.5, 46), 2)
 TABLE_LN_STRETCH = np.linspace(0.0, math.log(8.0), 33)
-TABLE_ERROR = 2e-3  # the tabulated reach is within this share of the exact one (tests/test_mut_peak_foot_left.py)
 _tables = {}        # level -> (Gaussian slope [share, ln k], skewed slopes {side: [skew, share, ln k]}), per width
 
 
@@ -113,7 +113,7 @@ def apply(scene, m):
 
         ev.wrap_shape(new_shape)
         ev.reach = reach  # the new slopes' own reach; wrap_shape alone would measure it on a grid
-        scene.rules.place_lone_event = True
+        scene.rules.set("peak-foot-left", "place_lone_event", True)
     scene.on("event_drawn", drawn)
 
 
@@ -121,8 +121,8 @@ def warn(settings, cfg):
     count = cfg.mutators.get("event-number", {})
     if count.get("on") and count["count"][1] >= 6:
         return [f"event-number draws up to {count['count'][1]} events per curve: 6 or more peaks with feet often do "
-                "not fit the window side by side, and their plots are skipped (with the protocol's numbers and this "
-                "mutator alone: 16 % of plots whose curve has 6 events, 2 % at count [0, 6])"]
+                "not fit the window side by side at the initial widths. Placement draws within the remaining width "
+                "after reserving the other events' minima"]
     return []
 
 

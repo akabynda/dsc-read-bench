@@ -9,9 +9,15 @@ import numpy as np
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
+PANEL_LETTERS = "abcdefghijklmnopqrstuvwxyz"
 GROUPS = ("axis labels", "tick numbers", "curve names", "event texts", "title", "corner texts", "other")
 CORNERS = ("upper left", "upper right", "lower left", "lower right")
 STACK_GAP_PT = 2.0   # between texts stacked by their measured extent, in points
+
+
+def is_drawn(box):
+    """False for the 1 × 1 pixel box matplotlib gives a text it does not draw (its point outside the limits)."""
+    return not np.array_equal(box.get_points(), Bbox.unit().get_points())
 
 
 def text_box(artist, renderer):

@@ -8,19 +8,18 @@ without its exo note. With one curve there is no right scale.
 Other scales already on the right are found in the axes registry (scene.axes): every axes on the main box, the main
 one included, whose vertical axis shows numbers or a label right of the frame. This scale then stands beyond them, its
 spine moved outward past their extent. The curves move to the right axes when the lines exist (layout_done), and the
-axes is made when the figure is (draw_axes) only if a line is still on it then: an item that later puts every curve
-elsewhere leaves no empty scale."""
+axes is made when the figure is (draw_axes). With strips the selected curves use their actual strip axes, each
+with its own right limits, and one shared title on the right."""
 from dataclasses import replace
 
 import numpy as np
 
-from ..axes import line_range
+from ..axes import RIGHT_AXIS as AXES, break_lines, fixed_axes, line_range
 from ..draw import text_turn
 from ..mutator import Mutator
 from ..params import FloatRange, IntRange
 from ..scene import PlotFailed
 
-AXES = "right"
 GAP_PT = 6.0  # between this scale and another one already on the right, points
 FIRST = 0  # order within the layout stage: its draw_axes hook makes the right axes before other items' hooks read
 #            the lines' axes there (line-breaks, item 22, pins each line's limits on its axes)
@@ -55,6 +54,7 @@ def beyond(scene, fig, me):
 def apply(scene, m):
     n = len(scene.curves)
     if n < 2:  # with one curve there is no right scale
+        scene.info["right-scale"] = "requires at least two curves"
         return
     a, b = m.settings["count"]  # at least one curve stays on the left: the interval cut to n - 1
     count = m.mutator.params["count"].draw(m.rng, [min(a, n - 1), min(b, n - 1)])
@@ -62,28 +62,38 @@ def apply(scene, m):
     chosen = sorted(int(i) for i in m.rng.choice(n, count, replace=False))
     m.record("curves", chosen)
     share, place = m.draw("share"), m.draw("place")
-    made = {}
 
     def assign(scene):
+        run = scene.runs.get("strips")
+        if run and run.applied:
+            return  # 62 assigns the real axes and records which of them to scale
         for line in scene.spec.lines:
             if line.curve in chosen:
                 line.axes = AXES
 
     def make(scene, fig, axes):
         if any(line.axes == AXES for line in scene.spec.lines):
-            made["ax"] = scene.register_axes(AXES, axes["main"].twinx())
+            scene.register_axes(AXES, axes["main"].twinx())
 
     def scale(scene, fig, axes):
-        right = made.get("ax")
-        m.record("drawn", right is not None)
-        if right is None:
+        names = fixed_axes(scene)
+        m.record("drawn", bool(names))
+        if not names:
+            m.record("reason", "no selected curve remains on a right axis")
             return
-        on = {line.curve for line in scene.spec.lines if line.axes == AXES and line.curve is not None}
-        ranges = [line_range(scene.curves[i]) for i in sorted(on)]
-        low, high = min(lo for lo, hi in ranges), max(hi for lo, hi in ranges)
-        if not high > low:
-            raise PlotFailed("the curves of the right scale are flat: no scale gives them a share of the height")
-        right.set_ylim(*limits_for(low, high, share, place, scene.spec.limits["y"].inverted))
+        for name in names:
+            right = axes[name]
+            on = {line.curve for line in scene.spec.lines if line.axes == name and line.curve is not None}
+            ranges = [line_range(scene.curves[i]) for i in sorted(on)]
+            low, high = min(lo for lo, hi in ranges), max(hi for lo, hi in ranges)
+            if not high > low:
+                raise PlotFailed("the curves of the right scale are flat: no scale gives them a share of the height")
+            right.set_ylim(*limits_for(low, high, share, place, scene.spec.limits["y"].inverted))
+            if "strip_axes" in m.values:
+                right.yaxis.set_label_position("right")
+        if "strip_axes" in m.values:
+            scene.on("draw_labels", label)
+            return  # 62 sets the strips' tick style
         look = scene.spec
         kw = {k: v for k, v in (look.tick_params or {}).items() if k in ("which", "direction", "length", "width")}
         if kw:
@@ -94,15 +104,31 @@ def apply(scene, m):
         scene.on("draw_labels", label)  # registered now: it runs after the draw_labels hooks of the draw stage
 
     def label(scene, fig, axes):
-        right, main = made["ax"], axes["main"]
+        names = fixed_axes(scene)
+        right, main = axes[names[0]], axes["main"]
         rotation = main.yaxis.label.get_rotation()
         text = replace(scene.spec.ylabel, exo=None).text()
-        right.set_ylabel(text, rotation=rotation, **({"ha": "left"} if text_turn(rotation) == 0 else {}))
+        turn = text_turn(rotation)
+        if turn == 0:
+            right.set_ylabel(break_lines(text), rotation=0, ha="left", va="center", multialignment="center")
+        else:
+            right.set_ylabel(text, rotation=rotation, va="bottom" if turn == 270 else "top")
+        if "strip_axes" in m.values:
+            # Centre the shared title on the whole frame, with its x coordinate set by the widest right number.
+            centre = main.transAxes.transform((1, 0.5))
+            right.yaxis.label.set_y(right.transAxes.inverted().transform(centre)[1])
         scene.texts.apply_styles()  # measured with the fonts it is drawn in
-        offset = beyond(scene, fig, right)
-        if offset:
-            right.spines["right"].set_position(("outward", offset))
-        m.record("outward_pt", offset)
+
+        def place(scene, fig, axes):
+            offset = beyond(scene, fig, right)
+            for name in names:
+                if offset:
+                    axes[name].spines["right"].set_position(("outward", offset))
+            m.values["outward_pt"] = [offset]
+
+        place(scene, fig, axes)
+        if scene.spec.labelpad is not None and m.values["outward_pt"][0]:
+            scene.on("draw_layout", place)  # 43 may move another right label after tight_layout
 
     scene.on("layout_done", assign)
     scene.on("draw_axes", make)

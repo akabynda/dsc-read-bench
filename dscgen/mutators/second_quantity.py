@@ -3,7 +3,7 @@ right, labelled Mass (%). It starts at 100 and falls from left to right in smoot
 M(T) = 100 · Π (1 − Y/100 · S(T)), S the generator's smooth step of tangent span w·W (W: the window's width), shifted
 so that it is 0 at the window's start. The steps lie side by side inside the window, each whole at the 2 % level
 (±0.973 spans from its middle), the room left split at random into the level stretches before, between and after
-them; widths that do not fit are drawn again. Its color is one of the palette's not used by the lines already planned,
+them. Each width reserves the remaining steps' minimum spans. Its color is one of the palette's not used by the lines,
 and its dash is chosen as the curves' is: drawn from item 64's list when that item is applied, else solid as theirs;
 when every palette color is taken, it shares one and takes a dash no curve has, if one is left. It is not a heat-flow
 curve: it gets no label rows (decisions.md, point 13). A right axis registered before it (another item's) keeps its
@@ -12,17 +12,17 @@ import numpy as np
 from matplotlib.colors import to_hex
 
 from .._bench import generator
+from ..axes import fixed_axes
 from ..draw import LineSpec
+from ..feasible import bounded, packed
 from ..mutator import Mutator
 from ..numbers import install
 from ..params import FloatRange, IntRange
-from ..scene import PlotFailed
 from ..stages import PALETTE
 
 AXES = "mass"
 LABEL = "Mass (%)"
 REACH = float(np.arctanh(0.96) / 2)  # a step is within 2 % of its levels beyond its middle ± REACH spans (0.973)
-MAX_TRIES = 1000         # draws of the widths before the plot fails
 DASH_KEY = "curve-dash"  # item 64: the dash of each curve, drawn from its list `line`
 DASHES = {"solid": "-", "dashed": "--", "dotted": ":", "dash-dot": "-."}
 NAMED = {"-": "solid", "solid": "solid", "--": "dashed", "dashed": "dashed", ":": "dotted", "dotted": "dotted",
@@ -64,11 +64,13 @@ def right_axes_before(scene, mine):
     """Axes registered before `mine` that share the main axes' box with their numbers on the right: other right
     scales."""
     main = scene.axes["main"]
+    outer = {scene.axes[name] for name in fixed_axes(scene)}
     out = []
     for a in scene.axes.values():
         if a is mine:
             break
-        if (a is not main and a.get_position().bounds == main.get_position().bounds
+        # 35 explicitly stands beyond other right scales and measures this scale once it has its label.
+        if (a is not main and a not in outer and a.get_position().bounds == main.get_position().bounds
                 and a.yaxis.get_ticks_position() == "right"):
             out.append(a)
     return out
@@ -76,22 +78,18 @@ def right_axes_before(scene, mine):
 
 def apply(scene, m):
     w = scene.window
-    n = m.draw("count")
+    room = 1 / (2 * REACH)
+    n = bounded(scene, m, "count", lambda k: k * m.settings["width"][0] < room,
+                "The minimum widths must leave gaps between mass steps at the 2% level")
     losses = [m.draw("loss") for _ in range(n)]
-    width = m.mutator.params["width"]
-    for _ in range(MAX_TRIES):  # the widths, drawn again until the steps fit side by side
-        spans = [width.draw(m.rng, m.settings["width"]) * w.width for _ in range(n)]
-        used = 2 * REACH * sum(spans)
-        if used < w.width:
-            break
-    else:
-        raise PlotFailed(f"second-quantity: {n} steps did not fit the window in {MAX_TRIES} draws of their widths")
+    widths = packed(scene, m, "width", n, room, "Reserve the other mass steps' minimum 2% reaches")
+    spans = [share * w.width for share in widths]
+    used = 2 * REACH * sum(spans)
     x, steps = w.start, []
     for span, loss, room in zip(spans, losses, m.rng.dirichlet(np.ones(n + 1)) * (w.width - used)):
         place = x + room + REACH * span
         x = place + REACH * span
         steps.append((place, loss, span))
-        m.record("width", span / w.width)
         m.record("place_C", place)
     dash = "solid"
     run = scene.runs.get(DASH_KEY)
@@ -99,10 +97,7 @@ def apply(scene, m):
         options = run.settings["line"]
         dash = options[int(m.rng.integers(len(options)))]
     spec = scene.spec
-    on_main = {line.curve for line in spec.lines if line.curve is not None and line.axes == "main"}
-    recorded = [scene.curves[i].T for i in sorted(on_main)] or [c.T for c in scene.curves]
-    lo, hi = min(float(T[0]) for T in recorded), max(float(T[-1]) for T in recorded)
-    T = np.linspace(lo, hi, 1001)  # over the curves' own temperatures, so the shared x limits stay theirs
+    T = np.linspace(w.start, w.start + w.width, 1001)  # mass steps span the full window, even with items 21 and 25
     free = [col for col in PALETTE if to_hex(col) not in used_colors(spec)]
     color = (free or PALETTE)[int(m.rng.integers(len(free or PALETTE)))]
     m.record("color", to_hex(color))
@@ -122,6 +117,10 @@ def apply(scene, m):
         install(ax, {}, scene.spec.numbers)
 
     def ticks(scene, fig, axes):
+        # A twin contributes to autoscaling on the shared x axis. Keep the DSC range even on a coarse grid.
+        main = axes["main"]
+        axes[AXES].dataLim.intervalx = main.dataLim.intervalx
+        main.autoscale_view(scaley=False)
         if not right_axes_before(scene, axes[AXES]):
             axes["main"].tick_params(which="both", right=False)  # the right side holds this scale's ticks only
 

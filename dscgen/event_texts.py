@@ -2,10 +2,10 @@
 from contextlib import contextmanager
 
 import numpy as np
-from matplotlib.transforms import Bbox
 
-from .scene import PlotFailed
-from .texts import text_box
+from .axes import fixed_axes
+from .event_layout import fit_final
+from .texts import is_drawn, text_box
 
 ROOM_PAD_PT = 3.0   # room left between the texts and the frame, points
 MAX_MARGIN = 1.0    # a margin never grows beyond the drawn data's range
@@ -22,11 +22,6 @@ def chosen_events(scene, m, which, keep=lambda ev: True):
         elif events:
             out.append(events[int(m.rng.integers(len(events)))])
     return out
-
-
-def is_drawn(box):
-    """False for the 1 × 1 pixel box matplotlib gives a text it does not draw (its point outside the limits)."""
-    return not np.array_equal(box.get_points(), Bbox.unit().get_points())
 
 
 @contextmanager
@@ -80,6 +75,10 @@ def make_room(scene, artists, pad_pt=ROOM_PAD_PT):
     spare. The main axes' margins are data (spec.limits; a side with an explicit limit is left as it is); another
     axes has its y limits set from its data. Twin axes fit their combined texts so that separation has room on both
     scales. A text not drawn, its point outside the limits, is left out. From a draw_curves hook."""
+    fixed = {scene.axes[name] for name in fixed_axes(scene)}
+    strips = scene.runs.get("strips")
+    if strips and strips.values.get("scales") == ["one scale"]:
+        fixed.update(ax for name, ax in scene.axes.items() if name.startswith("strip "))
     groups = {}
     for a in artists:
         if a.get_visible() and a.axes is not None:
@@ -90,6 +89,8 @@ def make_room(scene, artists, pad_pt=ROOM_PAD_PT):
         with drawn_view(scene, main):
             scene.texts.separate(main.figure, group="event texts")
             for ax, _ in groups.values():
+                if ax in fixed:
+                    continue  # Keep 35's relative heights and 62's equal intervals.
                 # Twin axes share physical room even though their numbers differ.
                 group = [a for other, texts in groups.values()
                          if np.allclose(other.bbox.bounds, ax.bbox.bounds) for a in texts]
@@ -116,16 +117,27 @@ def make_room(scene, artists, pad_pt=ROOM_PAD_PT):
             break
 
 
-def check_inside(fig, artists, what):
-    """PlotFailed when a drawn artist leaves the frame of its axes once the layout is final (draw_final)."""
-    renderer = fig.canvas.get_renderer()
-    for a in artists:
-        if not a.get_visible() or not is_drawn(a.get_window_extent(renderer)):
-            continue
-        box = text_box(a, renderer) if a.get_text() else a.get_window_extent(renderer)
-        frame = a.axes.get_window_extent(renderer)
-        if box.x0 < frame.x0 or box.x1 > frame.x1 or box.y0 < frame.y0 or box.y1 > frame.y1:
-            raise PlotFailed(f"{what} beside an event leaves the frame of its axes")
+def refit_after_zoom(scene):
+    """Recheck the event marks at the new data scale before the fragment's final limits are recorded."""
+    texts = scene.texts.artists("event texts")
+    if texts:
+        arrows = [a for ax in scene.axes.values() for a in ax.texts
+                  if getattr(a, "arrow_patch", None) is not None and scene.texts.owner(a)[1] is not None]
+        make_room(scene, texts + arrows)
+
+
+def fit_labels(scene, placed):
+    """Reserve room now, then fit all event labels once after arrow lengths and styles are known."""
+    if not placed:
+        return
+    for artist in placed:
+        # A provisional overhang must not shrink every panel in tight_layout.
+        artist.set_in_layout(False)
+    labels = scene.texts.artists("event texts")
+    make_room(scene, labels)
+    if placed[0] is labels[0]:
+        # Registered during draw_curves, after item 83's exact arrow lengths and before draw_labels callbacks.
+        scene.on("draw_final", fit_final)
 
 
 EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", "event-arrow")  # items 79-83

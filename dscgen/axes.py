@@ -1,5 +1,32 @@
 """Shared ranges and label alignment for axes holding curves or strips."""
+import textwrap
+
 from .scene import line_range
+
+RIGHT_AXIS = "right"
+LABEL_WIDTH = 12  # characters of a line of a horizontal y label
+
+
+def fixed_axes(scene):
+    """Names of real axes constrained by 35's share/place, available after draw_axes."""
+    run = scene.runs.get("right-scale")
+    if run is None or not run.applied:
+        return ()
+    if "strip_axes" in run.values:
+        return tuple(run.values["strip_axes"][0])
+    return (RIGHT_AXIS,) if RIGHT_AXIS in scene.axes else ()
+
+
+def break_lines(text):
+    """Wrap a horizontal y label at commas and at the common line width."""
+    parts = text.split(", ")
+    lines = []
+    for i, part in enumerate(parts):
+        wrapped = textwrap.wrap(part, LABEL_WIDTH) or [""]
+        if i < len(parts) - 1:
+            wrapped[-1] += ","
+        lines += wrapped
+    return "\n".join(lines)
 
 
 def label_groups(fig):

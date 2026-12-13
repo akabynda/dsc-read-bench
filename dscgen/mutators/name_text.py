@@ -3,6 +3,7 @@ are replaced by names of a kind drawn for the plot, a lone curve named too: lett
 words of the shared list cfg.words["substances"]), compositions (one word of that list and a share in percent) or
 times in minutes, the numbers different integers drawn from [A, B]. A name changes in the curve's name, its legend
 label and the legend's line label alike."""
+from ..feasible import draw_from
 from ..mutator import Mutator
 from ..params import Choice, IntRange
 from ..scene import PlotFailed
@@ -18,7 +19,7 @@ def check(settings):
 
 
 def warn(settings, cfg):
-    """More curves than the word list or the interval holds make plots fail."""
+    """Some kinds may run out of distinct names at the largest curve count."""
     curves = cfg.mutators.get("curve-count", {})
     if not curves.get("on"):
         return []
@@ -34,8 +35,6 @@ def warn(settings, cfg):
 
 def different_integers(m, n):
     a, b = m.settings["numbers"]
-    if b - a + 1 < n:
-        raise PlotFailed(f"{n} curves need {n} different integers, numbers [{a}, {b}] hold {b - a + 1}")
     values = [a + int(i) for i in m.rng.choice(b - a + 1, n, replace=False)]
     m.record("numbers", values)
     return values
@@ -43,8 +42,6 @@ def different_integers(m, n):
 
 def words_of(scene, m, k):
     words = scene.cfg.words["substances"]
-    if len(words) < k:
-        raise PlotFailed(f"{k} curves need {k} different substances, the list has {len(words)}")
     drawn = [words[int(i)] for i in m.rng.choice(len(words), k, replace=False)]
     m.record("substances", drawn)
     return drawn
@@ -72,7 +69,20 @@ def rename(c, name):
 
 def apply(scene, m):
     n = len(scene.curves)
-    for c, name in zip(scene.curves, names_of(scene, m, m.draw("kind"), n)):
+    words = len(scene.cfg.words["substances"])
+    a, b = m.settings["numbers"]
+    kinds = [k for k in m.settings["kind"] if (k != "substance" or n <= words)
+             and (k not in UNITS or n <= b - a + 1)]
+    if not kinds:
+        reasons = []
+        if "substance" in m.settings["kind"]:
+            reasons.append(f"{n} curves need {n} different substances, the list has {words}")
+        if any(k in UNITS for k in m.settings["kind"]):
+            reasons.append(f"{n} curves need {n} different integers, numbers [{a}, {b}] hold {b - a + 1}")
+        raise PlotFailed("name-text: " + ", ".join(reasons))
+    if kinds != m.settings["kind"]:
+        m.record("available_kinds", kinds)
+    for c, name in zip(scene.curves, names_of(scene, m, draw_from(m, "kind", kinds), n)):
         rename(c, name)
 
 

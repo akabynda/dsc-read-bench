@@ -133,8 +133,20 @@ def name_aside(scene, fig, ax, c, share, rank):
 
 
 def lead(pairs):
-    """Point each name's line at the corner of the name it was drawn from, wherever the name moved."""
+    """Keep the original anchor. A strip may have shrunk during layout: fit the rise on the roomier side."""
     for name, line in pairs:
+        ax, fig = name.axes, name.figure
+        if any(ax in parent.child_axes and ax.get_shared_x_axes().joined(ax, parent) for parent in fig.axes):
+            box = text_box(name, fig.canvas.get_renderer())
+            if box.y0 < ax.bbox.y0 or box.y1 > ax.bbox.y1:
+                dx, dy = name.xyann
+                y = ax.transData.transform(name.xy)[1]
+                above, below = ax.bbox.y1 - y, y - ax.bbox.y0
+                room = (max(above, below) - box.height) * 72 / fig.dpi
+                rise = min(abs(dy), room - GAP_PT)
+                if rise >= GAP_PT:
+                    name.xyann = dx, rise if above >= below else -rise
+                    name.set_va("bottom" if above >= below else "top")
         line.xyann = name.xyann
 
 
@@ -211,10 +223,11 @@ def stack_at_ends(fig, ends):
     """The names at each end of the screen, [(text, axes, at the left)], stacked in the order of their points: each
     above its point when the point is in the lower half of the frame, below it in the upper half, the stack kept
     inside the frame."""
-    for left in (True, False):
-        here = [(a, ax) for a, ax, at_left in ends if at_left == left]
-        if not here:
-            continue
+    groups = {}
+    for a, ax, left in ends:
+        # Twins share a frame, strips do not.
+        groups.setdefault((left, tuple(ax.bbox.extents)), []).append((a, ax))
+    for here in groups.values():
         frame = here[0][1].bbox
         middle = (frame.y0 + frame.y1) / 2
         placed = []
@@ -231,6 +244,33 @@ def check_near(fig, ends):
         box, point = text_box(a, renderer), ax.transData.transform(a.xy)[1]
         if max(box.y0 - point, point - box.y1, 0) > NEAR_HEIGHTS * box.height:
             raise PlotFailed(f"curve names: {a.get_text()!r} cannot stand near its curve")
+
+
+def clear_strip_letters(scene, fig, axes, ends):
+    """Keep the default legend in its corner but move it inward past a strip letter when the space is free."""
+    main = axes["main"]
+    legend = main.get_legend()
+    corner = scene.spec.legend.get("loc") if legend is not None else None
+    if corner not in CORNERS or "legend-place" in scene.runs or not any(ax in main.child_axes for _, ax, _ in ends):
+        return
+    renderer = fig.canvas.get_renderer()
+    box = legend.get_window_extent(renderer)
+    letters = [text_box(a, renderer) for a, _, _ in ends]
+    hits = [b for b in letters if box.overlaps(b)]
+    if not hits:
+        return
+    gap = GAP_PT * fig.dpi / 72
+    left = corner.endswith("left")
+    dx = max(b.x1 for b in hits) + gap - box.x0 if left else min(b.x0 for b in hits) - gap - box.x1
+    moved = box.translated(dx, 0)
+    middle = (main.bbox.x0 + main.bbox.x1) / 2
+    if (moved.x1 > middle if left else moved.x0 < middle):
+        return
+    obstacles = letters + [text_box(a, renderer) for group in ("corner texts", "event texts", "other")
+                           for a in scene.texts.artists(group) if a.get_visible() and a.get_text()]
+    obstacles.extend(ax.get_tightbbox(renderer) for key, ax in axes.items() if not scene.axes_meta[key]["rows"])
+    if not any(b is not None and moved.overlaps(b) for b in obstacles):
+        legend.set_bbox_to_anchor((dx / main.bbox.width, 0, 1, 1))
 
 
 def check_fit(scene, fig, names, frames, apart=True):
@@ -309,6 +349,8 @@ def apply(scene, m):
         scene.on("draw_labels", again)  # the limits are final: tight_layout then sees the names where they stand
         scene.on("draw_final", again)   # the axes moved: stacked again
         scene.on("draw_final", lambda scene, fig, axes: check_near(fig, at_ends))
+        if place == "letters":
+            scene.on("draw_final", lambda scene, fig, axes: clear_strip_letters(scene, fig, axes, at_ends))
     elif place in ("above", "aside with a line"):
         ranks = m.rng.permutation(n)
         shares = {c.index: (int(r) + 1) / (n + 1) for c, r in zip(scene.curves, ranks)}

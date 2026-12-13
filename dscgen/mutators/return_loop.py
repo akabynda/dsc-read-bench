@@ -13,6 +13,8 @@ start, outside the loop where there is room. Φ, Δ, L and the start are drawn o
 answers of each line in its own direction (on cooling the onset is on the hot edge)."""
 import numpy as np
 
+from .. import shapes
+from ..direction_layout import fit_words
 from ..marks import register_direction_mark, start_index
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
@@ -57,10 +59,12 @@ def noise_free(line, T):
 
 
 def reserve_mirror(scene, curve, ev, j):
-    """A peak's reach becomes the larger of its two sides on both, so that placement leaves room for it mirrored."""
-    if ev.is_step:
-        return
+    """Reserve both peak slopes on either side, and a bare return step if a bell shortens the original."""
     old = ev.reach
+    if ev.is_step:
+        if "step-overshoot" in ev.info:
+            ev.reach = lambda span, level: tuple(map(max, old(span, level), shapes.generator_reach(ev, level)))
+        return
     ev.reach = lambda span, level: (max(old(span, level)),) * 2
 
 
@@ -165,25 +169,6 @@ def place_word(scene, fig, ax, line, other, word):
     return artist, up
 
 
-def keep_apart(fig, placed):
-    """Once the layout is final: each word (artist, up) placed after others moves on the way it was placed, up or
-    down, until its box is WORD_GAP_PT from the boxes of the words before it (the starts of loops drawn close together
-    put them at one place)."""
-    renderer = fig.canvas.get_renderer()
-    gap = WORD_GAP_PT * fig.dpi / 72
-    for k, (artist, up) in enumerate(placed):
-        earlier = [a for a, _ in placed[:k]]
-        for _ in range(k + 1):
-            box = artist.get_window_extent(renderer)
-            hit = [b for b in (a.get_window_extent(renderer) for a in earlier)
-                   if box.x0 < b.x1 and b.x0 < box.x1 and box.y0 < b.y1 + gap and b.y0 < box.y1 + gap]
-            if not hit:
-                break
-            shift = max(b.y1 for b in hit) + gap - box.y0 if up else box.y1 - (min(b.y0 for b in hit) - gap)
-            dx, dy = artist.xyann
-            artist.xyann = (dx, dy + (shift if up else -shift) * 72 / fig.dpi)
-
-
 SHAPE_KEYS = ("peak-skew", "peak-foot-left")  # items 8 and 9: peaks with one long side
 
 
@@ -194,9 +179,8 @@ def warn(settings, cfg):
     if not shapes or not count.get("on") or count["count"][1] < 4:
         return []
     return [f"{' and '.join(shapes)} with up to {count['count'][1]} events per curve (event-number): each peak is "
-            "placed with its longer side on both, for its mirror on the return line, so peaks come out narrower and "
-            "plots slower (measured with 5 events and items 6, 8 and 9: peaks 22 % narrower, 0.27 to 0.52 s a plot "
-            "on average, at most 2.6 s; with all 75 mutators at most 12 s)"]
+            "placed with its longer side on both, for its mirror on the return line. This may narrow the available "
+            "width interval or prevent the minimum widths from fitting"]
 
 
 def apply(scene, m):
@@ -238,13 +222,14 @@ def apply(scene, m):
                 for line, other in ((c, b), (b, c)):
                     if line.direction_marks:
                         continue
-                    artist, up = place_word(scene, fig, axes[line.axes_name], line, other, line.direction)
+                    artist, _ = place_word(scene, fig, axes[line.axes_name], line, other, line.direction)
                     register_direction_mark(scene, line, artist)
-                    placed.append((artist, up))
+                    placed.append((line, artist))
                     m.record("mark", "word", into=line)
-        scene.on("draw_final", lambda scene, fig, axes: keep_apart(fig, placed))
+        scene.on("draw_final", lambda scene, fig, axes: fit_words(scene, fig, placed, WORD_GAP_PT, SLIDE))
 
     scene.on("event_drawn", reserve_mirror)
+    scene.rules.set("return-loop", "mirror_shift", delta)
     scene.on("events_placed", add)
     scene.on("curve_prepared", prepared)
     # Mark after the lines and labels exist; earlier direction marks are kept per line.

@@ -41,6 +41,10 @@ class Mutator:
     _stream_id: int | None = field(default=None, repr=False, kw_only=True)  # fixed entropy, independent of item order
 
     def __post_init__(self):
+        if not isinstance(self.number, int) or isinstance(self.number, bool):
+            raise ValueError(f"mutator {self.key}: expected an integer item number")
+        if self.order is not None and (type(self.order) not in (int, float) or self.order != self.order):
+            raise ValueError(f"mutator {self.key}: order must be a number other than NaN")
         if self.stage not in STAGES:
             raise ValueError(f"mutator {self.key}: unknown stage {self.stage!r}, expected one of {STAGES}")
         if self.image_step is not None and (self.stage != "image" or self.image_step not in IMAGE_STEPS):
@@ -52,6 +56,7 @@ class Mutator:
 
     @property
     def run_order(self):
+        """The chain's sorting key. Unique item numbers break every tie, including infinite priorities."""
         step = IMAGE_STEPS.index(self.image_step) if self.image_step is not None else len(IMAGE_STEPS)
         return (STAGES.index(self.stage), step, self.number if self.order is None else self.order, self.number)
 

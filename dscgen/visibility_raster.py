@@ -1,0 +1,277 @@
+"""Evidence from the saved image, with the layout and image-stage draws held fixed."""
+import io
+from copy import copy, deepcopy
+from dataclasses import dataclass
+
+import matplotlib as mpl
+import numpy as np
+from matplotlib.backends.backend_agg import RendererAgg
+from PIL import Image, ImageChops
+
+from .mutator import MutatorRun
+from .scene import PlotFailed
+
+
+def _render(root, handle, hide):
+    # The figure is closed after saving, but the original artists survive on their handles.
+    buf = io.BytesIO()
+    visible = handle.get_visible()
+    try:
+        if hide:
+            handle.set_visible(False)
+        with mpl.rc_context(root.spec.rc):
+            handle.figure.savefig(buf, dpi=root.spec.dpi, format="png")
+    finally:
+        handle.set_visible(visible)  # two-color needs the original visible handles
+    return buf.getvalue()
+
+
+def _replay(root, png):
+    """Repeat the production image stage on copies. Never advance the scene's random streams."""
+    from .labels import _plain
+    from .pipeline import _stage
+
+    if not any(r.applied and r.mutator.stage == "image" for r in root.runs.values()):
+        return png
+    panels = [copy(s) for s in root.panels]
+    for s in panels:
+        s.panels, s.points, s.extra = panels, s.points.copy(), s.extra.copy()
+        s.rules = deepcopy(s.rules)  # discard rule writes and range restrictions from the replay
+    test = panels[0]
+    test.png = png
+    test.runs = {k: MutatorRun(r.mutator, r.settings, r.seed) for k, r in root.runs.items()
+                 if r.mutator.stage == "image"}
+    try:
+        _stage(test, "image")
+    finally:
+        panels.clear()  # release temporary images immediately, even in a many-branch figure
+    for key, run in test.runs.items():
+        src = root.runs[key]
+        if (run.applied != src.applied or _plain(run.values) != _plain(src.values)
+                or _plain(run.rng.bit_generator.state) != _plain(src.rng.bit_generator.state)):
+            return None
+    if test.image.size != root.image.size or not np.array_equal(test.image.xy, root.image.xy):
+        return None
+    return test.output
+
+
+def _rgb(data):
+    with Image.open(io.BytesIO(data)) as im:
+        if "A" in im.getbands() and im.getchannel("A").getextrema() != (255, 255):
+            # A transparent background needs the viewer's compositing rule.
+            return None
+        return im.convert("RGB")
+
+
+def _affine(scene):
+    """All image geometry is affine. Use the actual before/after panel corners, including crops."""
+    names = scene.points["names"]
+    at = [names.index((k,)) for k in ("box_tl", "box_tr", "box_bl")]
+    source = scene.points["xy"][at]
+    first = scene.points.get("span", (0,))[0]
+    dest = scene.image.xy[np.array(at) + first]
+    return np.linalg.solve(np.column_stack((source, np.ones(3))), dest)
+
+
+def _path(root, handle, matrix):
+    """The actual noisy, broken or dashed stroke, clipped by its axes, projected to the final pixel grid."""
+    w, h = root.geometry["size"]
+    renderer = RendererAgg(w, h, root.spec.dpi)
+    handle.draw(renderer)
+    y, x = np.nonzero(np.asarray(renderer.buffer_rgba())[..., 3])
+    p = np.column_stack((x + .5, y + .5, np.ones(len(x)))) @ matrix
+    W, H = root.image.size
+    x, y = np.floor(p).astype(int).T
+    inside = (x >= 0) & (x < W) & (y >= 0) & (y < H)
+    return np.unique(y[inside] * W + x[inside])
+
+
+def _sampling_scale(root):
+    """Independent samples per output pixel. Resolution is the last stage that changes geometry."""
+    dpi = root.runs.get("dpi")
+    if dpi is None or not dpi.applied or dpi.values["size"][0] != "restored":
+        return np.ones(2)
+    factor = dpi.values["factor"][0]
+    return np.array([max(1, round(n / factor)) / n for n in root.image.size])
+
+
+def _temperatures(scene, line, indices):
+    """Pixel centres in °C, and pixel-wide bins along the panel's own temperature axis."""
+    names = scene.points["names"]
+    axis = () if line.axes_name == "main" else (line.axes_name,)
+    first = scene.points.get("span", (0,))[0]
+    tl, tr, bl = [scene.image.xy[first + names.index((k,) + axis)] for k in ("box_tl", "box_tr", "box_bl")]
+    y, x = np.divmod(indices, scene.image.size[0])
+    # The inverse basis also handles a nonuniform stretch after a rotation.
+    u = np.column_stack((x + .5 - tl[0], y + .5 - tl[1])) @ np.linalg.inv([tr - tl, bl - tl])[:, 0]
+    lo, hi = line.handle.axes.get_xlim()
+    t = lo - scene.units.x(0.) + (hi - lo) * u
+    span = np.linalg.norm((tr - tl) * _sampling_scale(scene.panels[0]))
+    return t, np.floor(u * span).astype(int), span / abs(hi - lo)
+
+
+def _missing(root, line, matrix):
+    """Temperature intervals lost before stroke rasterization or at the page edges.
+
+    The noisy samples precede the line-breaks cut. Between samples the plotted path and all the
+    coordinate maps are linear, so a sign change gives the exact intersection with a frame edge.
+    """
+    t = line.T
+    gaps = list((line.parent or line).info.get("line-breaks", {}).get("gaps_C", [[]])[0])
+    gaps.extend([(-np.inf, t[0]), (t[-1], np.inf)])
+    ax = line.handle.axes
+    xy = ax.transData.transform(np.column_stack((line.x, line.y)))
+    lower, upper = ax.bbox.get_points()
+    margins = [xy - lower, upper - xy]
+    xy[:, 1] = root.geometry["size"][1] - xy[:, 1]
+    final = xy @ matrix[:2] + matrix[2]
+    for edges in (*margins, final, root.image.size - final):
+        for distance in edges.T:
+            outside = distance < 0
+            if not outside.any():
+                continue
+            i = np.flatnonzero(outside[:-1] != outside[1:])
+            crossings = t[i] + (t[i + 1] - t[i]) * distance[i] / (distance[i] - distance[i + 1])
+            cuts = ([t[0]] if outside[0] else []) + list(crossings) + ([t[-1]] if outside[-1] else [])
+            gaps.extend(zip(cuts[::2], cuts[1::2]))
+    return gaps
+
+
+def _text_present(artist, root, matrix, image, renderer, original):
+    """Check that each separated group of strokes survives in the text box. This is not OCR."""
+    if not artist.get_visible() or not artist.get_text().strip():
+        return False
+    corners = artist.get_window_extent(renderer).corners()
+    corners[:, 1] = root.geometry["size"][1] - corners[:, 1]
+    points = np.column_stack((corners, np.ones(4))) @ matrix
+    lower, upper = np.floor(points.min(axis=0)).astype(int), np.ceil(points.max(axis=0)).astype(int)
+    if np.any(lower < 0) or np.any(upper > image.size) or np.any(upper <= lower):
+        return False
+    # A restored character box narrower than one independent sample per character or line
+    # cannot establish that the label survived. Ink from interpolation is not such evidence.
+    width, height = np.linalg.norm((points[[2, 1]] - points[0]) * _sampling_scale(root), axis=1)
+    if artist.get_rotation() % 180 == 90:
+        width, height = height, width
+    lines = artist.get_text().splitlines()
+    if width < max(len(s.replace(" ", "")) for s in lines) or height < len(lines):
+        return False
+    if original is image:
+        return any(a != b for a, b in image.crop((*lower, *upper)).getextrema())
+    # Sample the final text in its original orientation, even on a turned or stretched page.
+    start = np.floor(corners.min(axis=0)).astype(int)
+    stop = np.ceil(corners.max(axis=0)).astype(int)
+    local = matrix.copy()
+    local[2] += start @ matrix[:2]
+    area = image.transform(tuple(stop - start), Image.AFFINE, tuple(local.T.ravel()))
+    across = 1 if artist.get_rotation() % 180 == 90 else 0
+
+    def occupied(crop):
+        return np.any(np.ptp(np.asarray(crop), axis=across) != 0, axis=1)
+
+    expected = occupied(original.crop((*start, *stop)))
+    seen = occupied(area)
+    edges = np.flatnonzero(np.diff(np.r_[False, expected, False])).reshape(-1, 2)
+    return bool(len(edges)) and all(seen[a:b].any() for a, b in edges)
+
+
+def _scale(axis, unit, present, label):
+    """Two distinct visible ticks are needed to infer an affine scale and its offset."""
+    lo, hi = sorted(axis.get_view_interval())
+    ticks = [a for k in axis.majorTicks if lo <= k.get_loc() <= hi
+             for a in (k.label1, k.label2) if present(a)]
+    if not axis.get_visible() or len({a.get_text() for a in ticks}) < 2:
+        return "missing_tick_labels"
+    if axis.offsetText.get_text() and not present(axis.offsetText):
+        return "missing_offset"
+    if not any(unit.casefold() in a.get_text().casefold() for a in ticks + [label] if present(a)):
+        return "missing_unit"
+    return ""
+
+
+def _calibration(scene, line, matrix, image):
+    root, ax = scene.panels[0], line.handle.axes
+    renderer = RendererAgg(1, 1, root.spec.dpi)
+    original = image if root.png == root.output else _rgb(root.png)
+    if original is None:
+        return "uncertain_digits", "uncertain_digits", ""
+    checked = {}
+
+    def present(artist):
+        if artist not in checked:
+            checked[artist] = _text_present(artist, root, matrix, image, renderer, original)
+        return checked[artist]
+
+    # Strips and right scales use their own y ticks but share the main temperature axis and title.
+    main = next((a for a in ax.get_shared_x_axes().get_siblings(ax)
+                 if a.xaxis.get_visible() and a in ax.figure.axes), ax)
+    ylabel = main.yaxis.label if line.axes_name.startswith("strip ") else ax.yaxis.label
+    right = scene.runs.get("right-scale")
+    right_strips = right.values.get("strip_axes", [[]])[0] if right else []
+    if line.axes_name in right_strips:
+        # All right strips share the label of the first curve selected by item 35.
+        ylabel = scene.curves[right.values["curves"][0][0]].handle.axes.yaxis.label
+    x = _scale(main.xaxis, scene.units.x_unit, present, main.xaxis.label)
+    y = _scale(ax.yaxis, scene.units.y_unit, present, ylabel)
+    return x, y, main.title.get_text() if present(main.title) else ""
+
+
+@dataclass
+class Stroke:
+    t: np.ndarray                # temperature for each projected stroke pixel
+    columns: np.ndarray          # pixel-wide bins along the temperature axis
+    hit: np.ndarray              # decoded output changed at that stroke pixel
+    changed_t: np.ndarray        # all differences, including resampling/JPEG spread
+    calibration: tuple
+    pixels_per_C: float
+    missing: list                # intervals omitted from the stroke, not part of the expected pixel set
+
+
+def _measure(scene, line):
+    root, handle = scene.panels[0], line.handle
+    if handle is None or not handle.get_visible():
+        return None
+    if not hasattr(root, "_visibility_repeated"):
+        png = _render(root, handle, hide=False)
+        root._visibility_repeated = png == root.png and _replay(root, png) == root.output
+    if not root._visibility_repeated:
+        return None
+    hidden = _replay(root, _render(root, handle, hide=True))
+    if hidden is None:
+        return None
+    actual, other = _rgb(root.output), _rgb(hidden)
+    if actual is None or other is None or actual.size != other.size:
+        return None
+    diff = ImageChops.difference(actual, other)
+    changed = np.flatnonzero(np.asarray(diff.convert("L", (1, 1, 1, 0))))
+    del diff, other
+    matrix = _affine(scene)
+    fig, dpi = handle.figure, handle.figure.dpi
+    try:
+        with mpl.rc_context(root.spec.rc):
+            # Label positions mix axes fractions and display pixels from the last save.
+            fig.set_dpi(root.spec.dpi)
+            path = _path(root, handle, matrix)
+            missing = _missing(root, line, matrix)
+            calibration = _calibration(scene, line, matrix, actual)
+    finally:
+        fig.set_dpi(dpi)
+    t, columns, pixels_per_C = _temperatures(scene, line, path)
+    changed_t, _, _ = _temperatures(scene, line, changed)
+    return Stroke(t, columns, np.isin(path, changed), changed_t, calibration, pixels_per_C, missing)
+
+
+def stroke(scene, line):
+    """One comparison per branch, independent of event count. Only sparse evidence is kept."""
+    if not hasattr(line, "_visibility_stroke"):
+        try:
+            line._visibility_stroke = _measure(scene, line)
+        except (PlotFailed, np.linalg.LinAlgError):
+            line._visibility_stroke = None
+    return line._visibility_stroke
+
+
+def uniform(root):
+    if not hasattr(root, "_visibility_uniform"):
+        image = _rgb(root.output)
+        root._visibility_uniform = image is not None and all(a == b for a, b in image.getextrema())
+    return root._visibility_uniform

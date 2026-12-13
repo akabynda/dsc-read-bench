@@ -7,6 +7,7 @@ from PIL import ImageDraw, ImageFont
 
 from ..mutator import Mutator
 from ..params import Choice, IntRange
+from ..scene import PlotFailed
 
 SENTENCES = (
     "The specimens were cut from the same sheet and conditioned at room temperature for two days before the runs.",
@@ -24,6 +25,7 @@ SENTENCES = (
 )
 COLUMN_SHARE = 0.33  # width of a text column beside the picture, in shares of the picture's width
 SIDES = ("left", "right", "top", "bottom")
+MIN_SIZE = 8  # pixels
 
 
 def running_text(start):
@@ -38,9 +40,13 @@ def wrap(words, font, width, n, more):
         while True:
             if not words:
                 words.extend(more)
-            if line and font.getlength(line + " " + words[0]) > width:
+            candidate = f"{line} {words[0]}" if line else words[0]
+            if font.getlength(candidate) > width or font.getbbox(candidate)[2] > width:
+                if not line:
+                    raise PlotFailed(f"page text: {words[0]!r} does not fit {width} px at {font.size} px")
                 break
-            line = (line + " " + words.pop(0)).strip()  # a first word wider than the line is taken: the edge cuts it
+            line = candidate
+            words.pop(0)
         lines.append(line)
     return lines
 
@@ -58,30 +64,41 @@ def long_lines(words, font, width, n, more):
     return lines
 
 
+def typeset(more, widths, n, size, cut):
+    """Try the requested lines in reading order, resetting the word stream on each smaller whole-text trial."""
+    path = font_manager.findfont("DejaVu Serif")
+    fit = long_lines if cut else wrap
+    for pixels in range(size, MIN_SIZE - 1, -1):
+        font = ImageFont.truetype(path, pixels)
+        words = list(more)
+        try:
+            return font, [fit(words, font, width, n, more) for width in widths]
+        except PlotFailed:
+            if pixels == MIN_SIZE:
+                raise
+
+
 def apply(scene, m):
     count, n, cut = m.draw("sides"), m.draw("lines"), m.draw("cut") == "cut"
     chosen = [SIDES[i] for i in sorted(m.rng.choice(4, count, replace=False))]
     m.record("edges", chosen)
     w0, h0 = scene.image.size
-    size = max(8, round(0.03 * h0))
-    font = ImageFont.truetype(font_manager.findfont("DejaVu Serif"), size)
-    step, pad = round(1.25 * size), round(0.5 * size)
     more = running_text(int(m.rng.integers(len(SENTENCES)))).split()
-    words = list(more)
-    fit = long_lines if cut else wrap
     col, gap = round(COLUMN_SHARE * w0), round(0.02 * w0)
-    for side in ("left", "right", "top", "bottom"):  # columns first, then strips across the widened picture
-        if side not in chosen:
-            continue
+    full = w0 + col * sum(side in ("left", "right") for side in chosen)
+    widths = [(col if side in ("left", "right") else full) - 2 * gap for side in chosen]
+    font, blocks = typeset(more, widths, n, max(MIN_SIZE, round(0.03 * h0)), cut)
+    size = font.size
+    m.record("font_size", size)
+    step, pad = round(1.25 * size), round(0.5 * size)
+    for side, lines in zip(chosen, blocks):  # columns first, then strips across the widened picture
         w, h = scene.image.size
         if side in ("left", "right"):
-            lines = fit(words, font, col - 2 * gap, n, more)
             height = pad + (len(lines) - 1) * step + max(font.getbbox(line)[3] for line in lines) + pad
             scene.image.pad(left=col if side == "left" else 0, right=col if side == "right" else 0,
                             bottom=max(0, height - h))
             left, top = (0 if side == "left" else w), 0
         else:
-            lines = fit(words, font, w - 2 * gap, n, more)
             scene.image.pad(top=len(lines) * step + size if side == "top" else 0,
                             bottom=len(lines) * step + size if side == "bottom" else 0)
             left, top = 0, (0 if side == "top" else h)

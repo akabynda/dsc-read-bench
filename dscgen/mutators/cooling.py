@@ -9,13 +9,11 @@ marked by the word at its start, normally above the line under it, fitted inside
 already has a direction mark. Curves with
 branches are left to the item that makes the loop, which marks both lines."""
 import numpy as np
-from matplotlib.transforms import ScaledTranslation
 
-from ..marks import _under_word, mark_direction, register_direction_mark
+from ..direction_layout import fit_words
+from ..marks import mark_direction, register_direction_mark
 from ..mutator import Mutator
 from ..params import Choice
-from ..scene import PlotFailed
-from ..texts import text_box
 
 DIRECTIONS = ("heating", "cooling")
 SCOPES = ("one for all", "per curve")
@@ -87,58 +85,6 @@ def mark_word(fig, ax, c):
     return word
 
 
-def fit_words(fig, words):
-    """Keep valid start words unchanged; fit overflowing words above or below their line in the final frame.
-    A word may move inward by one word-width to clear a legend, but never changes the curve or axes limits."""
-    renderer = fig.canvas.get_renderer()
-    gap = 6 * fig.dpi / 72
-    for c, word in words:
-        ax = word.axes
-        frame = ax.get_window_extent(renderer)
-        box = text_box(word, renderer)
-        path = c.handle.get_transform().transform_path(c.handle.get_path())
-        stroke = c.handle.get_linewidth() * fig.dpi / 144
-
-        def fits(b):
-            return frame.x0 <= b.x0 and b.x1 <= frame.x1 and frame.y0 <= b.y0 and b.y1 <= frame.y1
-
-        if fits(box) and not path.intersects_bbox(box.padded(stroke), filled=False):
-            continue
-        transform = word.get_transform()
-        inward = 1 if ax.transData.transform((c.x[-1], 0))[0] > ax.transData.transform((c.x[0], 0))[0] else -1
-        if c.direction == "cooling":
-            inward = -inward
-        legend = ax.get_legend()
-        obstacles = [legend.get_window_extent(renderer)] if legend is not None and legend.get_visible() else []
-        obstacles += [text_box(other, renderer) for _, other in words if other is not word and other.axes is ax]
-        paths = [(line.get_transform().transform_path(line.get_path()), line.get_linewidth() * fig.dpi / 144)
-                 for line in ax.lines if line.get_visible()]
-        placed = False
-        for slide in np.linspace(0, box.width, 9):
-            dx = float(np.clip(inward * slide, frame.x0 - box.x0, frame.x1 - box.x1))
-            under = _under_word(path, box.x0 + dx - stroke, box.x1 + dx + stroke)
-            if not under.size:
-                continue
-            shifts = [under.max() + gap + stroke - box.y0, under.min() - gap - stroke - box.y1]
-            # A legend can cover the start: also try just beyond its vertical edges.
-            if legend is not None and legend.get_visible():
-                bounds = legend.get_window_extent(renderer)
-                shifts += [bounds.y0 - gap - box.y1, bounds.y1 + gap - box.y0]
-            for dy in shifts:
-                candidate = box.translated(dx, dy)
-                if not fits(candidate) or any(candidate.overlaps(b) for b in obstacles):
-                    continue
-                if any(p.intersects_bbox(candidate.padded(s), filled=False) for p, s in paths):
-                    continue
-                word.set_transform(transform + ScaledTranslation(dx / fig.dpi, dy / fig.dpi, fig.dpi_scale_trans))
-                placed = True
-                break
-            if placed:
-                break
-        if not placed:
-            raise PlotFailed("a cooling direction word cannot fit near its line's start inside the final frame")
-
-
 def apply(scene, m):
     if m.draw("scope") == "one for all":
         direction = m.draw("direction")
@@ -157,11 +103,11 @@ def apply(scene, m):
                     word = register_direction_mark(scene, c, mark_word(fig, axes[c.axes_name], c))
                     words.append((c, word))
                     m.record("mark", "word", into=c)
+        scene.on("draw_final", lambda scene, fig, axes: fit_words(scene, fig, words, gap_pt=6))
 
     scene.on("event_drawn", to_cooling)
     scene.on("events_placed", rename_peaks)
     scene.on("draw_labels", mark)
-    scene.on("draw_final", lambda scene, fig, axes: fit_words(fig, words))
 
 
 MUTATOR = Mutator(

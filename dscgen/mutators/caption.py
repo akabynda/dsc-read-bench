@@ -4,6 +4,7 @@ type under the picture, left aligned, on a white band, so recorded points keep t
 from matplotlib import font_manager
 from PIL import ImageDraw, ImageFont
 
+from ..feasible import bounded, draw_from
 from ..mutator import Mutator
 from ..params import Choice, IntRange, Words
 from ..scene import PlotFailed
@@ -43,15 +44,53 @@ def fill(template, number, substances):
     return text
 
 
-def apply(scene, m):
-    template, number = m.draw("template"), m.draw("number")
+def nonspace_count(text):
+    return sum(map(len, text.split()))
+
+
+def caption_text(scene, m):
+    """Reserve enough nonspace characters for the minimum number of lines, including distinct words if possible."""
     words = scene.cfg.words["substances"]
+    minimum = m.settings["lines"][0]
+    longest = sorted(words, key=nonspace_count, reverse=True)
+
+    def capacity(template, number):
+        n = template.count("{substance}")
+        return nonspace_count(fill(template, number, longest[:n] if n <= len(words) else words * n))
+
+    templates = [t for t in m.settings["template"] if capacity(t, m.settings["number"][1]) >= minimum]
+    if not templates:
+        raise PlotFailed(f"caption: {minimum} lines need more nonspace characters than any configured caption has")
+    template = draw_from(m, "template", templates)
     count = template.count("{substance}")
-    substances = (Words().draw(m.rng, words, count) if count <= len(words)
-                  else [words[i] for i in m.rng.choice(len(words), count, replace=True)])
-    n_lines = m.draw("lines")
+    number = bounded(scene, m, "number", lambda n: capacity(template, n) >= minimum,
+                     "Keep enough nonspace characters for the minimum number of lines", lower=True)
+    if count > len(words):
+        substances = [words[i] for i in m.rng.choice(len(words), count, replace=True)]
+    elif nonspace_count(fill(template, number, longest[-count:])) >= minimum:
+        substances = Words().draw(m.rng, words, count)
+    else:
+        substances = []
+        for _ in range(count):
+            options = []
+            for word in words:
+                if word in substances:
+                    continue
+                chosen = [*substances, word]
+                rest = [w for w in longest[:count] if w not in chosen]
+                if nonspace_count(fill(template, number, [*chosen, *rest][:count])) >= minimum:
+                    options.append(word)
+            substances.extend(Words().draw(m.rng, options))
     m.record("substances", substances)
-    lines = break_lines(fill(template, number, substances), n_lines)
+    return fill(template, number, substances)
+
+
+def apply(scene, m):
+    text = caption_text(scene, m)
+    limits = scene.rules.constrain("caption", "lines", m.settings["lines"], (1, nonspace_count(text)),
+                                   "Each line needs at least one of the caption's nonspace characters")
+    n_lines = draw_from(m, "lines", limits)
+    lines = break_lines(text, n_lines)
     w, h = scene.image.size
     size = max(8, round(0.03 * h))
     font_path = font_manager.findfont("DejaVu Serif")

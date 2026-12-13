@@ -51,7 +51,7 @@ def after_placement(scene, change):
         name = rule(scene)
         change(scene)
         return name
-    scene.rules.place_vertically = placed
+    scene.rules.set("y-offset", "place_vertically", placed)
 
 
 def apply(scene, m):

@@ -3,8 +3,8 @@ registered text inside the axes (scene.texts, every group); α is the box's opac
 the text's centre, at its place after the final layout, lies in the box of an axes of the plot (insets and right axes
 included); texts outside the frame (axis labels, tick numbers, the title) get none. A text's box is its own extent
 (pad 0), so the boxes are what the core's covered flags count; a text that already has a frame keeps its edge and takes
-the white face. The legend's frame takes a white face and the density as its alpha, as
-matplotlib's framealpha does. It is one look for every panel of a figure (shared). The boxes are put in after the
+the white face. The legend uses matplotlib's framealpha unless item 73 controls the edge, in which case only the
+white face takes the density. It is one look for every panel of a figure (shared). The boxes are put in after the
 layout, once every other text is placed."""
 from matplotlib.text import Text
 
@@ -44,8 +44,15 @@ def back(scene, fig, density):
         legend = a.get_legend()
         if legend is not None:
             frame = legend.get_frame()
-            frame.set_facecolor("white")
-            frame.set_alpha(density)
+            if "legend-frame" in scene.applied_keys:
+                if not frame.get_visible():  # item 73's "none" hides both the edge and the face
+                    frame.set_edgecolor("none")
+                    frame.set_visible(True)
+                frame.set_alpha(None)
+                frame.set_facecolor((1, 1, 1, density))
+            else:
+                frame.set_facecolor("white")
+                frame.set_alpha(density)
     for t in inside_texts(scene, fig):
         patch = t.get_bbox_patch()
         if patch is None:

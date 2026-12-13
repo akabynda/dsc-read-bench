@@ -1,10 +1,12 @@
 """Curve names, legend lookup and title space beside a list of names."""
 from matplotlib import rcParams
+from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.font_manager import FontProperties
 from matplotlib.text import Text
 
 from . import streams
 from .draw import WRAP_WIDTH, wrap_title
+from .scene import PlotFailed
 from .stages import NAME_FORMATS, curve_names
 
 
@@ -56,6 +58,38 @@ def fit_title(scene, fig, ax, reserved):
         return title.get_window_extent(renderer).width
 
     title.set_text(wrap_title(spec.title.text(spec.numbers), width_of, width))
+    scene.title_text = title.get_text()
+
+
+def fit_final_title(scene, fig, dpi):
+    """Keep the saved title in its panel column. Rewrap within the allocated rows before shifting the centre."""
+    ax = scene.axes["main"]
+    title = ax.title
+    if not title.get_text():
+        return
+    renderer = RendererAgg(1, 1, dpi)
+    scale = dpi / fig.dpi
+    lo, hi = (v * scale for v in cell(scene, fig))
+    hi = min(hi, int(fig.bbox.width * scale))
+    box = title.get_window_extent(renderer, dpi=dpi)
+    if lo <= box.x0 and box.x1 <= hi:
+        return
+    original = title.get_text()
+    centre = (box.x0 + box.x1) / 2
+    if scene.spec.title is not None and scene.spec.title.wrap and original == scene.title_text:
+        def width_of(text):
+            title.set_text(text)
+            return title.get_window_extent(renderer, dpi=dpi).width
+
+        width = 2 * min(centre - lo, hi - centre) - width_of(",")
+        wrapped = wrap_title(scene.spec.title.text(scene.spec.numbers), width_of, width)
+        title.set_text(wrapped if wrapped.count("\n") <= original.count("\n") else original)
+        box = title.get_window_extent(renderer, dpi=dpi)
+    if box.width > hi - lo:
+        raise PlotFailed(f"panel {scene.panel}: the title does not fit its column at {dpi} dpi")
+    shift = max(lo - box.x0, min(0, hi - box.x1))
+    if shift:
+        title.set_x(title.get_position()[0] + shift / (ax.bbox.width * scale))
     scene.title_text = title.get_text()
 
 

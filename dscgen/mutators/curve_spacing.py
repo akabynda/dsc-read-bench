@@ -50,13 +50,17 @@ def place(scene, m, anchor, order, s):
 def apply(scene, m):
     n = len(scene.curves)
     if n < 2:  # a rule for several curves
+        scene.info["curve-spacing"] = "requires at least two curves"
         return
     anchor = m.draw("anchor")
     order = [int(i) for i in m.rng.permutation(n)]  # curve indices from the bottom up
     m.record("order", order)
     scope = m.draw("scope")
     s = [m.draw("distance")] * (n - 1) if scope == "one for all" else [m.draw("distance") for _ in range(n - 1)]
-    scene.rules.place_vertically = lambda scene: place(scene, m, anchor, order, s)
+
+    def space_curves(scene):
+        return place(scene, m, anchor, order, s)
+    scene.rules.set("curve-spacing", "place_vertically", space_curves)
 
 
 MUTATOR = Mutator(

@@ -9,9 +9,8 @@ so they follow them as the layout moves them, and are in the layout's room."""
 from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
-from ..texts import text_in_corner
+from ..texts import PANEL_LETTERS as LETTERS, text_in_corner
 
-LETTERS = "abcdefghijklmnopqrstuvwxyz"
 FORMS = ("a", "(a)", "a)", "A")
 PLACES = ("inside upper left", "outside upper left", "under the plot")
 FONT = {"fontsize": 12, "fontweight": "bold"}  # as in the pictures (panel-letter_1.png, panel-letter_2.png)

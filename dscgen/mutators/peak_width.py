@@ -9,18 +9,12 @@ from .. import stages
 from .._bench import generator
 from ..mutator import Mutator
 from ..params import FloatRange
-from ..shapes import foot_reach as lone_reach
+from ..shapes import bow_factor, foot_reach as lone_reach
 
-BOW_WIDTH_K = 10  # generator.draw_params: the bow drawn with a peak wider than this is scaled by (10 K / width)²
 ROOM = 1 - 2 * stages.MARGIN_K / generator.WINDOW_K  # the window's share between the 5 K margins
 # The widest Gaussian peak, as a share of the window, whose reach at the 2 % level (both sides: width · √(ln 50 / ln 2))
 # fits between the margins: 0.379. Skewed peaks reach further and fit only narrower.
 WIDEST = ROOM / math.sqrt(math.log(1 / stages.REACH) / math.log(2))
-
-
-def bow_factor(width_K):
-    """generator.draw_params' factor of the bow drawn with a peak of this width at half height."""
-    return min(1, (BOW_WIDTH_K / width_K) ** 2)
 
 
 def apply(scene, m):
@@ -30,7 +24,7 @@ def apply(scene, m):
         width = m.draw("width", into=ev) * generator.WINDOW_K
         ev.p["bow"] *= bow_factor(width) / bow_factor(ev.p["width_K"])
         ev.p["width_K"] = width  # the generator's peak and its reach read the width from p
-        scene.rules.place_lone_event = True
+        scene.rules.set("peak-width", "place_lone_event", True)
     scene.on("event_drawn", drawn)
 
 
@@ -52,7 +46,7 @@ def warn(settings, cfg):
                 "one only narrower), so plots with such peaks are skipped"]
     if b > limit:
         return [f"width B = {b:g}: {what} wider than {limit:.3f} of the window does not fit it even alone, so such "
-                "draws are drawn again and the kept widths lean to the narrow end"]
+                "draws use a narrower interval if a width within the configured range fits"]
     return []
 
 

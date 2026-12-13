@@ -4,12 +4,12 @@ Mutators read and change these objects. Any attribute may be replaced, including
 (for example `ev.reach = ...`), and callbacks may be registered at named points with `scene.on(point, fn)`.
 """
 from dataclasses import dataclass, field
-from types import SimpleNamespace
 
 import numpy as np
 
 from . import shapes
 from ._bench import generator
+from .rules import Rules
 
 # Named points where callbacks run: stage, and the arguments after the scene.
 HOOKS = {
@@ -92,7 +92,8 @@ class Event:
         self._reach_wrappers = 0  # and the number of wrappers there were when it was set
         self.wrappers = []      # f(T, y, event) -> y, applied to the profile in order
         self.truth = None       # right answers, set at the curve stage
-        self.plot_points = {}   # "peak", "onset", "tg" -> (x, y) in plot units, set when drawing
+        self.boundary_C = {}    # "start", "end" in recording order, including temperatures outside the recorded grid
+        self.plot_points = {}   # applicable event points on the recorded grid -> (x, y) in plot units
         self.rng = None         # stream its params are drawn again from, if they must be
         self.extra = {}         # values of label columns that mutators declare
         self.info = {}          # values for the per-plot record only
@@ -317,7 +318,7 @@ class Scene:
         self.n_curves = 1
         self.window = Window()
         self.curves = []
-        self.rules = SimpleNamespace()  # core defaults that mutators may change; set by each stage
+        self.rules = Rules()            # core defaults, replacements and per-draw restrictions
         self.layout = {}                # what the layout stage chose for plots with several curves
         self.units = None
         self.spec = None                # draw.DrawSpec
@@ -332,7 +333,9 @@ class Scene:
         self.points = None              # {"names": [...], "xy": (N, 2) pixels} recorded after saving
         self.image = None               # image.ImageState
         self.output = None              # bytes of the output file
+        self._labels = None             # per-figure export cache, populated only after the image stage
         self.runs = {}                  # key -> MutatorRun
+        self.applied_keys = []          # actual apply calls on this panel, in execution order
         self.extra = {}                 # values of label columns that mutators declare, the same on every row
         self.info = {}                  # values for the per-plot record only
         self.base_rng = None

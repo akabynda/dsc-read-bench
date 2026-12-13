@@ -2,7 +2,7 @@
 ΔH of the event), for example "35.1 J/g". The axes' margins widen to make room for the texts, as in the item's
 pictures (a right axis: its y limits); a plot where one still leaves the frame of its axes after the final layout
 raises PlotFailed."""
-from ..event_texts import check_inside, chosen_events, make_room, warn
+from ..event_texts import chosen_events, fit_labels, warn
 from ..mutator import Mutator
 from ..params import Choice, IntRange
 from ..texts import text_beside_event
@@ -21,12 +21,8 @@ def apply(scene, m):
             text = f"{scene.number(ev.truth['dH'], decimals)} J/g"
             placed.append(text_beside_event(scene, c, ev, text, rotation=rotation))
             m.record("text", text, into=ev)
-        make_room(scene, scene.texts.artists("event texts"))
+        fit_labels(scene, placed)
     scene.on("draw_curves", place)
-    # registered from draw_labels, the check runs after the draw_final hooks registered before the drawing (item 83
-    # moves texts out to its arrows' far ends there)
-    scene.on("draw_labels", lambda scene, fig, axes: scene.on(
-        "draw_final", lambda scene, fig, axes: check_inside(fig, placed, "a text of item 80")))
 
 
 MUTATOR = Mutator(

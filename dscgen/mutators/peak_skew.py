@@ -40,7 +40,7 @@ def apply(scene, m):
             return old(c + np.where(T <= c, before, after) * (T - c), e)
 
         ev.wrap_shape(new_shape, lambda lr: (lr[0] / factors()[0], lr[1] / factors()[1]))
-        scene.rules.place_lone_event = True  # a stretched slope may reach past the window's edge
+        scene.rules.set("peak-skew", "place_lone_event", True)  # a slope may reach past the window's edge
     scene.on("event_drawn", drawn)
 
 

@@ -44,7 +44,7 @@ def apply(scene, m):
             m.draw(name, into=ev)
         step, step_reach = ev.shape, ev.reach
         ev.reach = lambda span, level: reach_with_bell(ev, step, step_reach, level, span)  # placement counts the bell
-        scene.rules.place_lone_event = True
+        scene.rules.set(KEY, "place_lone_event", True)
     scene.on("event_drawn", drawn)
     scene.on("curve_prepared", add_bells)
 

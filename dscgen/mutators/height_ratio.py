@@ -7,7 +7,7 @@ from ..stages import LIFT_RATIO
 
 
 def apply(scene, m):
-    scene.rules.lift_ratio = m.draw("ratio")
+    scene.rules.set("height-ratio", "lift_ratio", m.draw("ratio"))
 
 
 MUTATOR = Mutator(

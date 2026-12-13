@@ -1,14 +1,16 @@
 """Item 72, legend-place: with a legend (a lone curve's too, named first in one of the core's formats, as item 67 names
 it, unless another item has), the legend stands inside the frame at a random place (its lower left corner at shares
 u, v of the room the frame leaves, set again after tight_layout so it stays whole inside), right of the frame (the
-title then wrapped again to fit beside it), or under the x axis and its label in as many columns as fit the figure,
+title then wrapped again to fit beside it), or under the x axis and its label in as many columns as fit the panel,
 counted at the names' font size, the heading's width included. The corner it took in the core's rule is given back;
 inside, the corner nearest to it is marked taken for other corner texts. A legend or title right of the frame that
 still leaves the figure fails the plot (PlotFailed)."""
 from ..names import name_unnamed, text_box, cell, fit_title, the_legend
 import math
 
+from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.font_manager import FontProperties
+from matplotlib.offsetbox import VPacker
 from matplotlib.text import Text
 from matplotlib.transforms import ScaledTranslation
 
@@ -34,7 +36,7 @@ def entries(scene):
 
 
 def columns_that_fit(scene, fig, labels, legend_kw):
-    """As many columns as fit 0.9 of the figure's width with the widest name, at the names' font size (the group's
+    """As many columns as fit 0.9 of the panel's width with the widest name, at the names' font size (the group's
     style, else the legend's), with the heading no wider; at most MAX_COLUMNS, then as few as give the same rows."""
     if not labels:
         return 1
@@ -48,12 +50,45 @@ def columns_that_fit(scene, fig, labels, legend_kw):
     widest = max(width(label, size) for label in labels)
     heading = legend_kw.get("title")
     title_size = style if style is not None else legend_kw.get("title_fontsize", size)
-    room = 0.9 * fig.get_figwidth() * 72
+    left, right = cell(scene, fig)
+    room = 0.9 * (right - left) * 72 / fig.dpi
     if heading and width(heading, FontProperties(size=title_size).get_size_in_points()) > room:
         return 1
     fit = int(room // (widest + SPACING_EM * size))
     k = max(1, min(len(labels), MAX_COLUMNS, fit))
     return math.ceil(len(labels) / math.ceil(len(labels) / k))
+
+
+def fit_inside_columns(legend, frame, fig, dpi):
+    """Keep the original handles and text artists, including their styles and curve ownership."""
+    screen, saved = fig.canvas.get_renderer(), RendererAgg(1, 1, dpi)
+
+    def dimensions():
+        sizes = []
+        for renderer in (screen, saved):
+            box = legend.get_window_extent(renderer)
+            scale = renderer.dpi / fig.dpi
+            sizes.append((box.width / (frame.width * scale), box.height / (frame.height * scale)))
+        return sizes if max(max(size) for size in sizes) <= 1 - 2 * PAD else None
+
+    if sizes := dimensions():
+        return sizes
+    # Matplotlib's set_ncols does not repack an existing legend. Rearrange its rows in column-major order.
+    columns = legend._legend_handle_box.get_children()
+    rows = [row for column in columns for row in column.get_children()]
+    for count in range(2, len(rows) + 1):
+        first = columns[0]
+        size, extra = divmod(len(rows), count)
+        cuts = [i * size + min(extra, i) for i in range(count + 1)]
+        columns[:] = [VPacker(pad=first.pad, sep=first.sep, align=first.align, children=rows[a:b])
+                      for a, b in zip(cuts, cuts[1:])]
+        for column in columns:
+            column.set_figure(fig)
+            column.axes = legend.axes
+        legend.set_ncols(count)
+        if sizes := dimensions():
+            return sizes
+    raise PlotFailed("legend place: no column count fits the legend inside the frame")
 
 
 def inside_figure(fig, boxes):
@@ -86,14 +121,20 @@ def apply(scene, m):
             legend.update(loc="upper center", ncols=columns_that_fit(scene, fig, entries(scene), legend))
         scene.layout["corner"] = corner
 
-    def inside(scene, fig, axes):
+    def inside(scene, fig, axes, final=False):
         legend = the_legend(axes)
         if legend is None:
             return
         ab = axes["main"].bbox
-        box = legend.get_window_extent(fig.canvas.get_renderer())
-        w, h = box.width / ab.width, box.height / ab.height
-        legend.set_loc((PAD + u * max(1 - w - 2 * PAD, 0), PAD + v * max(1 - h - 2 * PAD, 0)))
+        if final:
+            (w, h), (out_w, out_h) = fit_inside_columns(legend, ab, fig, scene.spec.dpi)
+        else:
+            box = legend.get_window_extent(fig.canvas.get_renderer())
+            w, h = box.width / ab.width, box.height / ab.height
+        x, y = PAD + u * max(1 - w - 2 * PAD, 0), PAD + v * max(1 - h - 2 * PAD, 0)
+        if final:
+            x, y = min(x, 1 - out_w - PAD), min(y, 1 - out_h - PAD)
+        legend.set_loc((x, y))
 
     def below(scene, fig, axes):
         ax, legend = axes["main"], the_legend(axes)
@@ -123,6 +164,18 @@ def apply(scene, m):
         if legend is not None:
             reserved = legend.get_window_extent(fig.canvas.get_renderer()).x1 - axes["main"].bbox.x1
             fit_title(scene, fig, axes["main"], reserved)
+            if len(axes) > 1:
+                scene.on("draw_layout", beyond_scales)
+
+    def beyond_scales(scene, fig, axes):
+        ax = axes["main"]
+        renderer = fig.canvas.get_renderer()
+        boxes = [a.yaxis.get_tightbbox(renderer) for a in axes.values() if a.get_visible() and a.axison]
+        far = max((b.x1 for b in boxes if b is not None), default=ax.bbox.x1)
+        if far > ax.bbox.x1:
+            shift = (far - ax.bbox.x1) / fig.dpi
+            the_legend(axes).set_bbox_to_anchor((1, 0.5), transform=ax.transAxes + ScaledTranslation(
+                shift, 0, fig.dpi_scale_trans))
 
     def right_fits(scene, fig, axes):
         legend, renderer = the_legend(axes), fig.canvas.get_renderer()
@@ -133,12 +186,13 @@ def apply(scene, m):
     scene.on("draw_axes", plan)
     if place == "inside":
         scene.on("draw_curves", inside)
-        scene.on("draw_final", inside)  # the axes changed size: whole inside again
+        scene.on("draw_final", lambda scene, fig, axes: inside(scene, fig, axes, final=True))
     elif place == "below":
         scene.on("draw_labels", below)  # the axis label is set; tight_layout then keeps room for the legend
-        scene.on("draw_layout", below)  # label distance can change after tight_layout; fit the canvas afterwards
+        scene.on("draw_layout", below)  # label distance can change after tight_layout
     else:
-        scene.on("draw_labels", right)  # the title is set; tight_layout then keeps room for both
+        # Register after 35 has queued its label and outward spine adjustment.
+        scene.on("draw_curves", lambda scene, fig, axes: scene.on("draw_labels", right))
         scene.on("draw_final", right_fits)
 
 
