@@ -1,10 +1,16 @@
 """Fit event annotations vertically at their own point once all panels have their final size."""
+from copy import copy
 from itertools import combinations
 
 import numpy as np
+from matplotlib.backends.backend_agg import RendererAgg
+from matplotlib.patches import FancyArrowPatch
+from matplotlib.text import Text
+from matplotlib.transforms import Bbox
 
+from .readability import _Mark, _legend_pad, _slide
 from .scene import PlotFailed
-from .texts import STACK_GAP_PT, is_drawn, text_box
+from .texts import CORNERS, STACK_GAP_PT, is_drawn, text_box
 
 
 def _boxes(fig, dpi, labels):
@@ -52,11 +58,47 @@ def inset_labels(inset):
 
 def legend_texts(scene):
     """Reserve each whole legend. Its child texts can still carry offsets from the previous dpi."""
+    moved = getattr(scene.texts, "event_legend", None)
     return {text for ax in scene.axes.values() if (legend := ax.get_legend()) is not None
-            for text in legend.get_texts()}
+            for text in (legend.findobj(Text) if legend is moved else legend.get_texts())}
 
 
-def fixed_boxes(scene, fig):
+def _legend_box(legend, renderer):
+    return legend.get_window_extent(renderer).padded(_legend_pad(legend, renderer.dpi))
+
+
+def _arrow_probe(a):
+    """Keep the live annotation and patch at their original positions and scale."""
+    probe = copy(a)
+    probe.stale_callback = None
+    probe.arrow_patch = FancyArrowPatch((0, 0), (0, 0), **a.arrowprops)
+    probe.arrow_patch.set_linewidth(a.arrow_patch.get_linewidth())
+    return probe
+
+
+def _arrow_extents(probes, dpi, *, tip_transform=None):
+    """Matplotlib scales arrowheads only on draw. Measure on a separate, tiny canvas."""
+    if not probes:
+        return
+    renderer = RendererAgg(1, 1, dpi)
+    for a in probes:
+        a.draw(renderer)
+        box = a.get_window_extent(renderer)
+        if is_drawn(box):
+            # Item 84 uses the same transform for both ends, including the offset above a curve.
+            transform = a.get_transform() if tip_transform is None else tip_transform
+            box.update_from_data_xy([transform.transform(a.xy)], ignore=False)
+            yield box.padded(1 + a.arrow_patch.get_linewidth() * dpi / 144)
+
+
+def _arrow_boxes(scene, ax, renderer):
+    """Item 83 uses data at the tip and an offset in points at the tail, even for a plain line."""
+    probes = [_arrow_probe(a) for a in ax.texts if getattr(a, "arrow_patch", None) is not None
+              and a.get_visible() and scene.texts.owner(a)[1] is not None]
+    yield from _arrow_extents(probes, renderer.dpi, tip_transform=ax.transData)
+
+
+def fixed_boxes(scene, fig, *, legend_boxes=None):
     """Direction words are fitted later against the final event labels. All other marks stay put."""
     skip = legend_texts(scene) | {a for c in scene.curves for line in c.lines for a in line.direction_marks}
     old = fig.dpi
@@ -70,10 +112,15 @@ def fixed_boxes(scene, fig):
                     continue
                 legend = ax.get_legend()
                 if legend is not None and legend.get_visible():
-                    frame = legend.get_frame()
-                    stroke = frame.get_linewidth() * dpi / 144 if frame.get_visible() else 0
-                    # The legend extent ends at the centre of its border. Reserve the antialiased edge too.
-                    obstacles.append(legend.get_window_extent(renderer).padded(stroke + 1).extents * (old / dpi))
+                    box = _legend_box(legend, renderer).extents * (old / dpi)
+                    if legend_boxes is None:
+                        obstacles.append(box)
+                    else:
+                        legend_boxes.append(Bbox.from_extents(*box))
+                        skip.update(legend.findobj(Text))  # Include the heading and any letter samples.
+                        obstacles.extend(b.extents * (old / dpi) for b in _arrow_boxes(scene, ax, renderer))
+                        obstacles.extend(p.get_window_extent(renderer).extents * (old / dpi)
+                                         for p in scene.texts._corner_frames.values() if p.get_visible())
                 if name in ("inset", "inset-other", "zoom-fragment"):
                     ax.get_tightbbox(renderer)
                     obstacles.append(ax.bbox.extents * (old / dpi))
@@ -145,6 +192,8 @@ def _place(boxes, owners, anchors, up, frame, gap, blocked, budget=10000):
     chosen = min((s for order in orders if (s := try_order(order)) is not None), key=score, default=None)
     if chosen is not None:
         return chosen
+    if budget == 0:
+        return None
     if _column_overflow(sections, low, height, up, frame, gap, blocked):
         return None
     return _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget)
@@ -236,7 +285,7 @@ def _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget=1
                 break
 
 
-def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget, measured):
+def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget, measured, place_legend=None):
     """Rebuild the stack from its first offset after a change of spelling or rotation, preserving arrow clearance."""
     shifts = scene.texts._event_shifts
     owners = [scene.texts.owner_detail(a) for a in labels]
@@ -254,7 +303,7 @@ def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget, measu
             measured[key] = _boxes(fig, dpi, labels)
         boxes = measured[key].copy()  # Shifts below must not change the stored extents.
     if _fits(boxes, frame, gap, obstacles):
-        return True
+        return place_legend is None or place_legend(labels, boxes)
     blocked = [[(y, top) for x, y, end, top in obstacles if l < end and x < r] for l, _, r, _ in boxes]
     boxes[:, [1, 3]] -= np.array([shifts.get(a, 0) for a in labels])[:, None] * fig.dpi / 72
     anchors = np.array([a.axes.transData.transform(a.xy) for a in labels])
@@ -267,7 +316,8 @@ def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget, measu
         dy = offset * 72 / fig.dpi
         a.xyann = x, y - shifts.get(a, 0) + dy
         shifts[a] = dy
-    return _fits(_boxes(fig, dpi, labels), frame, gap, obstacles)
+    boxes = _boxes(fig, dpi, labels)
+    return _fits(boxes, frame, gap, obstacles) and (place_legend is None or place_legend(labels, boxes))
 
 
 def _alternatives(scene):
@@ -295,7 +345,7 @@ def _alternatives(scene):
             yield [options[i] for i in changes]
 
 
-def fit_formats(scene, fig, obstacles, *, measured=None):
+def fit_formats(scene, fig, obstacles, *, measured=None, place_legend=None):
     """Commit a complete panel placement, or leave all labels as they were and report the failed search."""
     renderer = fig.canvas.get_renderer()
     frames = {}
@@ -306,14 +356,21 @@ def fit_formats(scene, fig, obstacles, *, measured=None):
         return
     initial = {a: (a.xyann, a.get_text(), a.get_rotation()) for a in scene.texts.artists("event texts")}
     shifts = scene.texts._event_shifts.copy()
+    if place_legend is not None:
+        # Start at the original stack and arrow offsets, without provisional collision shifts.
+        for a in next(iter(frames.values())):
+            x, y = a.xyann
+            a.xyann = x, y - scene.texts._event_shifts.pop(a, 0)
     gap = STACK_GAP_PT * fig.dpi / 72
     # Keep the original search intact. Share one additional search budget between all alternate formats.
     formats = 2 ** len(getattr(scene.texts, "event_options", ()))
     retry_budget = max(1, 10000 // max(1, formats - 1))
     for attempt, changes in enumerate(_alternatives(scene), 1):
         budget = retry_budget if changes else 10000
+        if place_legend is not None:
+            budget = 0  # Fast stack orders only. The original search already used its budget.
         for frame, labels in frames.items():
-            if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget, measured):
+            if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget, measured, place_legend):
                 break
         else:
             for run, key, targets, original, alternate in changes:
@@ -331,10 +388,98 @@ def fit_formats(scene, fig, obstacles, *, measured=None):
     return len(labels), attempt
 
 
+def _direction_boxes(scene, fig):
+    """Reserve item 84's fixed arrows for the moving legend only. Words are fitted later."""
+    arrows = []
+    for curve in scene.curves:
+        for line in curve.lines:
+            for a in line.direction_marks:
+                arrow = getattr(a, "arrow_patch", None)
+                if arrow is not None and a.get_visible() and arrow.get_visible():
+                    arrows.append(_arrow_probe(a))
+    if not arrows:
+        return
+    old = fig.dpi
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            for box in _arrow_extents(arrows, dpi):
+                yield Bbox.from_extents(*(box.extents * (old / dpi)))
+    finally:
+        fig.set_dpi(old)
+
+
+def _legend_fits(fig, dpi, legend, corner, walls, paths):
+    """Recheck the moved key at both densities, including each label's path back to its anchor."""
+    old = fig.dpi
+    gap = fig.canvas.get_renderer().points_to_pixels(4) - 1e-6  # Same clearance and roundoff as _slide.
+    try:
+        for density in dict.fromkeys((old, dpi)):
+            fig.set_dpi(density)
+            box = _legend_box(legend, fig.canvas.get_renderer())
+            frame = legend.axes.bbox
+            if not (frame.contains(*box.p0) and frame.contains(*box.p1)):
+                return False
+            if ((box.x0 + box.x1 < frame.x0 + frame.x1) != corner.endswith("left") or
+                    (box.y0 + box.y1 > frame.y0 + frame.y1) != corner.startswith("upper")):
+                return False
+            key = Bbox.from_extents(*(box.extents * (old / density)))
+            padded = key.padded(gap)
+            if any(padded.overlaps(w) for w in walls) or any(key.fully_overlaps(p) for p in paths):
+                return False
+        return True
+    finally:
+        fig.set_dpi(old)
+
+
+def _retry_legend(scene, fig):
+    """After all fixed-key formats fail, try the automatic legend within its own corner on a single axes."""
+    fixed_location = scene.runs.get("legend-place")
+    if (set(scene.axes) != {"main"} or "legend-place" in scene.applied_keys
+            or fixed_location and fixed_location.applied):
+        return False
+    ax = scene.axes["main"]
+    legend = ax.get_legend()
+    corner = (scene.spec.legend or {}).get("loc")
+    if (not ax.get_visible() or ax.child_axes or corner not in CORNERS
+            or legend is None or not legend.get_visible() or legend.get_bbox_to_anchor() is not ax.bbox
+            or any(a.axes is not ax for a in scene.texts.artists("event texts"))):
+        return False
+    legends = []
+    obstacles = fixed_boxes(scene, fig, legend_boxes=legends)
+    fixed = [Bbox.from_extents(*b) for b in obstacles]
+    fixed.extend(_direction_boxes(scene, fig))
+    key = _Mark(scene.panel, "main", legend, Bbox.union(legends))
+
+    def place(labels, boxes):
+        texts = [Bbox.from_extents(*b) for b in boxes]
+        paths = [Bbox.union([b, Bbox.from_bounds(*ax.transData.transform(a.xy), 0, 0)])
+                 for a, b in zip(labels, texts)]
+        for reserved in (texts, paths):
+            marks = [key] + [_Mark(scene.panel, "main", ax, b) for b in fixed + reserved]
+            shift = _slide(ax, corner, marks, {legend}, fig.canvas.get_renderer())
+            if shift is None:
+                return False
+            anchor = ax.bbox.translated(*shift).transformed(ax.transAxes.inverted())
+            legend.set_bbox_to_anchor(anchor.bounds)
+            accepted = False
+            try:
+                accepted = _legend_fits(fig, scene.panels[0].spec.dpi, legend, corner, fixed + texts, paths)
+                if accepted:
+                    scene.texts.event_legend = legend
+                    return True
+            finally:
+                if not accepted:
+                    legend.set_bbox_to_anchor(None)  # Restore the original live axes box.
+        return False
+
+    return fit_formats(scene, fig, obstacles, place_legend=place) is None
+
+
 def fit_final(scene, fig, axes):
     """All strips and scales of a panel must fit with a single set of choices per item."""
     failure = fit_formats(scene, fig, fixed_boxes(scene, fig))
-    if failure is None:
+    if failure is None or _retry_legend(scene, fig):
         return
     count, attempt = failure
     raise PlotFailed(f"panel {scene.panel}: an event text leaves the frame of its axes or overlaps "

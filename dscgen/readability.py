@@ -311,6 +311,8 @@ def _move_corner(scenes, marks, pair, moved, renderer):
         key = keys[0] or keys[1]
         if key is None or key in moved or all(keys) or key.axes not in scene.axes.values():
             continue
+        if key is getattr(scene.texts, "event_legend", None):
+            continue  # Keep the checked paths between event labels and anchors.
         if not getattr(scene, "spec", None) or not scene.spec.legend:
             continue
         corner = scene.spec.legend.get("loc")
@@ -341,6 +343,12 @@ def _check(scenes, fig, moved):
                 raise PlotFailed(f"text collision at {fig.dpi:g} dpi {point} px: {mark.name} and {other.name}")
         active.append(mark)
     return marks
+
+
+def _legend_pad(legend, dpi):
+    """Include the half-stroke beyond a legend's border and the antialiased edge."""
+    frame = legend.get_frame()
+    return 1 + (frame.get_linewidth() * dpi / 144 if frame.get_visible() else 0)
 
 
 def _event_moves(scenes, fig, checks):
@@ -404,6 +412,16 @@ def _event_moves(scenes, fig, checks):
         # Direction words also need their 2 pt clearance beside the label.
         near = [(b, t) for j, (l, b, r, t) in enumerate(obstacles)
                 if j != i and l <= right + gap and left <= r + gap]
+        key = getattr(registered[a], "event_legend", None)
+        if key is not None:
+            # Keep the 4 pt clearance used for this panel's slide. The step loop adds the usual stack gap.
+            for density, group in checks.items():
+                if key not in group:
+                    continue
+                pad = _legend_pad(key, density) + (4 - STACK_GAP_PT) * density / 72
+                l, b, r, t = group[key].box.padded(pad).extents * (dpi / density)
+                if l < right + gap - 1e-6 and left < r + gap - 1e-6:
+                    near.append((b, t))
         rows, cols = np.nonzero(ink)
         direction = 1 if a.xyann[1] > 0 else -1
         for step in range(1, int(a.get_fontsize() * dpi / 72) + 1):

@@ -367,6 +367,8 @@ def _free_start(scene, fig, line, word, boxes, paths, obstacles, legends, gap, t
         return False
     ax = word.axes
     legend = ax.get_legend()
+    if legend is getattr(scene.texts, "event_legend", None):
+        return False  # A further slide could separate an event label from its anchor.
     fixed = obstacles[:-len(legends)]
     marks = [_Mark(scene.panel, "main", legend, Bbox.union(legends))]
     marks.extend(_Mark(scene.panel, "main", word, box) for box in fixed)
