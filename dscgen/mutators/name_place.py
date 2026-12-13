@@ -33,8 +33,7 @@ STAGGER_PT = 20.0         # names aside: every other pair of neighbours this muc
 LEADER = {"arrowstyle": "-", "color": "black", "lw": 0.6, "shrinkA": 2, "shrinkB": 0}
 TOLERANCE_PX = 0.5        # a name this close to the frame or another name still fits
 NEAR_HEIGHTS = 2.0        # a name at an end stands at most this many of its heights from its curve's point
-MANY_CURVES = 8           # warn above this many curves with names at the ends: skips measured on 8 plots per count
-SKIPS_AT_START = "8 curves 2 of 8 skipped, 10 curves 3 of 8, 12 curves 5 of 8, 15 curves 6 of 8"
+MANY_CURVES = 8           # warn above this many curves with names at the ends
 
 
 class LetterHandler(HandlerBase):
@@ -431,9 +430,11 @@ def warn(settings, cfg):
     at_ends = [place for place in ("start", "end", "letters") if place in settings["place"]]
     if not curves.get("on") or curves["count"][1] <= MANY_CURVES or not at_ends:
         return []
-    return [f"curve-count draws up to {curves['count'][1]} curves: with names at the curve ends "
-            f"({', '.join(at_ends)}) plots whose names stack too tall to stand near their points are skipped; "
-            f"measured for start: {SKIPS_AT_START}"]
+    lo, hi = curves["count"]
+    count = str(lo) if lo == hi else f"{lo} to {hi}"
+    return [f"curve-count allows {count} curves. With names at the curve ends ({', '.join(at_ends)}), labels may "
+            "stack too high to stay near their points (PlotFailed). Use cfg.check(sample=..., first_seed=...) to "
+            "estimate the overall skip rate for these settings."]
 
 
 MUTATOR = Mutator(

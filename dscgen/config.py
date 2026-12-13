@@ -131,19 +131,27 @@ class Config:
                 "params": {name: {"value": s[name], "domain": param.describe()} for name, param in m.params.items()}}
 
     def check(self, sample=0, first_seed=0):
-        """A text, before a run: the base knobs, each mutator on with its configured values and domains, and what the
-        mutators know will not work with these values. With sample > 0, a dry run: that many plots made in memory from
-        first_seed, with the share skipped by PlotFailed (and their first reasons) and the time per plot. Nothing is
-        rejected here; an error other than PlotFailed stops the dry run, as it would stop generate."""
+        """List the base knobs and all enabled mutators with their values and domains. Warnings consider only
+        mutators that can apply together. With sample > 0, make that many plots in memory from first_seed and report
+        the share skipped by PlotFailed, example reasons and the time per plot. Any other error stops the dry run."""
         lines = ["base: " + ", ".join(f"{k}={v}" for k, v in self.base.items())]
         registry = _registry()
-        for key in self.on_keys():
+        keys = self.on_keys()
+        # Warnings also read other mutators' on flags. Keep the original settings for the listing and the dry run.
+        never = {k: {"on": False} for k in keys if self.mutators[k]["p"] == 0}
+        warn_cfg = self.update({"mutators": never}) if never else self
+        reported = set()
+        for key in keys:
             m, s = registry[key], self.mutators[key]
             lines.append(f"{m.number} {key} ({m.stage}), p = {s['p']:g}" + ("  NEVER APPLIED" if s["p"] == 0 else ""))
             lines += [f"  {name} = {s[name]}: {param.describe()}" for name, param in m.params.items()]
-            if m.warn is not None:
-                lines += [f"  WARNING: {text}" for text in m.warn(s, self)]
-        if not self.on_keys():
+            if m.warn is not None and key not in never:
+                for text in m.warn(warn_cfg.mutators[key], warn_cfg):
+                    warning = (id(m.warn), text)  # several items can share a warning function
+                    if warning not in reported:
+                        reported.add(warning)
+                        lines.append(f"  WARNING: {text}")
+        if not keys:
             lines.append("no mutator on: the base plot")
         if sample > 0:
             lines += self.dry_run(sample, first_seed)

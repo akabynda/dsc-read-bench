@@ -196,12 +196,10 @@ EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", 
 
 
 def warn(settings, cfg):
-    """Three or more of items 79-83 on together stack many texts at an event; a plot whose texts need more room
-    than the margin cap (a whole data range) is skipped. The figures quoted were measured with event-number and
-    curve-count on, from the protocol."""
+    """Three or more event marks can compete for space on the same plot."""
     on = [key for key in EVENT_MARKS if cfg.mutators.get(key, {}).get("on")]
     if len(on) < 3:
         return []
-    return [f"{len(on)} of items 79-83 on together ({', '.join(on)}): the texts stacked at an event may need more "
-            f"room than the margin cap (a whole data range), and such plots are skipped (PlotFailed); measured with "
-            f"all five on: 21 of 60 plots skipped with up to 15 curves, 7 of 40 with one curve; each alone: 0 of 40"]
+    return [f"{len(on)} of items 79-83 may apply together ({', '.join(on)}). Event labels may not fit on the final "
+            "canvas (PlotFailed). Use cfg.check(sample=..., first_seed=...) to estimate the overall skip rate for "
+            "these settings."]
