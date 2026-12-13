@@ -36,17 +36,18 @@ def strip(im, side, thickness, text, font, corner):
     w, h = im.size
     box = font.getbbox(text, anchor="ls")
     tw, th = box[2] - box[0], -box[1]
-    layer = Image.new("RGBA", (tw + 2, thickness), (255, 255, 255, 0))
+    # Antialias the text against the strip's opaque white background.
+    layer = Image.new("RGBA", (tw + 2, thickness), "white")
     ImageDraw.Draw(layer).text((1, (thickness + th) // 2), text, fill=TINT + (255,), font=font, anchor="ls")
     if side == "bottom":
         x = int(0.01 * w) if corner == "left" else w - layer.width - int(0.01 * w)
-        im.paste(layer, (x, h - thickness), layer)
+        im.paste(layer, (x, h - thickness))
     elif side == "left":
         layer = layer.rotate(90, expand=True)
-        im.paste(layer, (0, (h - layer.height) // 2), layer)
+        im.paste(layer, (0, (h - layer.height) // 2))
     else:
         layer = layer.rotate(-90, expand=True)
-        im.paste(layer, (w - thickness, (h - layer.height) // 2), layer)
+        im.paste(layer, (w - thickness, (h - layer.height) // 2))
     return im
 
 
