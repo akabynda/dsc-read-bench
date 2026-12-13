@@ -16,7 +16,7 @@ from ..names import name_unnamed, text_box, cell, fit_title
 import numpy as np
 from matplotlib.legend_handler import HandlerBase, HandlerLine2D
 from matplotlib.lines import Line2D
-from matplotlib.text import Text
+from matplotlib.text import Annotation, Text
 
 from ..mutator import Mutator
 from ..params import Choice
@@ -368,13 +368,28 @@ def apply(scene, m):
             scene.on("draw_curves", put)
             scene.on("draw_final", lambda scene, fig, axes: lead(leaders))  # after the core kept the names apart
         else:
-            def put(scene, fig, axes):
+            def above_names(scene, fig, axes, preview=False):
                 for c in scene.curves:
                     if c.name and c.handle is not None:
                         ax = axes[c.axes_name]
-                        ann = ax.annotate(c.name, xy=on_line(c, shares[c.index]), xytext=(0, GAP_PT),
-                                          textcoords="offset points", ha="center", va="bottom")
-                        at_curves.append(keep_apart(scene, ann, c, name_above(scene, fig, ax, c, ann)))
+                        create = Annotation if preview else ax.annotate
+                        ann = create(c.name, xy=on_line(c, shares[c.index]), xytext=(0, GAP_PT),
+                                     textcoords="offset points", ha="center", va="bottom")
+                        if preview:
+                            ann.set_figure(fig)
+                            ann.axes = ax
+                        up = name_above(scene, fig, ax, c, ann)
+                        if preview:
+                            ann.set(**scene.texts.styles["curve names"])
+                            yield ann
+                        else:
+                            yield keep_apart(scene, ann, c, up)
+
+            def put(scene, fig, axes):
+                at_curves.extend(above_names(scene, fig, axes))
+
+            # A fragment can test its candidate limits without adding the names a second time.
+            scene.texts.preview_names = lambda: list(above_names(scene, scene.axes["main"].figure, scene.axes, True))
 
             def again(scene, fig, axes):
                 # the axes moved in tight_layout: measured again on the same side, then kept apart again by the core

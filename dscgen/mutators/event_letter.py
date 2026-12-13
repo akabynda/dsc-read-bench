@@ -3,7 +3,7 @@ capital letters A-Z, small letters a-z, numbers 1-20, roman numbers I-XX or gree
 take different signs of that kind at random. The axes' margins widen to make room for the signs, as in the item's
 pictures (a right axis: its y limits); a plot where one still leaves the frame of its axes after the final layout
 raises PlotFailed."""
-from ..event_texts import fit_labels, warn
+from ..event_texts import ANCHOR_GAP_PT, fit_labels, plan_labels, warn
 from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
@@ -31,9 +31,10 @@ def apply(scene, m):
 
     def place(scene, fig, axes):
         for c, ev, sign in chosen:
-            placed.append(text_beside_event(scene, c, ev, sign))
+            placed.append(text_beside_event(scene, c, ev, sign, gap_pt=ANCHOR_GAP_PT))
             m.record("text", sign, into=ev)
         fit_labels(scene, placed)
+    plan_labels(scene, chosen)
     scene.on("draw_curves", place)
 
 

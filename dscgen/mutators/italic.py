@@ -66,6 +66,12 @@ def apply(scene, m):
 
     left_alone = set()
 
+    def event_word_style(artist, text):
+        """Style an alternate event spelling by the same rule as the text drawn initially."""
+        new = symbolize(text, is_bold(scene, "event texts", artist), False)
+        return new if new != text and has_glyphs(scene, "event texts", artist, text) else text
+    scene.texts.event_word_style = event_word_style
+
     def rewrite(scene, fig, axes):
         for group in GROUPS:
             if group == "tick numbers":

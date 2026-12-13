@@ -394,6 +394,7 @@ def _finish(scenes, fig, dpi):
     """The figure's tight_layout, then each scene's texts kept apart, draw_final hooks and text styles; the figure saved
     once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
     from .names import fit_final_title
+    from .readability import check_readability
     fig.tight_layout()
     update_axes_locators(scenes, fig)
     place_axis_labels(scenes, fig)
@@ -403,6 +404,7 @@ def _finish(scenes, fig, dpi):
         scene.fire("draw_final", fig, scene.axes)
         scene.close("draw_final")
         scene.texts.apply_styles()
+    check_readability(scenes, fig, dpi)
     buf = io.BytesIO()
     fig.savefig(buf, dpi=dpi, format="png")
     png = buf.getvalue()

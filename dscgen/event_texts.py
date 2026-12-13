@@ -3,13 +3,14 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from .axes import fixed_axes
+from .axes import fixed_axes, line_range
 from .event_layout import fit_final
-from .texts import is_drawn, text_box
+from .texts import event_side, is_drawn, text_box
 
 ROOM_PAD_PT = 3.0   # room left between the texts and the frame, points
 MAX_MARGIN = 1.0    # a margin never grows beyond the drawn data's range
 LAYOUT_SHARE = 0.85  # the final layout may leave the axes this share of their size when the room is made
+ANCHOR_GAP_PT = 4.0
 
 
 def chosen_events(scene, m, which, keep=lambda ev: True):
@@ -22,6 +23,48 @@ def chosen_events(scene, m, which, keep=lambda ev: True):
         elif events:
             out.append(events[int(m.rng.integers(len(events)))])
     return out
+
+
+def plan_labels(scene, chosen):
+    """Keep the selected anchors available to item 110 before the first panel is drawn."""
+    if not hasattr(scene.texts, "event_anchors"):
+        scene.texts.event_anchors = {}
+    scene.texts.event_anchors.update((ev, line) for line, ev, *_ in chosen)
+
+
+def strip_room(scene, height_pt):
+    """Estimated vertical room in points beyond the tightest selected anchor in this panel's strips."""
+    from .draw import event_plot_points
+    strips = scene.runs.get("strips")
+    anchors = getattr(scene.texts, "event_anchors", ())
+    if not anchors or not strips or not strips.applied or len(scene.curves) < 2:
+        return np.inf
+    ranges = [line_range(c) for c in scene.curves]
+    centres = np.mean(ranges, axis=1)
+    spacing = np.ptp(centres) / (len(centres) - 1)
+    right = scene.runs.get("right-scale")
+    lim = scene.spec.limits["y"]
+    room = 1.0
+    for ev, line in anchors.items():
+        lo, hi = ranges[line.index]
+        if hi <= lo:
+            continue
+        y = event_plot_points(scene, line, ev)["tg" if ev.is_step else "peak"][1]
+        if not lo <= y <= hi:
+            continue  # a clipped point may not be drawn
+        up = event_side(scene, line, ev) == "up"
+        if right and right.applied and line.index in right.values["curves"][0]:
+            share, place = right.values["share"][0], right.values["place"][0]
+            margin = 1 - place if up != lim.inverted else place
+            free = margin * (1 - share) + share * ((hi - y) if up else (y - lo)) / (hi - lo)
+        elif strips.values["scales"] == ["one scale"]:
+            free = 0.5 + (centres[line.index] - y) * (1 if up else -1) / spacing
+        else:
+            near, far = lim.margins[::-1] if up else lim.margins
+            near = max(near, MAX_MARGIN)
+            free = (near + ((hi - y) if up else (y - lo)) / (hi - lo)) / (1 + near + far)
+        room = min(room, free)
+    return height_pt * LAYOUT_SHARE * room / len(scene.curves) - ANCHOR_GAP_PT
 
 
 @contextmanager
@@ -126,7 +169,7 @@ def refit_after_zoom(scene):
         make_room(scene, texts + arrows)
 
 
-def fit_labels(scene, placed):
+def fit_labels(scene, placed, run=None, words=()):
     """Reserve room now, then fit all event labels once after arrow lengths and styles are known."""
     if not placed:
         return
@@ -135,9 +178,18 @@ def fit_labels(scene, placed):
         artist.set_in_layout(False)
     labels = scene.texts.artists("event texts")
     make_room(scene, labels)
-    if placed[0] is labels[0]:
+    if not hasattr(scene.texts, "event_options"):
         # Registered during draw_curves, after item 83's exact arrow lengths and before draw_labels callbacks.
+        scene.texts.event_options = []
         scene.on("draw_final", fit_final)
+    if run is not None:
+        # These choices are binary and panel-wide. Neither rotation nor spelling changes the chosen events.
+        if len(run.settings["rotation"]) > 1:
+            scene.texts.event_options.append((run, "rotation", [(a, None) for a in placed]))
+        for kind in dict.fromkeys(k for k, ev in words):
+            if len(run.settings[kind]) > 1:
+                targets = [(a, ev) for a, (k, ev) in zip(placed, words) if k == kind]
+                scene.texts.event_options.append((run, kind, targets))
 
 
 EVENT_MARKS = ("event-temperature", "event-heat", "event-word", "event-letter", "event-arrow")  # items 79-83

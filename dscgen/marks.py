@@ -2,9 +2,6 @@
 import numpy as np
 from matplotlib.transforms import ScaledTranslation
 
-from .scene import PlotFailed
-from .texts import text_box
-
 DIRECTIONS = ("heating", "cooling")
 
 
@@ -45,67 +42,11 @@ def place_direction_words(scene, fig, words, gap_pt=4.0):
     the other branches, then the opposite side; if necessary move inward by at most one word-width. The anchor stays
     at the recorded start. A word must fit inside the axes, clear every line sharing its frame and earlier words,
     and remain closer to its own branch than another branch. An impossible placement raises PlotFailed."""
+    from .direction_layout import fit_words
     if not words:
         return
-    fig.canvas.draw()  # finalize locator-based axes (strips/insets) before measuring paths and styled words
-    renderer = fig.canvas.get_renderer()
-    gap = gap_pt * fig.dpi / 72
-    handles = [h for h in scene.line_handles if h.get_visible()]
-    paths = {h: h.get_transform().transform_path(h.get_path()) for h in handles}
-    moving = {word for _, word in words}
-    fixed = [t for t in scene.texts.artists("other") if t not in moving and t.get_visible() and t.get_text()]
-    for line, word in words:
-        ax, own = word.axes, paths[line.handle]
-        frame = ax.get_window_extent(renderer)
-        anchor = ax.transData.transform(word.xy)
-        if not frame.contains(*anchor):  # a clipped recording start has no drawn annotation
-            continue
-        others = [paths[b.handle] for b in (line.parent or line).lines if b is not line and b.handle in paths]
-        visible_y = own.vertices[np.isfinite(own.vertices).all(axis=1), 1]
-        if others:
-            other_y = np.concatenate([p.vertices[np.isfinite(p.vertices).all(axis=1), 1] for p in others])
-            above = bool(np.mean(visible_y) >= np.mean(other_y))
-        else:
-            above = bool(anchor[1] <= (frame.y0 + frame.y1) / 2)
-        i = start_index(line.x, line.direction)
-        end = ax.transData.transform((line.x[len(line.x) - 1 - i], word.xy[1]))[0]
-        inward = 1 if end > anchor[0] else -1
-        word.set_ha("left" if inward > 0 else "right")
-        word.xyann = (0, 0)
-        width = text_box(word, renderer).width
-        strokes = [(paths[h], h.get_linewidth() * fig.dpi / 144) for h in handles
-                   if np.allclose(h.axes.bbox.bounds, frame.bounds)]
-        own_stroke = line.handle.get_linewidth() * fig.dpi / 144
-        placed = False
-        for slide in np.linspace(0, width, 9):
-            for up in (above, not above):
-                word.set_va("bottom" if up else "top")
-                word.xyann = (inward * slide * 72 / fig.dpi, 0)
-                box = text_box(word, renderer)
-                under = _under_word(own, box.x0 - own_stroke, box.x1 + own_stroke)
-                if not under.size:
-                    continue
-                shift = (under.max() + gap + own_stroke - box.y0 if up
-                         else under.min() - gap - own_stroke - box.y1)
-                word.xyann = (word.xyann[0], float(shift) * 72 / fig.dpi)
-                box = text_box(word, renderer)
-                if not (frame.x0 <= box.x0 and box.x1 <= frame.x1 and frame.y0 <= box.y0 and box.y1 <= frame.y1):
-                    continue
-                if any(path.intersects_bbox(box.padded(stroke + gap / 2), filled=False) for path, stroke in strokes):
-                    continue
-                if any(box.padded(gap / 2).overlaps(text_box(t, renderer)) for t in fixed):
-                    continue
-                center = np.array([(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2])
-                distance = _distance_to_path(center, own)
-                if any(_distance_to_path(center, other) + 0.5 < distance for other in others):
-                    continue  # half a pixel of raster precision; do not label a neighbouring branch
-                placed = True
-                break
-            if placed:
-                break
-        if not placed:
-            raise PlotFailed("a direction word cannot fit near its line's start without crossing a drawn line")
-        fixed.append(word)
+    fig.canvas.draw()
+    fit_words(scene, fig, words, gap_pt, arrow=True)
 
 
 def register_direction_mark(scene, line, artist):

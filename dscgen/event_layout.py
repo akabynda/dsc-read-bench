@@ -1,4 +1,6 @@
 """Fit event annotations vertically at their own point once all panels have their final size."""
+from itertools import combinations
+
 import numpy as np
 
 from .scene import PlotFailed
@@ -31,21 +33,62 @@ def _fits(boxes, frame, gap, obstacles):
     return not np.triu(overlaps & overlaps.T, 1).any()
 
 
-def _blocked(scene, fig, boxes, obstacles):
-    """Keep the fragment clear. A refit must not introduce contacts with already placed annotations."""
-    others = [a for group in ("curve names", "corner texts", "other") for a in scene.texts.artists(group)
-              if a.get_visible() and a.get_text() and a.axes is not None
-              and is_drawn(a.get_window_extent(fig.canvas.get_renderer()))]
-    fixed = _boxes(fig, scene.panels[0].spec.dpi, others) if others else []
-    blocked = []
-    for l, b, r, t in boxes:
-        walls = [(y, top) for x, y, end, top in obstacles if l < end and x < r]
-        walls.extend((y, top) for x, y, end, top in fixed if l < end and x < r and (t <= y or b >= top))
-        blocked.append(walls)
-    return blocked
+def inset_labels(inset):
+    """The numbers, offsets and titles drawn outside the inset's frame."""
+    if not inset.axison:
+        return
+    for axis in (inset.xaxis, inset.yaxis):
+        if not axis.get_visible():
+            continue
+        for label in (axis.label, axis.offsetText):
+            if label.get_visible() and label.get_text():
+                yield label
+        for tick in axis._update_ticks():
+            if tick.get_visible():
+                for label in (tick.label1, tick.label2):
+                    if label.get_visible() and label.get_text():
+                        yield label
 
 
-def _place(boxes, owners, anchors, up, frame, gap, blocked):
+def legend_texts(scene):
+    """Reserve each whole legend. Its child texts can still carry offsets from the previous dpi."""
+    return {text for ax in scene.axes.values() if (legend := ax.get_legend()) is not None
+            for text in legend.get_texts()}
+
+
+def fixed_boxes(scene, fig):
+    """Direction words are fitted later against the final event labels. All other marks stay put."""
+    skip = legend_texts(scene) | {a for c in scene.curves for line in c.lines for a in line.direction_marks}
+    old = fig.dpi
+    obstacles = []
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            renderer = fig.canvas.get_renderer()
+            for name, ax in scene.axes.items():
+                if not ax.get_visible():
+                    continue
+                legend = ax.get_legend()
+                if legend is not None and legend.get_visible():
+                    frame = legend.get_frame()
+                    stroke = frame.get_linewidth() * dpi / 144 if frame.get_visible() else 0
+                    # The legend extent ends at the centre of its border. Reserve the antialiased edge too.
+                    obstacles.append(legend.get_window_extent(renderer).padded(stroke + 1).extents * (old / dpi))
+                if name in ("inset", "inset-other", "zoom-fragment"):
+                    ax.get_tightbbox(renderer)
+                    obstacles.append(ax.bbox.extents * (old / dpi))
+                    obstacles.extend(text_box(a, renderer).extents * (old / dpi) for a in inset_labels(ax))
+            for group in ("curve names", "corner texts", "other"):
+                for a in scene.texts.artists(group):
+                    if (a not in skip and a.get_visible() and a.get_text() and a.axes is not None
+                            and is_drawn(a.get_window_extent(renderer))):
+                        obstacles.append(text_box(a, renderer).extents * (old / dpi))
+    finally:
+        fig.set_dpi(old)
+    return obstacles
+
+
+def _place(boxes, owners, anchors, up, frame, gap, blocked, budget=10000):
     """Try different orders of the event stacks. Never move a label across its anchor or its own earlier texts."""
     left, low, right, high = boxes.T
     height = high - low
@@ -55,6 +98,15 @@ def _place(boxes, owners, anchors, up, frame, gap, blocked):
     sections = (left[:, None] <= left) & (right[:, None] > left)
     if np.max((height + gap) @ sections - gap) > frame[3] - frame[1]:
         return None
+    # Each box must have at least one reachable interval, even before its neighbours are inserted.
+    blocked = [sorted(walls) for walls in blocked]
+    for i, walls in enumerate(blocked):
+        y = low[i] if up[i] else frame[1]
+        for b, t in walls:
+            if y < t + gap and y + height[i] + gap > b:
+                y = t + gap
+        if y + height[i] > (frame[3] if up[i] else high[i]) + 1e-8:
+            return None
     groups = {}
     for i, owner in enumerate(owners):
         groups.setdefault(owner, []).append(i)
@@ -93,10 +145,10 @@ def _place(boxes, owners, anchors, up, frame, gap, blocked):
     chosen = min((s for order in orders if (s := try_order(order)) is not None), key=score, default=None)
     if chosen is not None:
         return chosen
-    return _vertical_order(low, height, up, frame, gap, near, blocked, owners)
+    return _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget)
 
 
-def _vertical_order(low, height, up, frame, gap, near, blocked, owners):
+def _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget=10000):
     """Search bottom-to-top orders, preserving each stack. Only x-neighbours constrain an insertion."""
     n = len(low)
     floor = np.where(up, low, frame[1]).tolist()
@@ -104,8 +156,6 @@ def _vertical_order(low, height, up, frame, gap, near, blocked, owners):
     h = height.tolist()
     if min(b - a for a, b in zip(floor, limit)) < 0:
         return None
-    for walls in blocked:
-        walls.sort()
 
     def layout(order):
         y = floor.copy()
@@ -120,9 +170,10 @@ def _vertical_order(low, height, up, frame, gap, near, blocked, owners):
             error += max(0, y[i] - limit[i])
         return error, y
 
-    order = sorted(range(n), key=lambda i: (up[i], low[i]))
+    # Keep every owner in stack order even when provisional offsets are identical or heights differ.
+    rank = {owners[i]: low[i] for i in reversed(range(n))}
+    order = sorted(range(n), key=lambda i: (up[i], rank[owners[i]], i if up[i] else -i))
     # Bound the number of placements for large panels independently of the random streams.
-    budget = 10000
     rng = np.random.default_rng(42)
     while True:
         error, y = layout(order)
@@ -158,33 +209,101 @@ def _vertical_order(low, height, up, frame, gap, near, blocked, owners):
                 break
 
 
-def fit_final(scene, fig, axes):
-    """The same physical frame can hold labels on several scales. Insets must not cover an event label."""
+def _fit_frame(scene, fig, frame, labels, obstacles, gap, restack, budget):
+    """Rebuild the stack from its first offset after a change of spelling or rotation, preserving arrow clearance."""
+    shifts = scene.texts._event_shifts
+    owners = [scene.texts.owner_detail(a) for a in labels]
+    if restack:
+        starts = {}
+        for a, owner in zip(labels, owners):
+            x, y = a.xyann
+            a.xyann = x, starts.setdefault(owner, y - shifts.pop(a, 0))
+    dpi = scene.panels[0].spec.dpi
+    boxes = _boxes(fig, dpi, labels)
+    if _fits(boxes, frame, gap, obstacles):
+        return True
+    blocked = [[(y, top) for x, y, end, top in obstacles if l < end and x < r] for l, _, r, _ in boxes]
+    boxes[:, [1, 3]] -= np.array([shifts.get(a, 0) for a in labels])[:, None] * fig.dpi / 72
+    anchors = np.array([a.axes.transData.transform(a.xy) for a in labels])
+    up = np.array([a.get_va() == "bottom" for a in labels])
+    offsets = _place(boxes, owners, anchors, up, frame, gap, blocked, budget)
+    if offsets is None:
+        return False
+    for a, offset in zip(labels, offsets):
+        x, y = a.xyann
+        dy = offset * 72 / fig.dpi
+        a.xyann = x, y - shifts.get(a, 0) + dy
+        shifts[a] = dy
+    return _fits(_boxes(fig, dpi, labels), frame, gap, obstacles)
+
+
+def _alternatives(scene):
+    """Try the drawn choices first, then the fewest changes, without consuming another random draw."""
+    options = []
+    style = getattr(scene.texts, "event_word_style", lambda artist, text: text)
+    spellings = {}
+    for run, key, targets in getattr(scene.texts, "event_options", ()):
+        original, = run.values[key]
+        alternate, = [v for v in run.settings[key] if v != original]
+        if key != "rotation":
+            for a, ev in targets:
+                spellings[a, original] = a.get_text()
+                spellings[a, alternate] = style(a, alternate)
+        options.append((run, key, targets, original, alternate))
+    for n in range(len(options) + 1):
+        for changes in combinations(range(len(options)), n):
+            for i, (_, key, targets, original, alternate) in enumerate(options):
+                value = alternate if i in changes else original
+                for a, ev in targets:
+                    if key == "rotation":
+                        a.set_rotation(90 if value == "vertical" else 0)
+                    else:
+                        a.set_text(spellings[a, value])
+            yield [options[i] for i in changes]
+
+
+def fit_formats(scene, fig, obstacles):
+    """Commit a complete panel placement, or leave all labels as they were and report the failed search."""
     renderer = fig.canvas.get_renderer()
     frames = {}
     for artist in scene.texts.artists("event texts"):
         if artist.get_visible() and is_drawn(artist.get_window_extent(renderer)):
             frames.setdefault(tuple(artist.axes.bbox.extents), []).append(artist)
-    obstacles = [ax.bbox.extents.copy() for name, ax in axes.items() if name == "zoom-fragment"]
+    if not frames:
+        return
+    initial = {a: (a.xyann, a.get_text(), a.get_rotation()) for a in scene.texts.artists("event texts")}
+    shifts = scene.texts._event_shifts.copy()
     gap = STACK_GAP_PT * fig.dpi / 72
-    for frame, labels in frames.items():
-        boxes = _boxes(fig, scene.panels[0].spec.dpi, labels)
-        if _fits(boxes, frame, gap, obstacles):
-            continue
-        blocked = _blocked(scene, fig, boxes, obstacles)
-        shifts = scene.texts._event_shifts
-        boxes[:, [1, 3]] -= np.array([shifts.get(a, 0) for a in labels])[:, None] * fig.dpi / 72
-        anchors = np.array([a.axes.transData.transform(a.xy) for a in labels])
-        owners = [scene.texts.owner_detail(a) for a in labels]
-        up = np.array([a.get_va() == "bottom" for a in labels])
-        offsets = _place(boxes, owners, anchors, up, frame, gap, blocked)
-        if offsets is not None:
-            for a, offset in zip(labels, offsets):
-                x, y = a.xyann
-                dy = offset * 72 / fig.dpi
-                a.xyann = x, y - shifts.get(a, 0) + dy
-                shifts[a] = dy
-            if _fits(_boxes(fig, scene.panels[0].spec.dpi, labels), frame, gap, obstacles):
-                continue
-        raise PlotFailed(f"panel {scene.panel}: an event text leaves the frame of its axes or overlaps "
-                         f"another mark after fitting {len(labels)} labels with a {STACK_GAP_PT:g} pt gap")
+    # Keep the original search intact. Share one additional search budget between all alternate formats.
+    formats = 2 ** len(getattr(scene.texts, "event_options", ()))
+    retry_budget = max(1, 10000 // max(1, formats - 1))
+    for attempt, changes in enumerate(_alternatives(scene), 1):
+        budget = retry_budget if changes else 10000
+        for frame, labels in frames.items():
+            if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget):
+                break
+        else:
+            for run, key, targets, original, alternate in changes:
+                run.record("layout_changes", dict(parameter=key, drawn=original, effective=alternate))
+                run.values[key] = [alternate]
+                if key != "rotation":
+                    for a, ev in targets:
+                        ev.info[run.mutator.key]["text"] = [alternate]
+            return
+    for artist, (xyann, text, rotation) in initial.items():
+        artist.xyann = xyann
+        artist.set_text(text)
+        artist.set_rotation(rotation)
+    scene.texts._event_shifts = shifts
+    return len(labels), attempt
+
+
+def fit_final(scene, fig, axes):
+    """All strips and scales of a panel must fit with a single set of choices per item."""
+    failure = fit_formats(scene, fig, fixed_boxes(scene, fig))
+    if failure is None:
+        return
+    count, attempt = failure
+    raise PlotFailed(f"panel {scene.panel}: an event text leaves the frame of its axes or overlaps "
+                     f"another mark after fitting {count} labels with a {STACK_GAP_PT:g} pt gap "
+                     f"({attempt} allowed formats tried)")

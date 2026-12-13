@@ -11,10 +11,12 @@ branches are left to the item that makes the loop, which marks both lines."""
 import numpy as np
 
 from ..direction_layout import fit_words
-from ..marks import mark_direction, register_direction_mark
+from ..event_texts import LAYOUT_SHARE
+from ..marks import mark_direction, register_direction_mark, start_index
 from ..mutator import Mutator
 from ..params import Choice
 
+WORD_GAP_PT = 6.0
 DIRECTIONS = ("heating", "cooling")
 SCOPES = ("one for all", "per curve")
 
@@ -85,6 +87,38 @@ def mark_word(fig, ax, c):
     return word
 
 
+def _reserve_ends(scene, fig, words):
+    """Leave a word's height beyond crowded ends only on the free main y scale, before tight_layout."""
+    if len(words) < 2 or len(scene.axes) != 1 or "y-margin" in scene.applied_keys:
+        return
+    limit = scene.spec.limits["y"]
+    if not limit.is_default():
+        return
+    ax = scene.axes["main"]
+    renderer = fig.canvas.get_renderer()
+    height = ax.bbox.height
+    if height <= 0:
+        return
+    margin = list(limit.margins)
+    for line, word in words:
+        i = start_index(line.x, line.direction)
+        y = ax.transData.transform((line.x[i], line.y[i]))[1]
+        stroke = line.handle.get_linewidth() / 2
+        height_needed = word.get_window_extent(renderer).height + (WORD_GAP_PT + stroke) * fig.dpi / 72
+        fraction = height_needed / (LAYOUT_SHARE * height)
+        # A symmetric reserve m occupies m / (1 + 2m) of the axes. Keep m below one data range.
+        if not 0 < fraction < 1 / 3:
+            continue
+        for side, space in enumerate((y - ax.bbox.y0, ax.bbox.y1 - y)):
+            if space <= height_needed / LAYOUT_SHARE:
+                k = 1 - side if limit.inverted else side
+                margin[k] = max(margin[k], fraction / (1 - 2 * fraction))
+    if tuple(margin) != limit.margins:
+        limit.margins = tuple(margin)
+        low, high = limit.resolve(*ax.dataLim.intervaly)
+        ax.set_ylim((high, low) if limit.inverted else (low, high))
+
+
 def apply(scene, m):
     if m.draw("scope") == "one for all":
         direction = m.draw("direction")
@@ -103,7 +137,8 @@ def apply(scene, m):
                     word = register_direction_mark(scene, c, mark_word(fig, axes[c.axes_name], c))
                     words.append((c, word))
                     m.record("mark", "word", into=c)
-        scene.on("draw_final", lambda scene, fig, axes: fit_words(scene, fig, words, gap_pt=6))
+        _reserve_ends(scene, fig, words)
+        scene.on("draw_final", lambda scene, fig, axes: fit_words(scene, fig, words, gap_pt=WORD_GAP_PT))
 
     scene.on("event_drawn", to_cooling)
     scene.on("events_placed", rename_peaks)

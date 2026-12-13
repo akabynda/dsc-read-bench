@@ -5,7 +5,7 @@ with its two levels. Top and middle are the right answers peak_C and tg_C; a pea
 onset_C. The axes' margins widen to make room for the texts, as in the item's pictures (a right axis: its y
 limits); a plot where one still leaves the frame of its axes after the final layout raises PlotFailed."""
 from ..boundaries import temperatures
-from ..event_texts import chosen_events, fit_labels, warn
+from ..event_texts import ANCHOR_GAP_PT, chosen_events, fit_labels, plan_labels, warn
 from ..mutator import Mutator
 from ..params import Choice, IntRange, Subset
 from ..scene import PlotFailed
@@ -29,11 +29,12 @@ def apply(scene, m):
             if any(values[k] is None for k in kinds):
                 raise PlotFailed("item 79 cannot label an undefined tangent intersection")
             lines = [scene.number(u.x(values[k]), decimals) + (f" {u.x_unit}" if unit == "yes" else "") for k in kinds]
-            placed.append(text_beside_event(scene, c, ev, "\n".join(lines), rotation=rotation))
+            placed.append(text_beside_event(scene, c, ev, "\n".join(lines), gap_pt=ANCHOR_GAP_PT, rotation=rotation))
             m.record("temperatures", kinds, into=ev)
             m.record("values_C", [values[k] for k in kinds], into=ev)
             m.record("text", "\n".join(lines), into=ev)
-        fit_labels(scene, placed)
+        fit_labels(scene, placed, m)
+    plan_labels(scene, chosen)
     scene.on("draw_curves", place)
 
 

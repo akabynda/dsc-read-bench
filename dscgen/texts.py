@@ -48,6 +48,7 @@ class Texts:
         self._corner_stacks = {}                # (axes, corner) -> its texts from the corner out: kept off legends
         self._corner_rows = {}                  # first cell -> all cells sharing a corner-stack row
         self._corner_padding = {}               # extra points around a completed framed block
+        self._corner_frames = {}                # first cell -> outer frame in figure fractions
         self.corners = {}                       # corners taken on axes other than "main" (main: spec.corners_taken)
 
     def _check(self, group):
@@ -156,6 +157,10 @@ class Texts:
             stack[:] = [a for a in stack if a not in rest]
         self.corner_row(first, [a for row in rows for a in row])
         self._corner_padding[first] = pad_pt
+
+    def corner_frame(self, first, frame):
+        """Attach the separately drawn outer frame to a complete corner block for final placement."""
+        self._corner_frames[first] = frame
 
     def _corner_box(self, first, renderer):
         boxes = [text_box(a, renderer) for a in self._corner_rows.get(first, [first])
@@ -361,13 +366,13 @@ def _inverted(scene, axes, which):
         (ax is main or shared) and scene.spec.limits[which].inverted)
 
 
-def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", **kw):
+def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve names", separate=True, **kw):
     """A text at a curve's start or end of recording (start: the left end on heating, the right end on cooling),
     inside the frame: it starts at the end's x and runs inward, above the end when the end is in the lower half of
     the drawn data and below it when in the upper half. Several texts at one end stack away from it by their measured
     boxes; once the layout is final (Texts.separate) a text also moves on past texts of its group placed before it at
-    other curves' ends, so names of curves ending close together do not overlap. Other keywords go to matplotlib's
-    annotate."""
+    other curves' ends, so names of curves ending close together do not overlap. Set separate=False for a text
+    with its own strip placement. Other keywords go to matplotlib's annotate."""
     from .marks import start_index
     if end not in ("start", "end"):
         raise ValueError(f"end is 'start' or 'end', not {end!r}")
@@ -388,4 +393,4 @@ def text_at_curve(scene, curve, text, end="start", gap_pt=4.0, group="curve name
         artist.set(**scene.texts.styles[group])
     scene.texts._stacked.setdefault(key, []).append(artist)
     scene.texts.add(group, artist, curve)
-    return scene.texts.keep_apart(group, artist, not upper)
+    return scene.texts.keep_apart(group, artist, not upper) if separate else artist

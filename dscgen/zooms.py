@@ -2,6 +2,7 @@
 import numpy as np
 from matplotlib.transforms import Bbox, TransformedBbox
 
+from .event_layout import fit_final, fit_formats, fixed_boxes, inset_labels
 from .scene import PlotFailed
 
 CELLS = 200
@@ -122,73 +123,180 @@ def separate_numbers(axis, renderer):
         tick.set_pad(0.5 + row * step)
 
 
-def place_corner(scene, m, inset, size, corners, order):
-    """Measure the numbers at export dpi on the final axes and score their whole footprint."""
-    main = scene.axes["main"]
+def _curve_pixels(scene, renderer):
+    """Render the clipped curves once per dpi, including marker geometry, line widths, dashes and breaks."""
+    renderer.clear()
+    for handle in scene.line_handles:
+        if handle.get_visible() and handle.axes.get_visible():
+            handle.draw(renderer)
+    return np.nonzero(np.asarray(renderer.buffer_rgba())[:, :, 3])
+
+
+def _clear_numbers(labels, renderer, curves):
+    """Check actual glyph coverage, not the whitespace of a padded tick box."""
+    boxes = []
+    for label in labels:
+        box = label.get_window_extent(renderer)
+        if any(other.overlaps(box) for other in boxes):
+            return False
+        boxes.append(box)
+    renderer.clear()
+    for label in labels:
+        label.draw(renderer)
+    return not np.asarray(renderer.buffer_rgba())[:, :, 3][curves].any()
+
+
+def _sides(inset, choice):
+    if choice is None:  # retain hidden numbers and explicit sides
+        return
+    xside, yside, align = choice
+    inset.xaxis.set_ticks_position(xside)
+    inset.yaxis.set_ticks_position(yside)
+    inset.xaxis.set_label_position(xside)
+    inset.yaxis.set_label_position(yside)
+    for tick in inset.xaxis.get_major_ticks():
+        tick.label1.set_ha(align)
+        tick.label2.set_ha(align)
+
+
+def _number_sides(scene, inset):
+    if any(scene.runs.get(k) and scene.runs[k].applied for k in ("tick-sides", "frame-sides", "y-numbers")):
+        return [None]  # keep every explicit setting, including hidden labels
+    options = [("bottom", "left", "center"), ("bottom", "right", "center"),
+               ("top", "right", "center"), ("top", "left", "center")]
+    if len({t.get_pad() for t in visible_ticks(inset.xaxis)}) > 1:
+        options.append(("bottom", "right", "right"))
+    return options
+
+
+def _measure_inset(scene, inset, main, size, densities):
+    """Measure the frame and individual labels, including their protrusions at both resolutions."""
     fig = main.figure
-    old = fig.dpi
-    try:
-        fig.set_dpi(scene.panels[0].spec.dpi)
+    position_inset(inset, main, (0.3, 0.3, size, size))
+    renderer = fig.canvas.get_renderer()
+    for axis in (inset.xaxis, inset.yaxis):
+        separate_numbers(axis, renderer)
+    options = _number_sides(scene, inset)
+    parts = {side: [(0, 0, size, size)] for side in options}
+    for density in densities:
+        fig.set_dpi(density)
         renderer = fig.canvas.get_renderer()
-        grid = drawn_grid(scene, fig, main)
-        inset.set_visible(True)
-        for axis in (inset.xaxis, inset.yaxis):
-            separate_numbers(axis, renderer)
-        options = [("bottom", "left", "center")]
-        # A DSC inset has no axis titles. Its numbers may move to the opposite edge unless a mutator fixes it.
-        if m.mutator.key == "inset" and not any(scene.runs.get(k) and scene.runs[k].applied
-                                               for k in ("tick-sides", "frame-sides", "y-numbers")):
-            options.extend([("bottom", "right", "center"), ("top", "right", "center"),
-                            ("top", "left", "center")])
-            if len({t.get_pad() for t in visible_ticks(inset.xaxis)}) > 1:
-                options.append(("bottom", "right", "right"))
-
-        def set_sides(xside, yside, align):
-            if len(options) == 1:  # retain hidden numbers and explicit sides
-                return
-            inset.xaxis.set_ticks_position(xside)
-            inset.yaxis.set_ticks_position(yside)
-            for tick in inset.xaxis.get_major_ticks():
-                tick.label1.set_ha(align)
+        origin = np.tile(inset.bbox.extents[:2], 2)
+        scale = np.tile(main.bbox.size, 2)
+        for side in options:
+            _sides(inset, side)
             scene.texts.apply_styles()
+            inset.get_tightbbox(renderer)
+            parts[side].extend((a.get_window_extent(renderer).extents - origin) / scale for a in inset_labels(inset))
+    return parts
 
-        paths = [h.get_path().transformed(h.get_transform()) for h in scene.line_handles if h.get_visible()]
-        trials = []
-        to_axes = main.transAxes.inverted().transform
-        for xside, yside, align in options:
-            set_sides(xside, yside, align)
-            (bx0, by0), (bx1, by1) = to_axes(inset.bbox.get_points())
-            (tx0, ty0), (tx1, ty1) = to_axes(inset.get_tightbbox(renderer).get_points())
-            over = (max(bx0 - tx0, 0), max(by0 - ty0, 0), max(tx1 - bx1, 0), max(ty1 - by1, 0))
-            places = {k: corner_bounds(k, size, over)[1] for k in corners}
-            if max(sum(over[::2]), sum(over[1::2])) + size > 1 - 2 * EDGE:
-                continue
+
+def _positions(parts, main, size, grid, corners, order, fixed, offsets):
+    """Test the actual occupied rectangles. The grid score still covers the full outer footprint."""
+    trials = []
+    obstacles = np.asarray(fixed).reshape(-1, 4)
+    for side, shape in parts.items():
+        labels = np.asarray(shape)
+        left, low, right, high = labels.T
+        over = (-left.min(), -low.min(), right.max() - size, high.max() - size)
+        if max(sum(over[::2]), sum(over[1::2])) + size > 1 - 2 * EDGE:
+            continue
+        for dx, dy in offsets:
+            places = {}
+            positions = {}
+            for k in corners:
+                (x, y, w, h), (l, b, r, t) = corner_bounds(k, size, over)
+                u, v = dx if k.endswith("left") else -dx, dy if k.startswith("lower") else -dy
+                positions[k] = (x + u, y + v, w, h)
+                places[k] = (l + u, b + v, r + u, t + v)
             scores = {k: taken(grid, places[k]) for k in corners}
             for corner in order:
-                if scores[corner] != min(scores.values()):
+                x, y, _, _ = bounds = positions[corner]
+                if not (EDGE <= x <= 1 - EDGE - size and EDGE <= y <= 1 - EDGE - size):
                     continue
-                bounds, footprint = corner_bounds(corner, size, over)
-                position_inset(inset, main, bounds)
-                inset.get_tightbbox(renderer)
-                labels = [a for axis in (inset.xaxis, inset.yaxis) for t in visible_ticks(axis)
-                          for a in (t.label1, t.label2) if a.get_visible() and a.get_text()]
-                boxes = [a.get_window_extent(renderer).padded(renderer.points_to_pixels(1)) for a in labels]
-                hits = sum(any(p.intersects_bbox(b, filled=False) for p in paths) for b in boxes)
-                trials.append((hits, xside, yside, align, bounds, footprint, places, scores, corner))
-                if not hits:
-                    break
-            if trials and not trials[-1][0]:
+                boxes = (labels + (x, y, x, y)) * np.tile(main.bbox.size, 2) + np.tile(main.bbox.extents[:2], 2)
+                if obstacles.size:
+                    a, b, r, t = boxes.T[:, :, None]
+                    x0, y0, x1, y1 = obstacles.T
+                    if np.any((a < x1) & (r > x0) & (b < y1) & (t > y0)):
+                        continue
+                trials.append((scores[corner], dx + dy, side, corner, bounds, places, scores, boxes))
+    return sorted(trials, key=lambda t: t[:2])
+
+
+def _find_corner(scene, inset, size, grid, corners, order, fixed, densities, pixels):
+    fig, main = inset.figure, scene.axes["main"]
+    fig.set_dpi(densities[0])
+    parts = _measure_inset(scene, inset, main, size, densities)
+    offsets = [(0, 0)]
+    # Only use a larger inset margin after exhausting the original four corners.
+    steps = [v for v in (0, 0.02, 0.05, 0.1, 0.15, 0.2) if v <= 0.5 - size - EDGE]
+    shifted = [(x, y) for x in steps for y in steps if x or y]
+    for moves in (offsets, shifted):
+        best = None
+        for trial in _positions(parts, main, size, grid, corners, order, fixed, moves):
+            score, _, side, corner, bounds, places, scores, boxes = trial
+            if best is not None and best[0] < score:
                 break
-        if not trials:
-            raise PlotFailed(f"{m.mutator.key}: no corner fits the inset and all its numbers")
-        hits, xside, yside, align, bounds, footprint, places, scores, corner = min(trials, key=lambda t: t[0])
-        set_sides(xside, yside, align)
-        position_inset(inset, main, bounds)
-        m.record("corner", corner)
-        m.record("drawn_cells", [scores[k] for k in corners])
-        m.record("places", [[float(v) for v in places[k]] for k in corners])
-        m.record("number_sides", [xside, yside])
-        m.record("numbers_near_lines", hits)
-        return footprint
+            _sides(inset, side)
+            position_inset(inset, main, bounds)
+            for dpi in densities:
+                fig.set_dpi(dpi)
+                renderer = fig.canvas.get_renderer()
+                if dpi not in pixels:
+                    pixels[dpi] = _curve_pixels(scene, renderer)
+                inset.get_tightbbox(renderer)
+                labels = list(inset_labels(inset))
+                if not _clear_numbers(labels, renderer, pixels[dpi]):
+                    break
+                if dpi == densities[0]:
+                    paths = [h.get_path().transformed(h.get_transform()) for h in scene.line_handles if h.get_visible()]
+                    ticks = [a.get_window_extent(renderer).padded(renderer.points_to_pixels(1)) for a in labels
+                             if a not in (inset.xaxis.label, inset.yaxis.label)]
+                    hits = sum(any(p.intersects_bbox(b, filled=False) for p in paths) for b in ticks)
+            else:
+                if hasattr(scene.texts, "event_options") and fit_formats(scene, fig, [*fixed, *boxes]) is not None:
+                    continue
+                if best is None or hits < best[1]:
+                    best = score, hits, side, corner, bounds, places, scores
+                if not hits or hasattr(scene.texts, "event_options"):
+                    break
+        if best is not None:
+            return best
+        fig.set_dpi(densities[-1])
+
+
+def place_corner(scene, m, inset, size, corners, order):
+    """Keep the original size whenever possible. A fixed size has no alternatives."""
+    main = scene.axes["main"]
+    fig = main.figure
+    old, dpi = fig.dpi, scene.panels[0].spec.dpi
+    if hasattr(scene.texts, "event_options"):
+        # A corner cannot free space already taken by a legend or a fixed annotation.
+        fit_final(scene, fig, scene.axes)
+    fixed = fixed_boxes(scene, fig)
+    densities = list(dict.fromkeys((dpi, old)))
+    try:
+        fig.set_dpi(dpi)
+        grid = drawn_grid(scene, fig, main)
+        inset.set_visible(True)
+        pixels = {}
+        for candidate in dict.fromkeys((size, *np.linspace(size, m.settings["size"][0], 5)[1:])):
+            fit = _find_corner(scene, inset, candidate, grid, corners, order, fixed, densities, pixels)
+            if fit is None:
+                continue
+            _, hits, side, corner, bounds, places, scores = fit
+            _sides(inset, side)
+            position_inset(inset, main, bounds)
+            if candidate != size:
+                m.record("layout_changes", dict(parameter="size", drawn=size, effective=float(candidate)))
+                m.values["size"] = [float(candidate)]
+            m.record("corner", corner)
+            m.record("drawn_cells", [scores[k] for k in corners])
+            m.record("places", [[float(v) for v in places[k]] for k in corners])
+            m.record("number_sides", list(side[:2]) if side else ["bottom", "left"])
+            m.record("numbers_near_lines", hits)
+            return places[corner]
+        raise PlotFailed(f"{m.mutator.key}: no corner fits the inset and all its numbers clear of text and curves")
     finally:
         fig.set_dpi(old)

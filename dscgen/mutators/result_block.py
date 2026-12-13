@@ -8,6 +8,7 @@ row's peak (the header's by none): each row's first cell is stacked in the corne
 layout is final, the cells are set in columns by their measured widths, so the columns line up in any font a styling
 item gives the corner texts. A frame may go round the block. With no peak on the plot there is no block."""
 from matplotlib.patches import Rectangle
+from matplotlib.transforms import Bbox
 
 from ..event_texts import chosen_events
 from ..mutator import Mutator
@@ -68,15 +69,24 @@ def set_columns(fig, rows, align, upper, left):
             x += width + COLUMN_GAP_PT
 
 
-def frame_round(fig, ax, cells):
-    """A frame round the cells' boxes, FRAME_PAD_PT out, in figure fractions."""
-    renderer, to_frac = fig.canvas.get_renderer(), fig.transFigure.inverted().transform
-    boxes = [text_box(a, renderer) for a in cells]
-    pad = FRAME_PAD_PT * fig.dpi / 72
-    (x0, y0), (x1, y1) = to_frac([[min(b.x0 for b in boxes) - pad, min(b.y0 for b in boxes) - pad],
-                                  [max(b.x1 for b in boxes) + pad, max(b.y1 for b in boxes) + pad]])
-    ax.add_artist(Rectangle((x0, y0), x1 - x0, y1 - y0, transform=fig.transFigure, fill=False, edgecolor="black",
-                            linewidth=FRAME_LINE_PT, clip_on=False))
+def frame_round(fig, ax, cells, dpi):
+    """Keep the original frame unless the saved font metrics would put a cell against its stroke."""
+    def extent():
+        renderer = fig.canvas.get_renderer()
+        return Bbox.union([text_box(a, renderer) for a in cells if a.get_text()])
+
+    old = fig.dpi
+    bounds = extent().padded(FRAME_PAD_PT * old / 72)
+    if dpi != old:
+        try:
+            fig.set_dpi(dpi)
+            saved = extent().padded(1 + FRAME_LINE_PT * dpi / 144)  # half the stroke plus antialiasing
+            bounds = Bbox.union([bounds, Bbox.from_extents(*(saved.extents * old / dpi))])
+        finally:
+            fig.set_dpi(old)
+    box = bounds.transformed(fig.transFigure.inverted())
+    return ax.add_artist(Rectangle(box.p0, box.width, box.height, transform=fig.transFigure, fill=False,
+                                   edgecolor="black", linewidth=FRAME_LINE_PT, clip_on=False))
 
 
 def apply(scene, m):
@@ -121,7 +131,8 @@ def apply(scene, m):
         scene.texts.corner_block(placed, pad_pt=FRAME_PAD_PT + FRAME_LINE_PT / 2 if frame else 0)
         scene.texts.separate(fig)  # the full row width now determines whether it meets a legend
         if frame:
-            frame_round(fig, axes["main"], [cell for row in placed for cell in row])
+            cells = [cell for row in placed for cell in row]
+            scene.texts.corner_frame(cells[0], frame_round(fig, axes["main"], cells, scene.panels[0].spec.dpi))
 
     scene.on("draw_curves", place)
     scene.on("draw_final", finish)

@@ -1,27 +1,35 @@
 """Item 101, zoom-fragment: the piece of a curve around one random event, r of its widths long and not past the ends of
 its recording, is drawn once more, M times taller and as wide, without axes, on a patch of the axes' background, above
 or below that place, where less is drawn; a dashed frame and an arrow from the piece to the line at the event may be
-drawn, and "×M" is written at its far side. The side is chosen once the main axes' data are drawn (draw_curves): of the
-two places right above and right below the piece, the one where fewer cells of a grid over the axes are drawn on (lines
-of every axes on the main box, texts, legends, patches), then the one that needs the axes stretched less. The main
+drawn, and "×M" is written at its far side. At draw_curves, test the event labels on each feasible side before
+committing the limits. Among placements with room for labels and a direct arrow, favour fewer occupied grid cells
+(lines of every axes on the main box, texts, legends, patches), then the smaller extension of the axes. The main
 axes' vertical margins grow on that side when the piece does not fit (spec.limits), before the core applies them. The
 fragment is an axes without rows (scene.add_inset): it repeats the curve (decisions.md, point 10), and the core flags
 the points it covers, which its patch hides."""
+from typing import NamedTuple
+
 import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.axis import Axis
+from matplotlib.legend import Legend
 from matplotlib.patches import Rectangle
+from matplotlib.text import Text
 
 from ..axes import fixed_axes
 from ..draw import AxisLimits, event_plot_points
-from ..event_texts import refit_after_zoom
+from ..event_layout import _boxes, _fits, _place, fixed_boxes
+from ..event_texts import LAYOUT_SHARE, drawn_view, refit_after_zoom
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
+from ..readability import _Mark, _contact
 from ..scene import PlotFailed
-from ..texts import text_box
+from ..texts import STACK_GAP_PT, is_drawn, text_box
 from ..zooms import stretch
 
 AXES = "zoom-fragment"
 PAD = 0.1          # above and below the piece inside the fragment, share of the piece's range
-GAP = 0.04         # between the piece on the curve and the fragment, share of the axes' height
+GAP = 0.04         # minimum between the source and the fragment, share of the axes' height
 BAND = 0.05        # for the "×M" text at the fragment's far side, share of the axes' height
 EDGE = 0.02        # between the fragment and the frame, share of the axes' height
 FONTSIZE = 9
@@ -168,6 +176,127 @@ def choose(scene, m, events):
     return line, ev, length, factor
 
 
+class Placement(NamedTuple):
+    drawn: int
+    grow: float
+    tie: float
+    where: str
+    need: float
+    gap: float
+    above: bool
+
+
+def extra_gap(boxes, fragment, above, gap, height):
+    """Move the near edge beyond labels in its path. Reserve the same layout shrinkage as event margins."""
+    left, low, right, high = fragment
+    cross = [(b, t) for l, b, r, t in boxes if l < right and left < r and b < high + gap and low < t + gap]
+    distance = max((t - low if above else high - b for b, t in cross), default=-gap)
+    return (distance + gap) / (height * LAYOUT_SHARE)
+
+
+def label_room(scene, main, corners, arrow, above):
+    """Whether the straight arrow fits (None if even the labels fail), and any additional gap to try."""
+    fig = main.figure
+    renderer = fig.canvas.get_renderer()
+    labels = [a for a in scene.texts.artists("event texts") if a.get_visible()
+              and np.allclose(a.axes.bbox.bounds, main.bbox.bounds) and is_drawn(a.get_window_extent(renderer))]
+    obstacles = fixed_boxes(scene, fig)
+    if hasattr(scene.texts, "preview_names"):
+        names = scene.texts.preview_names()
+        if names:
+            obstacles.extend(_boxes(fig, scene.panels[0].spec.dpi, names))
+    fragment = np.sort(main.transData.transform(corners), axis=0).ravel()
+    gap = STACK_GAP_PT * fig.dpi / 72
+    extra = extra_gap(obstacles, fragment, above, gap, main.bbox.height)
+    if extra > 0:
+        return None, extra
+    if not labels:
+        return True, 0
+    boxes = _boxes(fig, scene.panels[0].spec.dpi, labels)
+    obstacles.append(fragment)
+    if not _fits(boxes, main.bbox.extents, gap, obstacles):
+        shifts = [scene.texts._event_shifts.get(a, 0) for a in labels]
+        boxes[:, [1, 3]] -= np.asarray(shifts)[:, None] * fig.dpi / 72
+        owners = [scene.texts.owner_detail(a) for a in labels]
+        anchors = np.array([a.axes.transData.transform(a.xy) for a in labels])
+        up = np.array([a.get_va() == "bottom" for a in labels])
+        blocked = [[(y, t) for x, y, r, t in obstacles if l < r and x < end] for l, _, end, _ in boxes]
+        shifts = _place(boxes, owners, anchors, up, main.bbox.extents, gap, blocked)
+        if shifts is None:
+            return None, extra_gap(boxes, fragment, above, gap, main.bbox.height)
+        boxes[:, [1, 3]] += shifts[:, None]
+    if arrow:
+        (x, y), (_, t) = np.sort(main.transData.transform(arrow), axis=0)
+        return not any(l < x < r and b < t and y < top for l, b, r, top in boxes), 0
+    return True, 0
+
+
+def under_fragment(parent, inset, renderer):
+    """Texts drawn before the inset in the stable z-order of each parent, including strips and twin axes."""
+    for artist in sorted(parent.get_children(), key=lambda a: a.get_zorder()):
+        if artist is inset:
+            return True
+        if not artist.get_visible():
+            continue
+        if isinstance(artist, Axes):
+            if (yield from under_fragment(artist, inset, renderer)):
+                return True
+        elif isinstance(artist, Text):
+            yield artist
+        elif isinstance(artist, Legend):
+            with renderer._draw_disabled():
+                artist.draw(renderer)
+            yield from artist.findobj(Text)
+        elif isinstance(artist, Axis) and parent.axison:
+            yield artist.label
+            yield artist.offsetText
+            for tick in artist._update_ticks():
+                if tick.get_visible():
+                    yield tick.label1
+                    yield tick.label2
+
+
+def check_cover(scene, fig, inset):
+    """The opaque background must not erase a glyph, including labels added after the side was chosen."""
+    old = fig.dpi
+    patch = inset.patches[0]
+    if not (inset.get_visible() and patch.get_visible() and patch.get_facecolor()[3] == 1):
+        return
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            renderer = fig.canvas.get_renderer()
+            cover = _Mark(scene.panel, AXES, patch, patch.get_window_extent(renderer))
+            for a in under_fragment(fig, inset, renderer):
+                if not a.get_visible() or not a.get_text().strip() or not is_drawn(a.get_window_extent(renderer)):
+                    continue
+                mark = _Mark(scene.panel, "label", a, text_box(a, renderer))
+                if point := _contact(cover, mark):
+                    raise PlotFailed(f"zoom-fragment: panel {scene.panel} hides {a.get_text()!r} at {dpi:g} dpi {point} px")
+    finally:
+        fig.set_dpi(old)
+
+
+def select_side(options, candidate, check):
+    """Keep the original gap whenever either side works. The final fit can still use alternate formats."""
+    fallback = options[0]
+    for attempt in range(2):
+        wider = []
+        fit = None
+        for opt in options:
+            straight, extra = check(opt)
+            if straight:
+                return opt
+            if straight is False:
+                fit = fit or opt  # the arrow can start elsewhere along the edge
+            elif not attempt and extra > 0:
+                wider.append((opt.where, GAP + extra, opt.tie))
+        if fit:
+            return fit
+        options = sorted(opt for args in wider if (opt := candidate(*args)))
+    return fallback
+
+
 def prepare(scene, m, events, fig, axes):
     selected = choose(scene, m, events)
     if selected is None:
@@ -182,8 +311,22 @@ def prepare(scene, m, events, fig, axes):
     p_lo, p_hi = float(py.min()), float(py.max())
     delta = p_hi - p_lo  # even on a flat recording the label band gives the fragment a nonzero height
     piece = M * delta * (1 + 2 * PAD)  # the piece's part of the fragment, main data units
-    a = GAP + BAND + EDGE
     chosen = {}
+
+    def edges(high, gap, F):
+        if high:
+            start = p_hi + gap * F
+            return start, start + piece + BAND * F
+        start = p_lo - gap * F
+        return start - piece - BAND * F, start
+
+    def arrow_points(high, y0, y1):
+        event = event_plot_points(scene, line, ev)["tg" if ev.is_step else "peak"]
+        x = float(np.clip(event[0], x0, x1))
+        d = np.abs(px - x)
+        close = d <= max(0.05 * (x1 - x0), d.min())  # the nearest point at least, on a coarse recording
+        head = (x, float(py[close].max() if high else py[close].min()))
+        return event, head, (x, y0 if high else y1)
 
     def side(scene, fig, axes):
         """Above or below the piece: the place where fewer cells are drawn on, then the one that needs the axes
@@ -205,8 +348,6 @@ def prepare(scene, m, events, fig, axes):
         l0, l1 = lim.limits
         now_lo = d_lo - m0 * span if l0 is None else l0
         now_hi = d_hi + m1 * span if l1 is None else l1
-        need_hi = (p_hi + piece - a * now_lo) / (1 - a)  # the fragment fits above when the top reaches this
-        need_lo = (p_lo - piece - a * now_hi) / (1 - a)
         bbox = main.get_window_extent(renderer)
 
         def to_cells_x(X):  # display pixels -> cells
@@ -234,14 +375,19 @@ def prepare(scene, m, events, fig, axes):
             x = np.asarray(x, float)
             return to_cells_x(main.transData.transform(np.column_stack([x, np.zeros_like(x)]))[:, 0])
 
-        options = []
-        for where, need, now, explicit in (("high", need_hi, now_hi, l1 is not None),
-                                           ("low", need_lo, now_lo, l0 is not None)):
+        def candidate(where, gap, tie=None):
+            a = gap + BAND + EDGE
+            if a >= 1:
+                return
+            if where == "high":
+                need, now, explicit = (p_hi + piece - a * now_lo) / (1 - a), now_hi, l1 is not None
+            else:
+                need, now, explicit = (p_lo - piece - a * now_hi) / (1 - a), now_lo, l0 is not None
             grow = max(need - now, 0.0) if where == "high" else max(now - need, 0.0)
             if explicit and grow <= 1e-12 * span:  # roundoff at the exact magnification bound
                 need, grow = now, 0.0
             if grow > 0 and explicit:
-                continue  # an explicit limit on that side leaves no room
+                return  # an explicit limit on that side leaves no room
             lo_y = min(now_lo, need) if where == "low" else now_lo
             hi_y = max(now_hi, need) if where == "high" else now_hi
             F = hi_y - lo_y
@@ -254,16 +400,23 @@ def prepare(scene, m, events, fig, axes):
             for h in main.get_lines():
                 x, y = (np.asarray(v, float) for v in h.get_data())
                 mark_line(grid, X(x), Y(y))
-            y0, y1 = ((p_hi + GAP * F, p_hi + GAP * F + piece + BAND * F) if where == "high" else
-                      (p_lo - GAP * F - piece - BAND * F, p_lo - GAP * F))
+            y0, y1 = edges(where == "high", gap, F)
             c0, c1 = (int(np.clip(v, 0, CELLS)) for v in sorted(X(np.array([x0, x1]))))
             r0, r1 = (int(np.clip(v, 0, CELLS)) for v in sorted(Y([y0, y1])))
-            options.append((int(grid[r0:r1, c0:c1].sum()), grow, float(m.rng.random()), where, need))
+            if tie is None:
+                tie = float(m.rng.random())
+            above = (where == "high") != lim.inverted
+            return Placement(int(grid[r0:r1, c0:c1].sum()), grow, tie, where, need, gap, above)
+
+        options = sorted(opt for where in ("high", "low") if (opt := candidate(where, GAP)))
         if not options:
             raise PlotFailed(f"zoom-fragment: {line.axes_name} ({reason}) leaves no room "
                              f"above or below the piece at ×{M:g}")
-        drawn, grow, _, where, need = min(options)
-        if grow > 0:
+
+        def grow_to_fit(opt):
+            where, need = opt.where, opt.need
+            m0, m1 = lim.margins
+            a = opt.gap + BAND + EDGE
             # Growing one margin can leave too few points for the texts at the opposite edge.
             # A larger opposite margin in turn increases the fragment's fractional padding.
             for _ in range(8):
@@ -290,9 +443,50 @@ def prepare(scene, m, events, fig, axes):
                         break
             else:
                 raise PlotFailed("zoom-fragment: event labels and fragment could not fit together")
-        chosen["where"] = where
-        m.record("side", "above" if (where == "high") != lim.inverted else "below")
-        m.record("drawn_cells", drawn)
+        selected = options[0]
+        labels = scene.texts.artists("event texts")
+        if labels or hasattr(scene.texts, "preview_names") or boxes:
+            # A larger scale can require more room opposite the fragment. Check the refitted limits and
+            # restore every scale and offset touched by refit_after_zoom before considering a different side.
+            margins = [(s, s.margins) for s in (*scene.spec.limits.values(), lim)]
+            scales = [(ax, ax.get_ylim(), ax.get_autoscaley_on()) for ax in axes.values() if ax is not axes["main"]]
+            positions = [(a, a.xyann) for a in labels]
+            shifts = scene.texts._event_shifts.copy()
+            current = None
+
+            def use(opt):
+                nonlocal current
+                if opt is current:
+                    return
+                if current and current.grow:
+                    for scale, values in margins:
+                        scale.margins = values
+                    for ax, limits, auto in scales:
+                        ax.set_ylim(limits, auto=auto)
+                    for a, xy in positions:
+                        a.xyann = xy
+                    scene.texts._event_shifts = shifts.copy()
+                current = opt
+                if opt.grow:
+                    grow_to_fit(opt)
+
+            def check(opt):
+                use(opt)
+                with drawn_view(scene, axes["main"]):
+                    high = opt.where == "high"
+                    y0, y1 = edges(high, opt.gap, abs(np.diff(main.get_ylim())[0]))
+                    path = arrow_points(high, y0, y1)[1:] if arrow == "yes" else None
+                    return label_room(scene, main, ((x0, y0), (x1, y1)), path, opt.above)
+
+            selected = select_side(options, candidate, check)
+            use(selected)
+        elif selected.grow:
+            grow_to_fit(selected)
+        chosen["where"] = selected.where
+        chosen["gap"] = selected.gap
+        m.record("side", "above" if selected.above else "below")
+        m.record("gap", float(selected.gap))
+        m.record("drawn_cells", selected.drawn)
         m.record("margins", list(lim.margins))
 
     def draw(scene, fig, axes):
@@ -302,14 +496,12 @@ def prepare(scene, m, events, fig, axes):
         y_lo, y_hi = sorted(main.get_ylim())
         F = y_hi - y_lo
         high = chosen["where"] == "high"
+        gap = chosen["gap"]
         band = BAND * F
+        y0, y1 = edges(high, gap, F)
         if high:
-            y0 = p_hi + GAP * F
-            y1 = y0 + piece + band
             ylim = (p_lo - PAD * delta, p_hi + PAD * delta + band / M)
         else:
-            y1 = p_lo - GAP * F
-            y0 = y1 - piece - band
             ylim = (p_lo - PAD * delta - band / M, p_hi + PAD * delta)
         to_axes = lambda xy: main.transAxes.inverted().transform(main.transData.transform(xy))  # noqa: E731
         (fx0, fy0), (fx1, fy1) = np.sort(to_axes([[x0, y0], [x1, y1]]), axis=0)
@@ -331,12 +523,8 @@ def prepare(scene, m, events, fig, axes):
         scene.texts.add("other", text, curve=line.index, event=ev)
         m.record("box", [x0, y0, x1, y1])
         if arrow == "yes":  # down (or up) from the fragment to the line where the event's top or Tg point is
-            event = event_plot_points(scene, line, ev)["tg" if ev.is_step else "peak"]
-            x = float(np.clip(event[0], x0, x1))
-            d = np.abs(px - x)
-            close = d <= max(0.05 * (x1 - x0), d.min())  # the nearest point at least, on a coarse recording
-            head = (x, float(py[close].max() if high else py[close].min()))
-            mark = main.annotate("", xy=head, xycoords="data", xytext=(x, y0 if high else y1), textcoords="data",
+            event, head, start = arrow_points(high, y0, y1)
+            mark = main.annotate("", xy=head, xycoords="data", xytext=start, textcoords="data",
                                  arrowprops={"arrowstyle": "->", "color": "black", "lw": 0.8,
                                              "shrinkA": 0, "shrinkB": 2})
             return lambda scene, fig, axes: clear_arrow(scene, mark, event, x0, x1)
@@ -358,9 +546,15 @@ def apply(scene, m):
         draw = prepare(scene, m, events, fig, axes)
 
     def label(scene, fig, axes):
-        finish = draw and draw(scene, fig, axes)
-        if finish:
-            scene.on("draw_final", finish)
+        if draw:
+            finish = draw(scene, fig, axes)
+
+            def check(scene, fig, axes):
+                if finish:
+                    finish(scene, fig, axes)
+                check_cover(scene, fig, axes[AXES])
+
+            scene.on("draw_final", check)
 
     scene.on("draw_curves", select)
     scene.on("draw_labels", label)
