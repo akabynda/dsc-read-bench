@@ -141,6 +141,48 @@ def test_only_the_area_between_the_curve_and_the_line_changes():
     assert looks == {"hatch", "fill"}
 
 
+@pytest.mark.parametrize("look", ["hatch", "fill"])
+def test_coincident_chord_keeps_dashes_and_area(look):
+    cfg = (cfg_with(["peak-line"], offset=[1.5, 1.5], look=[look]).set("base", event=["melting"])
+           .set("peak-line", offset=[1.5, 1.5], line=["dashed"]))
+    both = make_plot(cfg, 2)
+    area = make_plot(cfg.set("peak-line", on=False), 2)
+    dashed = make_plot(cfg.set("area-hatch", on=False), 2)
+    solid = make_plot(cfg.set("peak-line", line=["solid"]), 2)
+    assert solid.output == area.output  # no second stroke even for the solid style
+    c = both.curves[0]
+    ev, = c.drawn_events
+    assert ev.info["peak-line"] == ev.info["area-hatch"] == area.curves[0].drawn_events[0].info["area-hatch"]
+    assert [l.get_linestyle() for l in c.handle.axes.lines if l is not c.handle] == ["--"]
+    assert rows(both, "x.png", columns(MUTATORS)) == rows(area, "x.png", columns(MUTATORS))
+
+    # Away from the outline the same area remains. At the chord, dark pixels of the solid
+    # stroke must give way to light gaps where standalone dashes leave the background clear.
+    core = ndimage.binary_erosion(area_mask(both), iterations=4)
+    a, d, b = [np.asarray(s.image.img.convert("L")) for s in (area, dashed, both)]
+    assert np.array_equal(a[core], b[core]) and (a[core] != d[core]).any()
+    gaps = (a < 64) & (d > 240)
+    assert (b[gaps] > 128).any()
+
+
+def test_only_exact_coincidences_on_the_same_branch_share_a_chord():
+    with with_test_mutators() as base:
+        cfg = (base.only(["peak-line", "area-hatch", "test-branch"]).set("base", event=["melting"])
+               .set("peak-line", offset=[1.5, 1.5], line=["dashed"], events=["one per curve"])
+               .set("area-hatch", offset=[1.5, 1.5], events=["one per curve"]))
+        c = make_plot(cfg, 5).curves[0]
+        assert c.info["peak-line"]["peak"] == [[1, 0]] and c.info["area-hatch"]["peak"] == [[0, 0]]
+        assert c.events[0].info["area-hatch"] == c.branches[0].events[0].info["peak-line"]
+        assert len(c.handle.axes.lines) == 4  # two curves, two chords
+
+    cfg = (cfg_with(["peak-line"], offset=[1.5, 1.5]).set("base", event=["melting"])
+           .set("peak-line", offset=[1.50000001, 1.50000001], line=["dashed"]))
+    c = make_plot(cfg, 2).curves[0]
+    ev, = c.drawn_events
+    assert ev.info["peak-line"] != ev.info["area-hatch"]
+    assert [l.get_linestyle() for l in c.handle.axes.lines if l is not c.handle] == ["--", "-"]
+
+
 def test_one_per_curve():
     cfg = (load().only(["area-hatch", "event-number", "curve-count"]).set("event-number", count=[3, 3])
            .set("curve-count", count=[2, 3]).set("area-hatch", events=["one per curve"]))

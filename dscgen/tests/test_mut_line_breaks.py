@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from dscgen import ConfigError, generate, load, make_plot
-from dscgen.mutators.line_breaks import cut_line, place_breaks
+from dscgen import MUTATORS, ConfigError, generate, load, make_plot
+from dscgen.labels import columns, record, rows
+from dscgen.mutators.line_breaks import cut_line, in_break, place_breaks
+from dscgen.scene import Curve
 
 from .helpers import ink, with_test_mutators
 from .test_points import check_scene
@@ -62,6 +64,54 @@ def test_only_the_line_changes_and_the_axes_keep_their_limits():
         (c,), (cb,) = s.curves, b.curves
         assert np.array_equal(c.noisy, cb.noisy) and c.drawn_events[0].truth == cb.drawn_events[0].truth
         assert np.array_equal(c.y, cb.y) and np.array_equal(c.x, cb.x)  # the curve's data keep their values
+
+
+def test_breaks_are_open_and_shared_by_both_lines():
+    curve = Curve(0, "low", "flat")
+    branch = curve.add_branch("cooling")
+    assert in_break(branch, 15) is None
+    curve.info["line-breaks"] = {"gaps_C": [[(10, 20)]]}
+    for line in curve.lines:
+        assert [in_break(line, t) for t in (None, 10, 15, 20)] == [None, 0, 1, 0]
+
+
+@pytest.mark.parametrize("seed, more", [(0, []), (6, ["return-loop"])])
+def test_gaps_follow_the_final_unit_on_both_lines(seed, more):
+    s = make_plot(load().only(["line-breaks", "x-unit", *more]), seed)
+    assert (s.knobs["units"] == "C_mW") != (s.units.x_unit == "°C")
+    (c,) = s.curves
+    expected = c.info["line-breaks"]["gaps_C"][0]
+    for spec in s.spec.lines:
+        line = c.lines[spec.branch]
+        x = spec.x - (273.15 if s.units.x_unit == "K" else 0)
+        i = np.flatnonzero(np.isnan(x))
+        np.testing.assert_array_equal(i, np.flatnonzero(np.isnan(spec.y)))
+        np.testing.assert_allclose(x[[0, -1]], line.T[[0, -1]], rtol=0, atol=1e-9)
+        np.testing.assert_allclose(np.column_stack([x[i - 1], x[i + 1]]), expected, rtol=0, atol=1e-9)
+        for ev in line.drawn_events:
+            for kind in ("peak", "tg", "onset"):
+                t = ev.truth[f"{kind}_C"]
+                if t is not None:
+                    assert ev.extra[f"{kind}_in_break"] == int(any(x[j - 1] < t < x[j + 1] for j in i))
+        keep = np.isfinite(x)
+        np.testing.assert_allclose(spec.y[keep], np.interp(spec.x[keep], line.x, line.y))
+
+
+@pytest.mark.parametrize("seed, point, hit", [(2, "peak", 1), (5, "tg", 0), (16, "tg", 1)])
+def test_gap_flags_in_both_exports_include_return_line(seed, point, hit):
+    s = make_plot(load().only(["line-breaks", "return-loop"]), seed)
+    data = record(s, "x.png")["curves"][0]
+    gaps = data["info"]["line-breaks"]["gaps_C"][0]
+    labels = rows(s, "x.png", columns(MUTATORS))
+    assert [r["branch"] for r in labels] == [0, 1]
+    for row, line in zip(labels, [data, *data["branches"]]):
+        (ev,) = line["events"]
+        for kind in ("onset", "peak", "tg"):
+            t = row[f"{kind}_C"]
+            want = None if t is None else int(any(a < t < b for a, b in gaps))
+            key = f"{kind}_in_break"
+            assert row[key] == ev["extra"][key] == want
+    assert labels[1][f"{point}_in_break"] == hit
 
 
 def test_the_image_differs_only_in_the_breaks():

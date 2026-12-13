@@ -1,136 +1,205 @@
-"""Check the documented partial order against the registry without generating plots."""
-import re
+"""Operation timing in the one chain, including callbacks registered from other callbacks."""
 from dataclasses import replace
-from graphlib import CycleError, TopologicalSorter
 
 import pytest
 
-from dscgen import MUTATORS
+from dscgen import MUTATORS, load, make_plot, recording
 from dscgen.mutator import STAGES
-from dscgen.scene import HOOKS
-from dscgen.transitions import DOC, dependencies, registrations
-
-# One parent curve. Branch preparation recurs inside curve execution. axes_ready is local to configure_axes.
-PHASES = ("plot", "events", "event_drawn", "events_placed", "curve_prepared", "curve", "truth", "curve_built",
-          "layout", "layout_done", "draw", "draw_axes", "draw_curves", "draw_labels", "draw_layout", "draw_final",
-          "image")
-
-
-def index(doc):
-    rows = {}
-    for line in doc.splitlines():
-        if not line.startswith("| ") or line.startswith("| Stage |"):
-            continue
-        stage, hooks, keys = (field.strip() for field in line.strip("|").split("|"))
-        for key in keys.split(", "):
-            assert key not in rows, f"duplicate key {key}"
-            rows[key] = stage, set() if hooks == "-" else set(hooks.split(", "))
-    return rows
-
-
-def edges(doc):
-    for source, _, target in dependencies(doc, MUTATORS):
-        yield source, target
-
-
-def operation(node, registry, hooks):
-    key, dot, hook = node.partition(".")
-    assert key in registry, f"unknown mutator {key}"
-    mutator = registry[key]
-    if not dot:
-        return mutator.stage, False, mutator.run_order
-    assert hook in HOOKS, f"unknown hook {hook}"
-    points, deferred = hooks[key]
-    assert hook in points, f"no registration for {node}"
-    return hook, hook in deferred, mutator.run_order
-
-
-def check_order(pairs, registry, hooks):
-    graph = TopologicalSorter()
-    for source, target in pairs:
-        graph.add(target, source)
-    graph.prepare()  # raises CycleError with a path, even for cycles spanning diagrams
-    for source, target in pairs:
-        a, late_a, order_a = operation(source, registry, hooks)
-        b, late_b, order_b = operation(target, registry, hooks)
-        if a == b:
-            assert not (late_a or late_b), f"review deferred registration of {source} or {target}"
-            assert order_a < order_b, f"priority violation: {source} must precede {target}"
-        else:
-            assert "axes_ready" not in (a, b), "compare axes_ready only within the same firing"
-            assert PHASES.index(a) < PHASES.index(b), f"{target} reads before {source} is ready"
+from dscgen.mutators import event_gap
+from dscgen.scene import HOOKS, Scene
+from dscgen.transitions import DOC, PHASES, dependencies, operation_order
 
 
 @pytest.fixture(scope="module")
-def hooks():
-    return {key: registrations(m.apply) for key, m in MUTATORS.items()}
+def doc():
+    return DOC.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
-def contracts():
-    return list(edges(DOC.read_text(encoding="utf-8")))
+def ranks():
+    return operation_order(MUTATORS)
 
 
-def check_registration(key, stage, points):
-    for point in points - {"axes_ready"}:
-        assert PHASES.index(stage) < PHASES.index(point), f"{key} cannot register in time for {point}"
-
-
-def test_stage_and_hook_index(hooks):
-    assert set(PHASES) | {"axes_ready"} == set(STAGES) | set(HOOKS)
+def test_timing_contracts(doc, ranks):
+    assert set(PHASES) | {"axes_ready"} == set(STAGES) | set(HOOKS) | {"place", "branch_prepared", "recording.plan"}
     assert tuple(p for p in PHASES if p in STAGES) == STAGES
-    rows = index(DOC.read_text(encoding="utf-8"))
-    assert rows.keys() == MUTATORS.keys()
-    for key, m in MUTATORS.items():
-        stage, points = rows[key]
-        assert (stage, points) == (m.stage, hooks[key][0]), key
-        assert points <= HOOKS.keys(), key
-        check_registration(key, stage, points)
+    rows = {(a, b) for a, b, _ in dependencies(doc, ranks)}
+    assert ("right-scale.draw_axes", "line-breaks.draw_axes") in rows
+    assert ("line-breaks.layout_done", "markers.layout_done") in rows
+    assert ("curve-spacing", "strips") in rows
+    assert ("right-scale", "strips") in rows
+    assert ("record-step", "curve-left-end") in rows
+    assert ("curve-left-end", "jump") in rows
+    assert ("return-loop.event_drawn", "event-gap.place") in rows
+    assert ("event-gap.place", "recording.plan") in rows
+    assert ("recording.plan", "return-loop.events_placed") in rows
+    assert ("recording.plan", "record-step") in rows
+    assert ("cooling", "step-width.event_drawn") in rows
+    assert ("legend-frame.draw_curves", "text-backing.draw_labels.draw_final") in rows
+    assert ("peak-line.draw_final", "area-hatch.draw_final") in rows
+    assert ("panels", "panel-letter") in rows
+    assert ("range-width", "range-place") in rows
+    assert ("range-place", "x-margin") in rows
+    assert ("curve-left-end", "line-breaks") in rows
+    assert ("curve-thickness", "second-quantity") in rows
+    for label in LABELS:
+        assert (f"{label}.draw_curves", "zoom-fragment.draw_curves") in rows
+        assert ("event-arrow.draw_final", f"{label}.draw_curves.draw_final") in rows
+        assert (f"{label}.draw_curves.draw_final", "cooling.draw_labels.draw_final") in rows
+        assert (f"{label}.draw_curves.draw_final", "return-loop.layout_done.draw_labels.draw_final") in rows
 
 
-def test_missed_parent_preparation():
-    with pytest.raises(AssertionError, match="cannot register in time for curve_prepared"):
-        check_registration("step-overshoot", "curve", {"curve_prepared"})
+def test_future_settings_are_separate_from_calls(doc, ranks):
+    rows = {(a, b) for a, b, _ in dependencies(doc, ranks, settings=True)}
+    assert {("range-width", "range-place"), ("range-place", "x-margin"), ("panels", "panel-letter"),
+            ("curve-left-end", "line-breaks")} <= rows
+    assert {later for reader, later in rows if reader == "event-number"} == {
+        "event-gap", "event-shift", "peak-width", "step-width", "peak-skew", "peak-foot-left",
+        "step-overshoot", "cooling", "return-loop", "record-step"}
+    for op in ("step-width.event_drawn", "event-gap.place", "recording.plan"):
+        assert (op, "record-step") in rows
+    with pytest.raises(ValueError, match="expected a mutator key"):
+        dependencies("| Reader | Later item | Input |\n| event-number | step-width.event_drawn | width |",
+                     ranks, settings=True)
+    with pytest.raises(ValueError, match="must precede"):
+        dependencies(doc.replace("| panels | panel-letter | Reserve", "| panel-letter | panels | Reserve"),
+                     ranks, settings=True)
 
 
-def test_documented_order(contracts, hooks):
-    check_order(contracts, MUTATORS, hooks)
-
-
-@pytest.mark.parametrize("key, changes, target", [
-    ("noise-grain", {"order": float("inf")}, "noise-along"),
-    ("cooling", {"number": max(m.number for m in MUTATORS.values()) + 1}, "return-loop.event_drawn"),
-    ("tick-start", {"order": -1}, "tick-start.draw_labels"),
-    ("dpi", {"image_step": "jpeg"}, "two-color"),
+@pytest.mark.parametrize("key, changes", [
+    ("noise-grain", {"order": float("inf")}),
+    ("cooling", {"number": 124}),
+    ("tick-start", {"order": -1}),
+    ("dpi", {"image_step": "jpeg"}),
+    ("jump", {"order": 0}),
+    ("right-scale", {"order": 36}),
+    ("markers", {"order": 1}),
+    ("curve-spacing", {"order": 63}),
+    ("event-letter", {"order": 102}),
+    ("area-hatch", {"order": 91}),
+    ("range-place", {"order": 22}),
+    ("step-overshoot", {"stage": "curve"}),
 ])
-def test_bad_priority(contracts, hooks, key, changes, target):
+def test_bad_order_or_late_registration(doc, key, changes):
     registry = {**MUTATORS, key: replace(MUTATORS[key], **changes)}
-    with pytest.raises(AssertionError, match=f"priority violation: .*{re.escape(target)}"):
-        check_order(contracts, registry, hooks)
+    with pytest.raises(ValueError, match="must precede|cannot register in time"):
+        dependencies(doc, operation_order(registry))
 
 
-def test_unconstrained_priority(contracts, hooks):
-    registry = {**MUTATORS, "noise-level": replace(MUTATORS["noise-level"], order=-1)}
-    check_order(contracts, registry, hooks)
-
-
-@pytest.mark.parametrize("source, target, reason", [
-    ("missing", "markers", "unknown mutator"),
-    ("markers.missing", "markers", "unknown hook"),
-    ("markers.draw_axes", "markers", "no registration"),
-    ("direction-arrow.draw_curves", "cooling", "reads before"),
-    ("strips.draw_labels", "tick-start.draw_labels", "deferred registration"),
+@pytest.mark.parametrize("row, reason", [
+    ("", "missing operation"),
+    ("| missing | markers | count |", "unknown operation"),
+    ("| markers.draw_axes | markers | axes |", "unknown operation"),
+    ("| tick-step.axes_ready | tick-start.draw_labels | axes |", "same firing"),
+    ("| event-temperature.draw_final | jpeg | labels |", "unknown operation"),
+    ("| cooling.draw_final | jpeg | words |", "unknown operation"),
+    ("| event-temperature.draw_curves.draw_final | event-arrow.draw_final | labels |", "must precede"),
+    ("| curve-left-end | record-step | grid |", "must precede"),
+    ("| a | b |", "bad dependency"),
 ])
-def test_bad_reference_or_timing(hooks, source, target, reason):
-    with pytest.raises(AssertionError, match=reason):
-        check_order([(source, target)], MUTATORS, hooks)
+def test_invalid_operation(row, reason, ranks):
+    with pytest.raises(ValueError, match=reason):
+        dependencies(row, ranks)
 
 
-def test_cycle(contracts, hooks):
-    with pytest.raises(CycleError):
-        check_order([*contracts, ("curve-left-end", "record-step")], MUTATORS, hooks)
+@pytest.fixture
+def trace(monkeypatch):
+    """Observe actual callback invocations with the source that scheduled each one."""
+    original = Scene.on
+    calls, stack = [], []
+
+    def observe(scene, point, fn):
+        owner = stack[-1] if stack else scene.applied_keys[-1]
+
+        def callback(scene, *args):
+            branch = point == "curve_prepared" and args[0].branch
+            name = owner + "." + ("branch_prepared" if branch else point)
+            calls.append(name)
+            stack.append(name)
+            try:
+                return fn(scene, *args)
+            finally:
+                stack.pop()
+
+        original(scene, point, callback)
+
+    monkeypatch.setattr(Scene, "on", observe)
+    return calls
 
 
-def test_malformed_arrow():
-    with pytest.raises(ValueError, match="bad dependency"):
-        list(edges("```mermaid\nflowchart TD\n  a -> b\n```\n"))
+LABELS = ("event-temperature", "event-heat", "event-word", "event-letter")
+
+
+@pytest.mark.parametrize("key", LABELS)
+def test_label_refit_is_deferred_until_after_exact_arrow_length(key, trace, ranks):
+    cfg = (load().only([key, "zoom-fragment", "event-arrow"]).set("base", event="melting")
+           .set("event-temperature", peak="top", unit="no", rotation="horizontal")
+           .set("zoom-fragment", arrow="yes"))
+    make_plot(cfg, 5)
+    assert trace == [f"{key}.draw_curves", "event-arrow.draw_curves", "zoom-fragment.draw_curves",
+                     "zoom-fragment.draw_labels", "event-arrow.draw_final", f"{key}.draw_curves.draw_final",
+                     "zoom-fragment.draw_labels.draw_final"]
+    assert trace == sorted(trace, key=ranks.get)
+
+
+def test_parent_and_branch_timing(trace, monkeypatch, ranks):
+    place = event_gap.place_apart
+    plan = recording.plan
+
+    def observe(*args):
+        trace.append("event-gap.place")
+        return place(*args)
+
+    def preview(scene, refine_peak):
+        trace.append("recording.plan")
+        run = scene.runs["record-step"]
+        state = run.rng.bit_generator.state
+        assert run.applied and "record-step" not in scene.applied_keys
+        plan(scene, refine_peak)
+        assert run.rng.bit_generator.state == state and not run.values
+
+    monkeypatch.setattr(recording, "plan", preview)
+    monkeypatch.setattr(event_gap, "place_apart", observe)
+    keys = ["event-gap", "range-width", "step-overshoot", "return-loop", "direction-arrow", "record-step"]
+    cfg = load().only(keys).set("range-width", width=100).set("base", event="glass_transition")
+    s = make_plot(cfg, 5)
+    assert len(s.curves[0].branches) == 1
+    assert trace.index("range-width.event_drawn") < trace.index("event-gap.place") < trace.index("recording.plan")
+    assert trace.index("recording.plan") < trace.index("return-loop.events_placed")
+    assert s.applied_keys.count("record-step") == 1 and s.runs["record-step"].values["step"]
+    assert trace.index("step-overshoot.branch_prepared") < trace.index("return-loop.branch_prepared")
+    assert trace.index("direction-arrow.draw_curves") < trace.index("return-loop.layout_done.draw_labels")
+    assert "return-loop.layout_done.draw_labels.draw_final" in trace
+    assert trace == sorted(trace, key=ranks.get)
+
+
+def test_strip_limits_and_tick_wrappers(trace, ranks):
+    keys = ["curve-count", "curve-spacing", "strips", "right-scale", "line-breaks", "markers",
+            "x-unit", "tick-step", "tick-start"]
+    make_plot(load().only(keys).set("curve-count", count=2), 5)
+    assert trace.index("right-scale.draw_axes") < trace.index("line-breaks.draw_axes")
+    assert trace.index("line-breaks.layout_done") < trace.index("markers.layout_done")
+    assert trace.index("strips.draw_axes") < trace.index("right-scale.draw_curves")
+    assert trace.index("tick-start.draw_labels") < trace.index("strips.draw_curves.draw_labels")
+    assert trace == sorted(trace, key=ranks.get)
+
+
+@pytest.mark.parametrize("direction, final", [
+    ("cooling", "cooling.draw_labels.draw_final"),
+    ("return-loop", "return-loop.layout_done.draw_labels.draw_final"),
+])
+def test_direction_words_follow_final_label_fit(direction, final, trace, ranks):
+    cfg = (load().only([direction, "plot-title-visible", "event-letter"])
+           .set("plot-title-visible", template="none").set("base", event="melting"))
+    s = make_plot(cfg, 5)
+    assert all(line.direction_marks for line in s.curves[0].lines)
+    assert trace.index("event-letter.draw_curves.draw_final") < trace.index(final)
+    assert trace == sorted(trace, key=ranks.get)
+
+
+def test_legend_and_chord_order(trace, ranks):
+    keys = ["legend-frame", "text-backing", "peak-line", "area-hatch"]
+    make_plot(load().only(keys).set("base", event="melting"), 4)
+    assert trace.index("legend-frame.draw_curves") < trace.index("text-backing.draw_labels.draw_final")
+    assert trace.index("peak-line.draw_final") < trace.index("area-hatch.draw_final")
+    assert trace == sorted(trace, key=ranks.get)

@@ -6,7 +6,8 @@ import pytest
 from PIL import Image
 
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
-from dscgen.labels import CORNERS, FLAGS, POINTS, columns, rows
+from dscgen.labels import CORNERS, FLAGS, MASK_COLUMNS, POINTS, SIDES, columns, rows
+from dscgen.visibility import TARGETS
 
 from .helpers import ink
 from .test_points import check_scene, ink_near
@@ -15,8 +16,8 @@ CONSTRUCTIONS = ["tangent", "peak-line", "peak-limits", "top-mark", "vertical-li
                  "region-mark"]
 # label columns that follow the axis limits, the box and the pixels
 GEOMETRY = {"xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "y_offset_text", "x_step",
-            "y_step", *(f"{n}_{p}" for n in POINTS + CORNERS for p in ("x", "y") + FLAGS),
-            *(f"{n}_covered" for n in POINTS)}
+            "y_step", *(f"{n}_{p}" for n in POINTS + SIDES + CORNERS for p in ("x", "y") + FLAGS),
+            *(f"{n}_covered" for n in POINTS + SIDES)}
 
 
 def cfg_with(more=(), **values):
@@ -56,8 +57,11 @@ def to_pixels(s, xy):
 
 
 def others(rows_):
-    """The rows without the columns that follow the limits, the box and the pixels."""
-    return [{k: v for k, v in r.items() if k not in GEOMETRY} for r in rows_]
+    """Compare truth independently from geometry and visibility. A construction can cover part of a stroke."""
+    for r in rows_:
+        for name in TARGETS:
+            assert r[name + "_reason"] and r[name + "_use"] == (r[name + "_state"] == "visible")
+    return [{k: v for k, v in r.items() if k not in GEOMETRY and k not in MASK_COLUMNS} for r in rows_]
 
 
 def check_pixels(rows_):
@@ -69,6 +73,9 @@ def check_pixels(rows_):
         assert abs(r[f"{kind}_x"] - (left + (x - r["xlim0"]) / (r["xlim1"] - r["xlim0"]) * (right - left))) < 1e-6
         y = bottom - (r["event_y"] - r["ylim0"]) / (r["ylim1"] - r["ylim0"]) * (bottom - top)
         assert abs(r[f"{kind}_y"] - y) < 1e-6
+        for side in SIDES:
+            x = r[side + "_C"] + (273.15 if r["x_unit"] == "K" else 0)
+            assert abs(r[side + "_x"] - (left + (x - r["xlim0"]) / (r["xlim1"] - r["xlim0"]) * (right - left))) < 1e-6
 
 
 def outline(s):
@@ -169,8 +176,7 @@ def test_limits():
 
 def test_every_construction_with_several_events_and_curves():
     """Items 91-97 and 100 all on, with event-number and curve-count: plots are made (or skipped by PlotFailed);
-    the label rows keep every column of the plot without the constructions but those that follow the limits, which
-    only 134 changes, and their pixels follow the limits drawn; the points stay on the curves."""
+    physical truth stays the same and pixels follow the limits drawn. The points stay on the curves."""
     cfg = (load().only([*CONSTRUCTIONS, "event-number", "curve-count"]).set("base", noise="low")
            .set("event-number", count=[1, 4]).set("curve-count", count=[1, 3]))
     plain = cfg.update({"mutators": {key: {"on": False} for key in CONSTRUCTIONS}})

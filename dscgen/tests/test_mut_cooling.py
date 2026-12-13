@@ -10,9 +10,10 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_hex, to_rgb
 from PIL import Image
 
-from dscgen import MUTATORS, ConfigError, generate, load, make_plot
+from dscgen import MUTATORS, ConfigError, PlotFailed, direction_layout, generate, load, make_plot
 from dscgen.draw import fraction_to_pixels
 from dscgen.mutator import Mutator
+from dscgen.mutators import cooling
 
 from .helpers import with_test_mutators
 from .test_points import check_scene
@@ -38,7 +39,7 @@ def _texts(scene, m):
             frac = fig.transFigure.inverted().transform(legend.get_window_extent(renderer).get_points())
             (x0, y0), (x1, y1) = fraction_to_pixels(frac, fig, dpi, size)
             scene.info["legend_box"] = (x0, y1, x1, y0)
-    scene.on("draw_final", grab)
+    scene.on("draw_labels", lambda scene, fig, axes: scene.on("draw_final", grab))
 
 
 def _recolor(scene, m):
@@ -52,7 +53,7 @@ def _hide_direction_marks(scene, m):
         for c in scene.curves:
             for artist in c.direction_marks:
                 artist.set_visible(False)
-    scene.on("draw_final", hide)
+    scene.on("draw_labels", lambda scene, fig, axes: scene.on("draw_final", hide))
 
 
 def _no_direction_in_title(scene, m):
@@ -343,13 +344,97 @@ def test_other_draws_stay():
 ALL = ["range-width", "range-place", "scan-rate", "cooling", "event-number", "curve-count"]
 
 
-def test_items_23_24_26_27_together(tmp_path):
+def fits_direction_words(groups):
+    """Exhaustively check rectangle conflicts without using the layout solver."""
+    boxes = list(set().union(*groups))
+    blocked = [{i for i, (x, y, r, t) in enumerate(boxes) if x <= right and r >= left and y <= top and t >= bottom}
+               for left, bottom, right, top in boxes]
+
+    def fits(remaining):
+        if not remaining:
+            return True
+        first, *rest = sorted(remaining, key=len)
+        others = set().union(*rest)
+        # Replacing a position by one that blocks fewer of the same boxes always preserves a fit.
+        conflicts = [blocked[i] & others for i in first]
+        tried = []
+        for conflict in sorted(conflicts, key=len):
+            if any(previous <= conflict for previous in tried):
+                continue
+            tried.append(conflict)
+            free = [group - conflict for group in rest]
+            if all(free) and fits(free):
+                return True
+        return False
+
+    return fits([{i for i, b in enumerate(boxes) if b in group} for group in groups])
+
+
+def test_dense_series_reaches_direction_words_and_exhausts_positions(monkeypatch):
+    """Count failures before word fitting separately. Observe the actual fit and its unmodified candidates."""
     cfg = load().only(ALL)
+    reached, rejected, exhausted = set(), set(), {}
+    options, fit = direction_layout._options, cooling.fit_words
+
+    def observe_positions(line, word, *args, **kwargs):
+        boxes = set()
+        for option in options(line, word, *args, **kwargs):
+            boxes.add(tuple(option[0].extents))
+            yield option
+        exhausted[word] = boxes  # only when the real iterator is exhausted
+
+    def observe_fit(scene, fig, words, gap_pt):
+        reached.add(scene.seed)
+        exhausted.clear()
+        try:
+            return fit(scene, fig, words, gap_pt)
+        except PlotFailed as error:
+            if "cannot fit near curve" in str(error):
+                line, = [line for line, word in words if exhausted.get(word) == set()]
+                assert str(error) == (f"panel 0: {line.direction} direction word cannot fit near curve "
+                                      f"{line.index}, branch {line.branch} in the final frame with a {gap_pt:g} pt gap")
+            else:
+                assert str(error) == f"panel 0: cannot fit all {len(words)} direction words without overlap"
+                assert all(exhausted.get(word) for _, word in words)
+                assert not fits_direction_words([exhausted[word] for _, word in words])
+            rejected.add(scene.seed)
+            raise
+
+    monkeypatch.setattr(direction_layout, "_options", observe_positions)
+    monkeypatch.setattr(cooling, "fit_words", observe_fit)
+    seeds = range(900, 930)
+    for seed in seeds:
+        try:
+            make_plot(cfg, seed)
+        except PlotFailed:
+            assert seed not in reached or seed in rejected
+        else:
+            assert seed in reached
+    assert len(set(seeds) - reached) <= 2
+
+
+@pytest.mark.parametrize("dense", [True, False])
+def test_items_23_24_26_27_together(tmp_path, dense):
+    cfg = load().only(ALL)
+    if not dense:
+        cfg = cfg.set("curve-count", count=[1, 3])
     out = generate(cfg, 30, 900, tmp_path / "set")
     rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
     records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))
     failed = list(csv.DictReader(open(out / "failed.csv", encoding="utf-8")))
-    assert len(records) + len(failed) == 30 and len(failed) <= 2
+    assert {rec["seed"] for rec in records} | {int(f["seed"]) for f in failed} == set(range(900, 930))
+    assert len(records) + len(failed) == 30
+    if dense:
+        # At a common x near the start, the spaces between traces and the legend can hold at most 5 of
+        # 7 cooling words on seed 908, and 3 of 9 on 911. Other seeds exhaust the permitted trial positions.
+        no_place = {908, 918, 929}
+        no_joint_fit = {905, 910, 911, 912, 925}
+        assert {int(f["seed"]) for f in failed} == no_place | no_joint_fit
+        for f in failed:
+            expected = "direction word cannot fit near curve" if int(f["seed"]) in no_place else "cannot fit all"
+            assert expected in f["reason"]
+    else:
+        assert len(failed) <= 2
     for rec in records:
         w = rec["window"]
         assert w["width_K"] == rec["mutators"]["range-width"]["width"][0] and w["start_C"] > -273

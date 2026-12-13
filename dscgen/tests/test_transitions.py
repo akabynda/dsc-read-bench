@@ -1,110 +1,161 @@
-"""Check the layered path model independently of plot generation."""
+"""The single chain determines execution, including when input and registry order disagree."""
 import json
+import random
 import re
+from copy import copy
 from dataclasses import replace
+from itertools import combinations, permutations
 
 import pytest
 
-from dscgen import MUTATORS
-from dscgen.mutator import STAGES, Mutator
-from dscgen.transitions import RISKS, check_coverage, check_path, edges, layers, orders_apply, page
+from dscgen import MUTATORS, load, make_plot
+from dscgen.chain import check_chain, ordered_keys
+from dscgen.mutator import Mutator, MutatorRun
+from dscgen.pipeline import _set_runs, _stage
+from dscgen.scene import Scene
+from dscgen.transitions import main, page
+
+from .helpers import with_test_mutators
 
 
-def test_all_transitions():
-    groups = layers(MUTATORS)
-    arrows = set(edges(groups))
-    stage = {"START": -1, "END": len(STAGES)}
-    stage.update({f"{s}:Ø": i for i, s in enumerate(STAGES)})
-    stage.update({key: STAGES.index(m.stage) for key, m in MUTATORS.items()})
-    assert set().union(*arrows) == set(stage)
-    for a in stage:
-        for b in stage:
-            peers = stage[a] == stage[b] and a != b and a in MUTATORS and b in MUTATORS
-            assert ((a, b) in arrows) == (peers or stage[b] == stage[a] + 1), (a, b)
-    assert check_coverage(groups, MUTATORS) == len(arrows) == len(list(edges(groups)))
+def test_check_cli(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["dscgen.transitions", "--check"])
+    main()
+    assert capsys.readouterr().out.startswith(f"{len(MUTATORS)} steps, ")
 
 
-def test_empty_stages():
-    groups = layers({})
-    assert check_coverage(groups, {}) == len(STAGES) + 1
-    check_path(["START", *(f"{stage}:Ø" for stage in STAGES), "END"], set(edges(groups)))
+def test_chain_coverage_and_skips():
+    chain = ordered_keys(MUTATORS)
+    assert len(chain) == len(set(chain)) == 123
+    assert {MUTATORS[k].number for k in chain} == set(range(1, 124))
+    check_chain(MUTATORS, chain, expected=MUTATORS)
+    check_chain(MUTATORS, [])
+    reversed_registry = dict(reversed(list(MUTATORS.items())))
+    assert ordered_keys(reversed_registry) == chain
+    for key in chain:
+        check_chain(MUTATORS, [key])
+        with pytest.raises(ValueError, match="missing"):
+            check_chain(MUTATORS, [k for k in chain if k != key], expected=MUTATORS)
+    for a, b in zip(chain, chain[1:]):
+        with pytest.raises(ValueError, match="must precede"):
+            check_chain(MUTATORS, [b, a])
 
 
-@pytest.mark.parametrize("path", [[], ["plot:Ø", "END"], ["START", "plot:Ø"]])
-def test_missing_endpoint(path):
-    with pytest.raises(ValueError, match="START and END"):
-        check_path(path, edges(layers(MUTATORS)))
+def test_arbitrary_selection_and_argument_order():
+    keys = ("cooling", "return-loop", "record-step", "curve-left-end", "jump", "jpeg")
+    for n in range(len(keys) + 1):
+        for selected in combinations(keys, n):
+            for args in permutations(selected):
+                assert ordered_keys(MUTATORS, args) == selected
+    rng = random.Random(147)
+    full = ordered_keys(MUTATORS)
+    for n in range(len(full) + 1):
+        keys = rng.sample(full, n)
+        expected = tuple(k for k in full if k in keys)
+        assert ordered_keys(MUTATORS, keys) == expected
+        check_chain(MUTATORS, expected, expected=keys)
+        if n > 1:
+            with pytest.raises(ValueError, match="must precede"):
+                check_chain(MUTATORS, reversed(expected))
 
 
-def test_new_and_missing_keys():
+def test_every_step_can_be_disabled_independently():
+    full = ordered_keys(MUTATORS)
+    cfg = load().only(full)
+    for skip in (None, *full):
+        selected = cfg if skip is None else cfg.set(skip, on=False)
+        scene = Scene(selected, 19)
+        on = [MUTATORS[k] for k in ordered_keys(MUTATORS, reversed(selected.on_keys()))]
+        scheduled = _set_runs(scene, selected, on)
+        assert tuple(r.mutator.key for r in scheduled) == tuple(k for k in full if k != skip)
+        assert not scene.applied_keys and not scene.rules.record()["history"]
+
+
+def test_later_limits_can_be_read_before_the_draw(monkeypatch):
+    cfg = (load().only(["range-place", "range-width", "x-margin"]).set("range-place", middle=[-272, -250])
+           .set("range-width", width=[36, 200]).set("x-margin", margin=[0.1, 3]))
+    width = MUTATORS["range-width"]
+
+    def observe(scene, m):
+        assert scene.applied_keys == ["range-width"]
+        for key in ("range-place", "x-margin"):
+            later = scene.runs[key]
+            assert later.applied and later.settings == cfg.mutators[key] and not later.values
+        width.apply(scene, m)
+
+    monkeypatch.setitem(MUTATORS, width.key, replace(width, apply=observe))
+    scene = make_plot(cfg, 2)
+    assert scene.applied_keys == ["range-width", "range-place", "x-margin"]
+    assert [r["owner"] for r in scene.rules.record()["constraints"]] == scene.applied_keys
+    assert cfg.mutators["range-place"]["middle"] == [-272, -250]
+
+
+@pytest.mark.parametrize("keys, reason", [
+    (["unknown"], "unknown mutator"), (["jump", "jump"], "duplicate"),
+    (["jpeg", "jump"], "must precede"), (["jump", "record-step"], "must precede"),
+])
+def test_bad_chain(keys, reason):
+    with pytest.raises(ValueError, match=reason):
+        check_chain(MUTATORS, keys)
+
+
+def test_bad_registry():
+    with pytest.raises(ValueError, match="duplicate item"):
+        ordered_keys({**MUTATORS, "new": replace(MUTATORS["jump"], key="new")})
+    with pytest.raises(ValueError, match="does not match"):
+        ordered_keys({"new": MUTATORS["jump"]})
+    with pytest.raises(ValueError, match="NaN"):
+        replace(MUTATORS["jump"], order=float("nan"))
+
+
+def test_actual_calls_in_each_panel_and_image_replay(monkeypatch):
+    with with_test_mutators() as cfg, monkeypatch.context() as patch:
+        keys = ["test-int", "test-float", "test-panels", "test-per-event", "test-image-column", "test-step-caption"]
+        cfg = cfg.only(keys).set("test-per-event", p=0).set("test-panels", rows=1, cols=2)
+        cfg.mutators = dict(reversed(list(cfg.mutators.items())))
+        observed = []
+
+        def track(apply):
+            def run(scene, m):
+                observed.append((scene.panel, m.mutator.key))
+                # Force the registry of runs into an unrelated order during execution.
+                scene.runs = dict(sorted(scene.runs.items(), reverse=True))
+                apply(scene, m)
+            return run
+
+        for key in keys:
+            m = MUTATORS[key]
+            patch.setitem(MUTATORS, key, replace(m, apply=track(m.apply)))
+        scene = make_plot(cfg, 23)
+        per_panel = ["test-panels", "test-float"]
+        image = ["test-step-caption", "test-int", "test-image-column"]
+        assert observed == [(p, k) for p in (0, 1) for k in per_panel] + [(0, k) for k in image]
+        assert scene.applied_keys == per_panel + image
+        assert scene.panels[1].applied_keys == per_panel
+        for panel in scene.panels:
+            check_chain(MUTATORS, panel.applied_keys, expected=[k for k, r in panel.runs.items() if r.applied])
+        replay = copy(scene)
+        replay.runs = {k: MutatorRun(MUTATORS[k], cfg.mutators[k], scene.seed) for k in reversed(image)}
+        _stage(replay, "image")
+        assert replay.applied_keys == image
+        assert scene.applied_keys == per_panel + image
+
+
+def test_page_contains_one_complete_chain_and_operation_table():
     probe = Mutator(10001, "probe", "curve", {}, None, title="</script>")
-    registry = {**MUTATORS, probe.key: probe}
-    with pytest.raises(ValueError, match="probe"):
-        check_coverage(layers(MUTATORS), registry)
-    groups = layers(registry)
-    check_coverage(groups, registry)
-    assert ("events:Ø", "probe") in set(edges(groups))
+    registry = {probe.key: probe, **MUTATORS}
     html = page(registry)
     assert html.count("</script>") == 1
-    data = json.loads(re.search(r"const graph = (.*);", html).group(1))
-    assert data["layers"] == groups and data["items"]["probe"]["title"] == probe.title
-    assert data["edges"] == len(set(edges(groups)))
-    assert ["noise-grain", "noise model", "noise-along"] in data["dependencies"]
-    assert ["noise-grain", "noise-along"] in data["precedence"]
-    assert ["name-text", "name-place.layout_done"] not in data["precedence"]
-    assert data["items"]["dpi"]["stepIndex"] < data["items"]["jpeg"]["stepIndex"]
-    assert data["items"]["stretch"]["stepIndex"] == data["items"]["rotation"]["stepIndex"]
-    assert {tuple(group): note for group, note in data["risks"]} == RISKS
-
-
-def test_known_risks():
-    assert ("line-breaks", "x-unit") in RISKS
-    for keys, note in RISKS.items():
-        assert len(set(keys)) == len(keys) >= 2 and set(keys) <= MUTATORS.keys() and note
-
-
-@pytest.mark.parametrize("source, target", [
-    ("noise-grain", "noise-along"),
-    ("right-scale.draw_axes", "line-breaks.draw_axes"),
-    ("line-breaks.layout_done", "markers.layout_done"),
-    ("tick-step.draw_labels", "tick-start.draw_labels"),
-    ("tick-step.axes_ready", "tick-start.axes_ready"),
-])
-def test_same_stage_precedence(source, target):
-    assert orders_apply(source, target, MUTATORS)
-
-
-@pytest.mark.parametrize("source, target", [
-    ("curve-count", "event-number"),  # different stages
-    ("name-text", "name-place.layout_done"),  # apply and a callback
-    ("right-scale.draw_axes", "line-breaks.layout_done"),  # different callbacks
-    ("right-scale.draw_labels", "strips.draw_labels"),  # deferred
-])
-def test_operation_order_does_not_constrain_path(source, target):
-    assert not orders_apply(source, target, MUTATORS)
-
-
-def test_both_directions_and_fixed_order():
-    groups = layers(MUTATORS)
-    arrows = set(edges(groups))
-    first = ["START", "plot:Ø", "events:Ø"]
-    last = ["layout:Ø", "draw:Ø", "image:Ø", "END"]
-    keys = ["noise-grain", "noise-along"]
-    for order in (keys, keys[::-1]):
-        check_path(first + order + last, arrows)
-    check_path(first + ["noise-grain", "noise-along", "base-slope"] + last, edges(groups))
-    assert [k for k in groups["curve"] if k in keys] == keys
-    # Image step precedes the within-step priority.
-    early = replace(MUTATORS["jpeg"], order=-1)
-    assert layers({"jpeg": early, "dpi": MUTATORS["dpi"]})["image"] == ["dpi", "jpeg"]
-
-
-@pytest.mark.parametrize("middle", [
-    [], ["unknown"], ["curve:Ø", "noise-grain"], ["noise-along", "curve:Ø"],
-    ["noise-grain", "noise-grain"], ["noise-grain", "noise-along", "noise-grain"],
-    ["noise-grain", "peak-width", "noise-along"],
-])
-def test_bad_path(middle):
-    path = ["START", "plot:Ø", "events:Ø", *middle, "layout:Ø", "draw:Ø", "image:Ø", "END"]
-    with pytest.raises(ValueError):
-        check_path(path, set(edges(layers(MUTATORS))))
+    data = json.loads(re.search(r"const chain = (.*);", html).group(1))
+    items = data["items"]
+    assert tuple(item["key"] for item in items) == ordered_keys(registry)
+    for item in items:
+        m = registry[item["key"]]
+        assert (item["title"], item["number"], item["stage"]) == (m.title, m.number, m.stage)
+    assert ["record-step", "curve-left-end", "Recording grid"] in data["rules"]
+    assert ["panels", "panel-letter"] in [row[:2] for row in data["settings"]]
+    assert {row[0] for row in data["settings"] if row[1] == "record-step"} >= {
+        "event-number", "step-width.event_drawn", "event-gap.place", "recording.plan"}
+    assert ["recording.plan", "return-loop.events_placed"] in [row[:2] for row in data["rules"]]
+    assert all("edges" not in entry for entry in items)
+    assert "Skip all" in html and "Included only" in html

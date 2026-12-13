@@ -1,7 +1,8 @@
 """Item 43, title-distance."""
 import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from dscgen import ConfigError, load, make_plot
+from dscgen import ConfigError, PlotFailed, load, make_plot
 
 from .helpers_labels import probe, probing
 from .helpers_pixels import check_on_ink
@@ -42,7 +43,36 @@ def test_a_negative_distance_overlaps_the_numbers():
         assert p["xbox"][3] > p["xticks"][1] and p["ybox"][2] > p["yticks"][0]  # label edge past the numbers' edge
 
 
-def test_the_figure_grows_so_the_label_fits_and_the_axes_keep_their_size():
+@pytest.mark.parametrize("distance", [-8, 11, 30, [-8, 30]])
+def test_extra_scales_get_independent_distances_and_stay_apart(distance):
+    keys = ["curve-count", "title-distance", "right-scale", "second-quantity", "y-title-turn"]
+    cfg = load().only(keys).set("curve-count", count=2).set("title-distance", distance=distance)
+    for seed, turn in ((5, "top to bottom"), (15, "bottom to top"), (5, "horizontal")):
+        s = make_plot(cfg.set("y-title-turn", turn=turn), seed)
+        main, right, mass = s.curves[0].handle.figure.axes
+        fig = main.figure
+        fig.set_dpi(s.spec.dpi)
+        FigureCanvasAgg(fig).draw()
+        r = fig.canvas.get_renderer()
+        distances = s.runs["title-distance"].values["distance"]
+        assert distances == [axis.labelpad for axis in (main.xaxis, main.yaxis, right.yaxis, mass.yaxis)]
+        if isinstance(distance, list):
+            assert len(set(distances)) == 4 and all(-8 <= d <= 30 for d in distances)
+        else:
+            assert distances == [distance] * 4
+        for ax, pad in zip((right, mass), distances[2:]):
+            axis = ax.yaxis
+            ticks = [t.label2.get_window_extent(r) for t in axis._update_ticks()
+                     if t.label2.get_visible() and t.label2.get_text()]
+            label = axis.label.get_window_extent(r)
+            assert (label.x0 - max(b.x1 for b in ticks)) * 72 / fig.dpi == pytest.approx(pad, abs=1)
+            if pad > 0:
+                assert not any(label.overlaps(box) for box in ticks)
+            assert fig.bbox.contains(*label.p0) and fig.bbox.contains(*label.p1)
+        assert mass.yaxis.get_tightbbox(r).x1 < right.yaxis.get_tightbbox(r).x0
+
+
+def test_axes_make_room_for_labels_on_the_original_canvas():
     with probing() as cfg:
         for seed in range(6):
             base = make_plot(cfg([]), seed)
@@ -52,16 +82,21 @@ def test_the_figure_grows_so_the_label_fits_and_the_axes_keep_their_size():
                 # the label keeps the pad (10.8 pt) from the figure's edge, at least
                 pad = 1.08 * 10 / 72
                 assert p["xbox"][1] * p["size"][1] >= pad - 0.01 and p["ybox"][0] * p["size"][0] >= pad - 0.01
-                # the axes keep the base's size in inches
+                assert p["size"] == b["size"] == s.spec.figsize
+                assert s.geometry["size"] == base.geometry["size"] == list(s.image.size)
+                for key in ("xlim", "ylim", "x_step", "y_step"):
+                    assert s.geometry[key] == base.geometry[key]
+                for key in ("xbox", "ybox", "xticks", "yticks"):
+                    assert all(0 <= v <= 1 for v in p[key])
+                assert gaps_pt(s) == pytest.approx((d, d), abs=1.0)
                 got_w = (p["axes"][2] - p["axes"][0]) * p["size"][0]
                 want_w = (b["axes"][2] - b["axes"][0]) * b["size"][0]
                 got_h = (p["axes"][3] - p["axes"][1]) * p["size"][1]
                 want_h = (b["axes"][3] - b["axes"][1]) * b["size"][1]
-                assert got_w == pytest.approx(want_w, abs=0.02) and got_h == pytest.approx(want_h, abs=0.02)
                 if d <= 4:
-                    assert p["size"] == pytest.approx(b["size"], abs=0.01)  # nothing to make room for
+                    assert p["axes"] == b["axes"]
                 else:
-                    assert p["size"][0] > b["size"][0] + 0.1 and p["size"][1] > b["size"][1] + 0.1
+                    assert 0 < got_w < want_w - 0.1 and 0 < got_h < want_h - 0.1
                 assert all(abs(got - inches * s.spec.dpi) <= 1 for got, inches in zip(s.geometry["size"], p["size"]))
 
 
@@ -72,7 +107,7 @@ def test_the_distance_of_the_base_is_the_base_plot():
     assert s.geometry["pos"] == pytest.approx(base.geometry["pos"], abs=1e-4)
 
 
-def test_columns_follow_the_grown_figure_and_points_are_on_ink():
+def test_columns_follow_the_smaller_axes_and_points_are_on_ink():
     for d in (-8, 30, 60):
         for seed in range(4):
             cfg = load().only(["title-distance"]).set("title-distance", distance=[d, d]).set("base", noise="low")
@@ -83,6 +118,8 @@ def test_columns_follow_the_grown_figure_and_points_are_on_ink():
 
 
 def test_limits():
+    with pytest.raises(PlotFailed, match="axis labels"):
+        make_plot(load().only(["title-distance"]).set("title-distance", distance=1000), 0)
     for bad in ([5, 1], "far", [float("nan"), 1]):
         with pytest.raises(ConfigError):
             load().set("title-distance", distance=bad)

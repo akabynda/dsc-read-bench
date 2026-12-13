@@ -97,6 +97,36 @@ def test_shift_zero_is_the_base_plot():
         assert s.output == b.output
 
 
+@pytest.mark.parametrize("seed", [5, 28])
+@pytest.mark.parametrize("coarse", [False, True])
+def test_recording_covers_both_legs_of_a_loop(seed, coarse):
+    cfg = load().only([KEY, "return-loop"])
+    if coarse:
+        cfg = cfg.set("record-step", on=True, step=0.5).set(KEY, shift=1).set("cooling", on=True, direction="cooling")
+    s = make_plot(cfg, seed)
+    (c,) = s.curves
+    assert len(c.lines) == 2
+    for line in c.lines:
+        np.testing.assert_array_equal(line.T, c.T)
+        (ev,) = line.drawn_events
+        low, high = extent(ev, line.fine)
+        assert line.T[0] <= low <= high <= line.T[-1]
+        for kind in ("peak", "tg", "onset"):
+            t = ev.truth[f"{kind}_C"]
+            if t is not None:
+                assert line.T[0] <= t <= line.T[-1]
+                y = line.clean - ev.profile(line.T) if kind == "onset" else line.clean
+                assert ev.plot_points[kind][1] == pytest.approx(np.interp(t, line.T, line.y_map(y)))
+
+
+def test_empty_loop_keeps_the_sizing_event():
+    cfg = cfg_with([1, 1], "return-loop", "event-number").set("event-number", count=[0, 1])
+    s = make_plot(cfg, 1)
+    (c,) = s.curves
+    assert all(not line.drawn_events for line in c.lines)
+    check_shares(s, c)
+
+
 def test_record_step_grid_is_cut_and_keeps_its_spacing():
     cfg = cfg_with([0.2, 0.8], "record-step").set("record-step", step=[0.3, 0.5])
     for seed in range(8):

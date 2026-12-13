@@ -1,5 +1,6 @@
 """Item 2, event-gap."""
 import io
+from itertools import permutations
 
 import numpy as np
 import pytest
@@ -8,8 +9,11 @@ from scipy.stats import kstest
 
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
 from dscgen.mutator import Mutator
-from dscgen.mutators.event_gap import place_apart
-from dscgen.scene import Curve
+from dscgen.labels import record
+from dscgen.mutators.event_gap import draw_centers, feasible_order, place_apart
+from dscgen.mutators.return_loop import back_events
+from dscgen.scene import Curve, Event, Scene
+from dscgen.stages import events_prepare
 
 from .helpers import ink
 
@@ -46,7 +50,7 @@ def test_neighbours_stand_at_least_the_drawn_share_of_their_touching_distance_ap
     for seed in range(20):
         s = make_plot(cfg_with([0.3, 0.4], curves=(1, 3)), seed)
         w, r = s.window, s.rules
-        lo, hi = w.mid - w.width / 2 + r.margin_K, w.mid + w.width / 2 - r.margin_K
+        lo, hi = w.start + r.margin_K, w.start + w.width - r.margin_K
         for c in s.curves:
             (share,) = c.info["event-gap"]["share"]  # one share per curve
             assert 0.3 <= share <= 0.4
@@ -74,7 +78,7 @@ def test_places_are_uniform_and_independent():
     rng = np.random.default_rng(0)
     s = make_plot(cfg_with([0.3, 0.3], count=(2, 2)), 3)
     w, r, c = s.window, s.rules, s.curves[0]
-    lo, hi = w.mid - w.width / 2 + r.margin_K, w.mid + w.width / 2 - r.margin_K
+    lo, hi = w.start + r.margin_K, w.start + w.width - r.margin_K
     first, second = c.events
     places, first_left = [], 0
     for _ in range(400):
@@ -99,6 +103,58 @@ def test_events_too_wide_for_any_places_are_drawn_again():
     place_apart(s, c, 1.0, np.random.default_rng(0))
     assert all(ev.p["width_K"] != 34.0 for ev in c.events)
     assert all(gap >= touch - 1e-9 for _, _, gap, touch in pairs(s, c))
+
+
+def test_conditional_intervals_are_uniform_in_both_directions():
+    # Three equal spans 2 K and share 1. In draw order the allowed right ends are 5, 7 and 9 K.
+    rng = np.random.default_rng(42)
+    starts = [0, 0, 0]
+    directions, quantiles = [], []
+    for _ in range(500):
+        centers, reverse = draw_centers([(1, 1)] * 3, 1, 0, 10, rng)
+        directions.append(reverse)
+        x = [10 - v for v in centers] if reverse else centers
+        starts[np.argmin(x)] += 1
+        a, b, c = sorted(x)
+        assert 1 <= a <= 5 and a + 2 <= b <= 7 and b + 2 <= c <= 9
+        quantiles.append([(a - 1) / 4, (b - a - 2) / (5 - a), (c - b - 2) / (7 - b)])
+    assert 200 < sum(directions) < 300
+    assert min(starts) > 125 and max(starts) < 210
+    for column in np.array(quantiles).T:
+        assert kstest(column, "uniform").pvalue > 1e-3
+
+
+def test_exact_fit_and_just_too_wide():
+    rng = np.random.default_rng(4)
+    spans = [(10., 10.), (10., 10.)]
+    centers, _ = draw_centers(spans, 1, 105, 145, rng)
+    assert sorted(centers) == [115, 135]
+    assert draw_centers(spans, 1, 105, 145 - 1e-8, rng) is None
+
+
+def test_crowded_curve_keeps_the_first_shapes_and_the_other_shares():
+    cfg = (load().only(["event-gap", "event-number", "curve-count", "peak-foot-left"])
+           .set("event-number", count=[0, 8]).set("curve-count", count=15))
+    s = make_plot(cfg, 400004736)
+    assert sum(len(c.drawn_events) for c in s.curves) == 57
+    rec = record(s, "test.png")
+    shares = np.random.default_rng([s.seed, 100, 5]).uniform(0.3, 0.55, len(s.curves))
+    for c, row, share in zip(s.curves, rec["curves"], shares, strict=True):
+        info = row["info"]["event-gap"]
+        assert info["share"] == [share] and info["method"] == ["conditional"]
+        assert all(gap >= share * touch for _, _, gap, touch in pairs(s, c))
+    c = s.curves[0]
+    assert c.info["event-gap"]["draw"] == [1]
+    # Reproducible width draws, then an independent check at both 2% crossings on the isolated peak.
+    widths = [5.458566412318933, 8.715811011609695, 6.20883244341148, 8.248582096783949,
+              8.43995999248992, 3.1091122631799557, 3.498102430592821]
+    assert [ev.p["width_K"] for ev in c.events] == pytest.approx(widths, abs=1e-11)
+    ev = c.events[1]
+    assert ev.kind == "melting"
+    assert ev.info["peak-foot-left"]["share"] == pytest.approx([0.20277835837798924, 0.16525976747116403])
+    assert ev.info["peak-foot-left"]["stretch"] == pytest.approx([3.2736083967899448, 3.165055267762761])
+    edge = ev.center + np.array([-22.497681738718846, 21.447869869714825])
+    assert np.abs(ev.profile(edge)) / ev.height == pytest.approx([0.02, 0.02], abs=1e-10)
 
 
 def _add_curve(scene, m):
@@ -150,9 +206,80 @@ def test_other_draws_stay():
 
 
 def test_events_without_places_make_the_plot_fail(monkeypatch):
-    monkeypatch.setattr("dscgen.stages.MAX_TRIES", 20)  # 8 events a share 1 apart almost never fit; few tries suffice
+    monkeypatch.setattr("dscgen.stages.MAX_TRIES", 1)
+    assert len(make_plot(cfg_with([1, 1], count=(8, 8)), 1).curves[0].events) == 8
+    impossible = (cfg_with([1, 1], count=(8, 8)).set("base", event="glass_transition")
+                  .set("step-width", on=True, p=1, width=0.1))
     with pytest.raises(PlotFailed, match="found no places"):
-        make_plot(cfg_with([1, 1], count=(8, 8)), 1)
+        make_plot(impossible, 1)
+
+
+def test_possible_centers_match_exhaustive_orders():
+    def fits(order, room, share):
+        # Pack from the right, checking each left boundary independently of the subset calculation.
+        center, left = room, 0
+        for a, b in order:
+            center = min(room - b, center - share * (left + b))
+            if center < a:
+                return False
+            left = a
+        return True
+
+    spans = [(4, 9), (12, 3), (2, 2), (7, 1)]
+    for share in (0.25, 0.5, 1):
+        for room in range(10, 43):
+            possible = any(fits(order, room, share) for order in permutations(spans))
+            result = feasible_order(spans, share, room, list(range(len(spans))))
+            assert (result is not None) == possible
+            if result is not None:
+                order, centers = result
+                assert sorted(order) == list(range(len(spans)))
+                assert all(spans[i][0] <= x <= room - spans[i][1] for i, x in zip(order, centers))
+                for j, (a, b) in enumerate(zip(order, order[1:])):
+                    assert centers[j + 1] - centers[j] >= share * (spans[a][1] + spans[b][0])
+
+
+@pytest.mark.parametrize("half", [30, 50])
+def test_impossible_draws_report_a_lower_bound(half):
+    s = make_plot(cfg_with([0.3, 0.3], count=(2, 2)), 3)
+    c = s.curves[0]
+    s.rules.max_tries = 1
+    for ev in c.events:
+        ev.reach = lambda span, level: (half, half)
+    with pytest.raises(PlotFailed, match="all sampled widths exceed") as exc:
+        place_apart(s, c, 1.0, np.random.default_rng(1))
+    assert "90 K available" in str(exc.value)
+    assert f"minimum space lower bound {4 * half} K" in str(exc.value)
+
+
+class FixedDraws:
+    def __init__(self, *values):
+        self.values = iter(values)
+
+    def uniform(self):
+        return next(self.values)
+
+
+@pytest.mark.parametrize("direction, shift, quantile", [
+    ("heating", None, 0.005), ("cooling", None, 0.995), ("heating", 0.99, 0.5), ("cooling", 0.99, 0.5),
+])
+def test_refining_a_reach_keeps_the_draw_and_reserves_the_return(direction, shift, quantile):
+    s = Scene(load(), 1)
+    s.window.mid = 50.043  # recorded window [0, 100]
+    ev = Event(dict(event="melting", event_C=50., height=1., width_K=10., skew=0.))
+    c = Curve(0, "low", "flat", direction=direction, events=[ev])
+    s.curves = [c]
+    events_prepare(s)
+    s.rules.mirror_shift = shift
+    ev.reach = lambda span, level: (10., 10.)  # intentionally shorter than the true Gaussian reach
+    place_apart(s, c, 0.5, FixedDraws(quantile))  # exactly one draw available
+    exact = 5 * np.sqrt(np.log(50) / np.log(2))
+    assert ev.center == pytest.approx(5 + exact + quantile * (90 - 2 * exact), abs=1e-10)
+    assert ev.reach(100, 0.02) == pytest.approx((exact, exact), abs=1e-10)
+    if shift is not None:
+        back = "heating" if direction == "cooling" else "cooling"
+        ((ev, _),) = back_events(s, c, back, shift)
+    assert max(np.abs(ev.profile(np.array([5, 95])))) <= 0.02
 
 
 def test_a_warning_for_large_shares_with_many_events():
@@ -160,8 +287,8 @@ def test_a_warning_for_large_shares_with_many_events():
         text = cfg_with(share, count=count).set("event-number", on=on).check()
         return [line for line in text.splitlines() if "WARNING: share up to" in line]
 
-    def figures(share, count):  # which measured case each warning quotes
-        return [("with 8 events failed" in w, "with 6 events: share 1 failed" in w) for w in warnings(share, count)]
+    def figures(share, count):
+        return [("seven or more events" in w, "cannot overlap" in w) for w in warnings(share, count)]
     assert figures([0.3, 0.55], (2, 7)) == figures([0.3, 0.41], (8, 8)) == [(True, False)]
     assert figures([0.3, 0.8], (2, 6)) == figures([0.5, 1], (6, 6)) == [(False, True)]
     assert figures([0.3, 1], (2, 8)) == [(True, False), (False, True)]  # both cases, each with its own figures

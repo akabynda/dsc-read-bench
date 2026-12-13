@@ -1,8 +1,11 @@
 """Item 17, jump; and every mutator of the base group together."""
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 
 from dscgen import ConfigError, PlotFailed, load, make_plot
+from dscgen.mutators.jump import apply
 
 from .helpers import with_test_mutators
 from .test_points import check_scene
@@ -77,6 +80,26 @@ def test_count_is_drawn_per_curve_in_its_interval():
     assert all(1 <= n <= 3 for n in counts) and len(set(counts)) > 1
 
 
+@pytest.mark.parametrize("seed, keys", [(5, ["curve-left-end"]), (142, ["record-step"]),
+                                       (5, ["record-step", "curve-left-end"])])
+def test_jump_uses_same_fraction_of_final_record(seed, keys):
+    cfg = load()
+    full = make_plot(cfg.only([KEY]), seed).curves[0]
+    base = make_plot(cfg.only(keys), seed).curves[0]
+    s = make_plot(cfg.only([KEY, *keys]), seed)
+    (c,) = s.curves
+    np.testing.assert_array_equal(c.T, base.T)
+    np.testing.assert_array_equal(c.noise_values, base.noise_values)
+    assert c.events[0].truth == base.events[0].truth
+    ((t, amp, after, tau),) = jumps(c)
+    ((original, *params),) = jumps(full)
+    assert [amp, after, tau] == params
+    assert c.T[0] < t < c.T[-1]
+    assert (t - c.T[0]) / np.ptp(c.T) == pytest.approx((original - full.T[0]) / np.ptp(full.T))
+    fall = 1 if after == "stays" else np.exp(-np.abs(c.T - t) / (tau * s.window.width))
+    np.testing.assert_allclose(c.clean - base.clean, np.where(c.T >= t, amp * fall, 0), atol=1e-12)
+
+
 def test_on_cooling_the_colder_points_follow_the_jump():
     for seed in range(6):
         s, d = added(seed, extra="test-direction", count=(1, 1), after=("stays",))
@@ -84,6 +107,19 @@ def test_on_cooling_the_colder_points_follow_the_jump():
         assert c.direction == "cooling"
         ((t, amp, _, _),) = jumps(c)
         assert np.allclose(d, amp * (c.T <= t), atol=1e-12)
+
+
+def test_endpoint_draws_keep_a_sample_on_either_side():
+    s = make_plot(load(), 0)
+    (c,) = s.curves
+    m = Mock()
+    m.draw.side_effect = [2, 0.1, "stays", 0.2, "stays"]
+    m.rng.uniform.side_effect = [c.T[0], c.T[-1]]
+    m.rng.random.return_value = 0.25
+    apply(s, m)
+    jumps_part = c.baseline_parts[-1]
+    assert all(c.T[0] < t < c.T[-1] for t, _, _ in jumps_part.items)
+    np.testing.assert_allclose(jumps_part(c.T[[0, 1, -2, -1]]) / c.highest.height, [0, 0.1, 0.1, 0.3])
 
 
 def test_answers_do_not_change_and_off_is_the_base():

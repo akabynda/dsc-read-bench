@@ -47,8 +47,8 @@ def test_a_lone_step_lies_whole_inside_the_window():
         w, r = s.window, s.rules
         (ev,) = s.curves[0].events
         left, right = ev.reach(w.width, r.reach_level)
-        assert ev.center - left >= w.mid - w.width / 2 + r.margin_K - 1e-9
-        assert ev.center + right <= w.mid + w.width / 2 - r.margin_K + 1e-9
+        assert ev.center - left >= w.start + r.margin_K - 1e-9
+        assert ev.center + right <= w.start + w.width - r.margin_K + 1e-9
         # Tg: halfway between the levels at the window's start (0) and end (`end`, short of 1 for a wide step)
         end = 0.5 * (1 + np.tanh(2 * (s.curves[0].fine[-1] - ev.center) / ev.p["width_K"]))
         want = ev.center + ev.p["width_K"] / 2 * np.arctanh(end - 1)

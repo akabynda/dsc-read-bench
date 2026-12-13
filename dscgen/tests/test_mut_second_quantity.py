@@ -111,6 +111,26 @@ def test_steps_lie_apart_with_level_stretches_between():
             assert M[np.argmin(np.abs(T - b))] == pytest.approx(left, rel=near)
 
 
+@pytest.mark.parametrize("seed, keys", [(0, ["curve-left-end"]), (5, ["curve-left-end"]), (15, ["curve-left-end"]),
+                                       (142, ["record-step"]), (0, ["record-step", "curve-left-end"]),
+                                       (142, ["record-step", "cooling"])])
+def test_mass_covers_the_window_without_changing_dsc(seed, keys):
+    cfg = load().set("cooling", direction="cooling")
+    base = make_plot(cfg.only(keys), seed)
+    full = make_plot(cfg.only([KEY]), seed)
+    s = make_plot(cfg.only([KEY, *keys]), seed)
+    m, c = mass_line(s), s.curves[0]
+    assert m.y[0] == 100
+    assert s.runs[KEY].values == full.runs[KEY].values
+    for center in s.runs[KEY].values["place_C"]:
+        assert m.x[0] < s.units.x(center) < m.x[-1]
+    np.testing.assert_array_equal(m.x, mass_line(full).x)
+    np.testing.assert_array_equal(m.y, mass_line(full).y)
+    np.testing.assert_array_equal(c.y, base.curves[0].y)
+    assert c.events[0].truth == base.curves[0].events[0].truth
+    assert s.geometry["xlim"] == pytest.approx(base.geometry["xlim"], abs=1e-9)
+
+
 def test_its_color_is_one_no_curve_uses():
     seen = set()
     cfg = cfg_with(["curve-count"]).set("curve-count", count=[1, 6])

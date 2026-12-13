@@ -93,12 +93,13 @@ def test_mass_axes_has_no_rows_or_false_full_plot_cover():
 
 
 @pytest.mark.parametrize("panels", [False, True])
-def test_title_distance_keeps_under_panel_letters_and_axes_sizes(monkeypatch, panels):
+def test_title_distance_keeps_under_panel_letters_on_the_same_canvas(monkeypatch, panels):
     original_layout, original_save = Figure.tight_layout, Figure.savefig
     before, after = [], []
 
     def layout(fig, *args, **kwargs):
         result = original_layout(fig, *args, **kwargs)
+        before.append(fig.bbox.size.copy())
         before.extend(ax.get_window_extent().size.copy() for ax in fig.axes)
         return result
 
@@ -107,7 +108,16 @@ def test_title_distance_keeps_under_panel_letters_and_axes_sizes(monkeypatch, pa
         box = fig.get_tightbbox(fig.canvas.get_renderer())
         width, height = fig.get_size_inches()
         assert box.x0 >= 0 and box.y0 >= 0 and box.x1 <= width and box.y1 <= height
-        after.extend(ax.get_window_extent().size.copy() for ax in fig.axes)
+        after.append(fig.bbox.size.copy())
+        for ax in fig.axes:
+            after.append(ax.get_window_extent().size.copy())
+            letter, = ax.texts
+            label = ax.xaxis.label.get_window_extent(fig.canvas.get_renderer())
+            mark = letter.get_window_extent(fig.canvas.get_renderer())
+            assert (label.y0 - mark.y1) * 72 / fig.dpi == pytest.approx(4)
+            assert label.x0 + label.x1 == pytest.approx(mark.x0 + mark.x1)
+            assert not any(mark.overlaps(other.get_tightbbox(fig.canvas.get_renderer()))
+                           for other in fig.axes if ax is not other)
         return original_save(fig, *args, **kwargs)
 
     monkeypatch.setattr(Figure, "tight_layout", layout)
@@ -116,7 +126,9 @@ def test_title_distance_keeps_under_panel_letters_and_axes_sizes(monkeypatch, pa
     cfg = load().only(keys).set("title-distance", distance=60).set("panel-letter", place="under the plot")
     cfg = cfg.set("panels", rows=2, cols=2)
     make_plot(cfg, 3)
-    np.testing.assert_allclose(after, before, atol=1e-8, rtol=0)
+    np.testing.assert_array_equal(after[0], before[0])
+    assert len(before) == len(after) == (5 if panels else 2)
+    assert np.all(np.asarray(after[1:]) > 0) and np.all(np.asarray(after[1:]) < np.asarray(before[1:]))
 
 
 @pytest.mark.parametrize("inverted", [False, True])

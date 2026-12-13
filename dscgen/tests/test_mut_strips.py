@@ -8,6 +8,7 @@ import pytest
 from dscgen import MUTATORS, ConfigError, generate, load, make_plot
 from dscgen.mutator import Mutator
 
+from .helpers_labels import label_rows
 from .test_points import check_scene
 
 KEY = "strips"
@@ -184,8 +185,76 @@ def test_every_curve_takes_a_strip_also_one_on_a_right_scale():
     cfg = load().only([KEY, "right-scale", "curve-count"]).set("curve-count", count=[2, 4])
     for seed in range(6):
         s = make_plot(cfg, seed)
-        assert "right" not in s.geometry["axes"] and s.runs["right-scale"].values["drawn"] == [False]
+        assert "right" not in s.geometry["axes"] and s.runs["right-scale"].values["drawn"] == [True]
         assert all(line.axes.startswith("strip ") for line in s.spec.lines)
+        right = s.runs["right-scale"].values
+        assert right["strip_axes"][0] == [s.curves[i].axes_name for i in right["curves"][0]]
+
+
+@pytest.mark.parametrize("scales", ["one scale", "own scales"])
+@pytest.mark.parametrize("seed", [5, 15])
+def test_right_limits_are_local_to_each_strip_and_use_the_whole_curve(scales, seed):
+    keys = ["right-scale", "event-number", "axis-line-place"]
+    cfg = cfg_with([scales], (2, 2), extra=keys).set("event-number", count=2)
+    cfg = cfg.set("axis-line-place", place="through zero")
+    for extra in ([], ["y-sign", "second-quantity", "return-loop"]):
+        trial = cfg
+        for key in extra:
+            trial = trial.set(key, on=True, p=1)
+        s = make_plot(trial, seed)
+        right = s.runs["right-scale"].values
+        assert right["drawn"] == [True]
+        share, place = right["share"][0], right["place"][0]
+        assert share == pytest.approx({5: 0.78579124, 15: 0.63107873}[seed])
+        ys = s.runs[KEY].values["y_limits"][0]
+        run = s.runs["axis-line-place"].values
+        assert run["at_zero"] == [False] and "bottom" in run["reason"][0]
+        assert set(run["strip_zeros"][0]) == {k for k, v in ys.items() if min(v) < 0 < max(v)}
+        for c in s.curves:
+            ax = c.handle.axes
+            assert all(line.handle.axes is ax for line in c.lines)
+            numbers = [tick for tick in ax.yaxis.get_major_ticks() if tick.get_loc() in ax.get_yticks()]
+            assert numbers
+            chosen = c.index in right["curves"][0]
+            assert all(t.label2.get_visible() == chosen and t.label1.get_visible() != chosen for t in numbers)
+            if not chosen:
+                continue
+            g = s.geometry["axes"][c.axes_name]
+            a, b = g["ylim"]
+            assert ys[c.axes_name] == [a, b]
+            assert (b < a) == bool(extra)
+            y = np.concatenate([line.y for line in c.lines])
+            fraction = (y - a) / (b - a)
+            assert np.nanmin(fraction) == pytest.approx(place * (1 - share))
+            span = np.nanmax(fraction) - np.nanmin(fraction)
+            assert span == pytest.approx(share)
+            assert span * g["pos"][3] / s.geometry["pos"][3] == pytest.approx(share / 2)
+            rows = [r for r in label_rows(s) if int(r["curve"]) == c.index]
+            assert rows and {int(r["branch"]) for r in rows} == set(range(len(c.lines)))
+            for r in rows:
+                assert r["axis"] == c.axes_name
+                assert (float(r["ylim0"]), float(r["ylim1"])) == pytest.approx((a, b))
+                kind = "tg" if r["tg_C"] else "peak"
+                top, bottom = float(r["box_tl_y"]), float(r["box_bl_y"])
+                want = bottom - (float(r["event_y"]) - a) / (b - a) * (bottom - top)
+                assert float(r[kind + "_y"]) == pytest.approx(want, abs=1e-6)
+
+
+@pytest.mark.parametrize("scales", ["one scale", "own scales"])
+def test_spacing_is_applied_before_strips_and_its_screen_distance_is_superseded(scales):
+    cfg = cfg_with([scales], (2, 2), extra=["curve-spacing", "event-number"]).set("event-number", count=2)
+    for seed in (5, 15):
+        s = make_plot(cfg, seed)
+        prior = make_plot(cfg.set(KEY, on=False), seed)
+        spacing = s.runs["curve-spacing"].values
+        assert spacing["screen_spacing_overridden"] and spacing["range"] == prior.runs["curve-spacing"].values["range"]
+        for c, placed in zip(s.curves, prior.curves):
+            assert c.shift == placed.shift and c.info["curve-spacing"] == placed.info["curve-spacing"]
+            change = c.info[KEY]["offset"][0] if scales == "one scale" else 0
+            assert np.allclose(c.y, placed.y + change)
+        if scales == "one scale":
+            lim = strips_of(s)
+            assert lim[0]["ylim"][1] == pytest.approx(lim[1]["ylim"][0])
 
 
 def test_a_matplotlib_without_the_label_groups_fails_loudly():

@@ -5,7 +5,7 @@ from matplotlib.colors import to_hex
 
 from dscgen import PlotFailed, make_plot
 from dscgen._bench import render
-from dscgen.stages import PALETTE, curve_colors, curve_names, letters
+from dscgen.stages import PALETTE, curve_colors, curve_names, letters, place_side_by_side
 
 from .helpers import with_test_mutators
 
@@ -20,7 +20,7 @@ def test_events_do_not_overlap_and_keep_the_margin():
         for seed in range(12):
             s = make_plot(cfg, seed)
             w, r = s.window, s.rules
-            lo, hi = w.mid - w.width / 2, w.mid + w.width / 2
+            lo, hi = w.start, w.start + w.width
             for c in s.curves:
                 assert c.count == len(c.events)
                 reaches = [ev.reach(w.width, r.reach_level) for ev in c.events]
@@ -97,6 +97,19 @@ def test_events_that_do_not_fit_make_the_plot_fail(monkeypatch):
             make_plot(cfg, 1)
 
 
+def test_failed_side_by_side_reports_the_smallest_complete_sum(monkeypatch):
+    with with_test_mutators() as cfg:
+        s = make_plot(several(cfg, [1, 1], [3, 3]), 1)
+    s.rules.max_tries = 2
+    c = s.curves[0]
+    monkeypatch.setattr("dscgen.stages.redraw_events", lambda scene, curve: None)
+    # Both draws exceed 90 K after two events. Their complete sums are 150 K and 125 K.
+    for ev, spans in zip(c.events, [(50, 60), (45, 50), (55, 15)]):
+        ev.reach = lambda span, level, widths=iter(spans): (0, next(widths))
+    with pytest.raises(PlotFailed, match=r"90 K available, minimum total reach at 0.02 was 125 K \(draw 2\)"):
+        place_side_by_side(s, c)
+
+
 def test_every_curve_has_its_own_mass():
     with with_test_mutators() as cfg:
         cfg = several(cfg, [3, 3], [1, 1]).set("base", units="C_mW")
@@ -122,5 +135,5 @@ def test_a_lone_event_can_be_placed_as_several():
             w, r = s.window, s.rules
             (ev,) = s.curves[0].events
             left, right = ev.reach(w.width, r.reach_level)
-            assert ev.center - left >= w.mid - w.width / 2 + r.margin_K - 1e-9
-            assert ev.center + right <= w.mid + w.width / 2 - r.margin_K + 1e-9
+            assert ev.center - left >= w.start + r.margin_K - 1e-9
+            assert ev.center + right <= w.start + w.width - r.margin_K + 1e-9

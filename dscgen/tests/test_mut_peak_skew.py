@@ -65,8 +65,8 @@ def test_the_reach_is_the_profiles_and_events_keep_their_places():
             assert np.allclose(ev.reach(w.width, r.reach_level), fine_reach(ev), atol=0.01)
             left, right = fine_reach(ev)
             spans.append((ev.center - left, ev.center + right))
-        assert spans[0][0] >= w.mid - w.width / 2 + r.margin_K - 0.01
-        assert spans[-1][1] <= w.mid + w.width / 2 - r.margin_K + 0.01
+        assert spans[0][0] >= w.start + r.margin_K - 0.01
+        assert spans[-1][1] <= w.start + w.width - r.margin_K + 0.01
         assert all(a[1] <= b[0] + 0.01 for a, b in zip(spans, spans[1:]))
 
 
@@ -89,8 +89,8 @@ def test_a_lone_peak_lies_whole_inside_the_window():
             w, r = s.window, s.rules
             (ev,) = s.curves[0].events
             left, right = fine_reach(ev)
-            assert ev.center - left >= w.mid - w.width / 2 + r.margin_K - 0.01
-            assert ev.center + right <= w.mid + w.width / 2 - r.margin_K + 0.01
+            assert ev.center - left >= w.start + r.margin_K - 0.01
+            assert ev.center + right <= w.start + w.width - r.margin_K + 0.01
 
 
 def test_the_parts_of_the_width_are_the_exact_half_height_points():

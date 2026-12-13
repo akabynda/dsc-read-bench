@@ -114,8 +114,8 @@ def test_placement_with_wrapped_shapes_keeps_the_rules():
             w, r = s.window, s.rules
             for c in s.curves:
                 spans = [(ev.center - a, ev.center + b) for ev in c.events for a, b in [fine_reach(ev)]]
-                assert spans[0][0] >= w.mid - w.width / 2 + r.margin_K - 0.01
-                assert spans[-1][1] <= w.mid + w.width / 2 - r.margin_K + 0.01
+                assert spans[0][0] >= w.start + r.margin_K - 0.01
+                assert spans[-1][1] <= w.start + w.width - r.margin_K + 0.01
                 assert all(left[1] <= right[0] + 0.01 for left, right in zip(spans, spans[1:])), seed
 
 

@@ -69,8 +69,8 @@ def test_the_foot_reaches_further_and_the_reach_is_the_profiles():
             assert np.allclose(ev.reach(w.width, r.reach_level), reach, rtol=TABLE_ERROR, atol=1e-3)  # tabulated
             spans.append((ev.center - reach[0], ev.center + reach[1]))
         tol = TABLE_ERROR * max(b - a for a, b in spans) + 1e-3
-        assert spans[0][0] >= w.mid - w.width / 2 + r.margin_K - tol
-        assert spans[-1][1] <= w.mid + w.width / 2 - r.margin_K + tol
+        assert spans[0][0] >= w.start + r.margin_K - tol
+        assert spans[-1][1] <= w.start + w.width - r.margin_K + tol
         assert all(a[1] <= b[0] + 2 * tol for a, b in zip(spans, spans[1:]))
 
 
@@ -82,8 +82,8 @@ def test_a_lone_peak_lies_whole_inside_the_window():
         (ev,) = s.curves[0].events
         left, right = crossings(np.abs(ev.profile(ev.center + X)) / ev.height, r.reach_level)
         tol = TABLE_ERROR * (left + right) + 1e-3
-        assert ev.center - left >= w.mid - w.width / 2 + r.margin_K - tol
-        assert ev.center + right <= w.mid + w.width / 2 - r.margin_K + tol
+        assert ev.center - left >= w.start + r.margin_K - tol
+        assert ev.center + right <= w.start + w.width - r.margin_K + tol
         assert abs(ev.truth["peak_C"] - ev.center) <= 0.01 and ev.truth["onset_C"] < ev.truth["peak_C"]
 
 

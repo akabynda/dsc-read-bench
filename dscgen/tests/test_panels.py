@@ -22,6 +22,9 @@ def test_one_panel_is_the_plot():
             assert s.panels == [s] and s.output == base.output
             assert rows(s, "x.png", columns(MUTATORS)) == rows(base, "x.png", columns(MUTATORS))
             a, b = record(s, "x.png"), record(base, "x.png")
+            assert a.pop("config_sha256") != b.pop("config_sha256")  # distinct configs, identical images
+            assert a.pop("scene_id") != b.pop("scene_id")
+            assert a.pop("applied_keys") == ["test-panels"] and b.pop("applied_keys") == []
             assert "panels" not in a and {k: v for k, v in a.items() if k != "mutators"} == \
                 {k: v for k, v in b.items() if k != "mutators"}
 

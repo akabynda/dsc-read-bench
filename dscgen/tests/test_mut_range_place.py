@@ -46,7 +46,7 @@ def test_several_events_are_placed_in_the_window():
         for c in s.curves:
             for ev in c.events:
                 left, right = ev.reach(w.width, r.reach_level)
-                assert w.mid - 45 - 1e-9 <= ev.center - left and ev.center + right <= w.mid + 45 + 1e-9
+                assert c.T[0] + r.margin_K - 1e-9 <= ev.center - left and ev.center + right <= c.T[-1] - r.margin_K + 1e-9
 
 
 def test_with_range_width():

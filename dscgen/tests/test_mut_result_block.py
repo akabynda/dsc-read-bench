@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import re
 
 import numpy as np
 import pytest
@@ -180,7 +181,10 @@ def test_items_74_to_89_together(tmp_path):
     word_failure = "a direction word cannot fit near its line's start without crossing a drawn line"
 
     def expected_skip(reason):
-        return reason.endswith("beside an event leaves the frame of its axes") or reason == word_failure
+        return reason == word_failure or re.fullmatch(
+            r"panel 0: an event text leaves the frame of its axes or overlaps another mark "
+            r"after fitting [1-9][0-9]* labels with a 2 pt gap", reason) is not None
+
     cfg = load().only(ITEMS + ["event-number", "curve-count"])
     out = generate(cfg, 20, 300, tmp_path / "set")
     records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))

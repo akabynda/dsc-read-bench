@@ -81,12 +81,12 @@ def test_margin_scales_and_events_lie_whole_inside():
         assert r.margin_K == pytest.approx(5 * w.width / 100, rel=1e-12) and r.place_lone_event
         for c in s.curves:
             lone += len(c.events) == 1
-            right_end = w.mid - w.width / 2 + r.margin_K
+            right_end = w.start + r.margin_K
             for ev in c.events:
                 first, last = extent(ev, c.fine)
                 assert first >= right_end - 1e-9
                 right_end = last
-            assert right_end <= w.mid + w.width / 2 - r.margin_K + 1e-9
+            assert right_end <= w.start + w.width - r.margin_K + 1e-9
     assert lone > 3
 
 
@@ -99,7 +99,7 @@ def test_a_lone_event_is_placed_inside_the_window():
         w, c = s.window, s.curves[0]
         (ev,), (ev0,) = c.events, base.curves[0].events
         first, last = extent(ev, c.fine)
-        assert w.mid - w.width / 2 + s.rules.margin_K - 1e-9 <= first and             last <= w.mid + w.width / 2 - s.rules.margin_K + 1e-9
+        assert w.start + s.rules.margin_K - 1e-9 <= first and last <= w.start + w.width - s.rules.margin_K + 1e-9
         assert c.fine[0] < first and last < c.fine[-1]
         moved += abs((ev.center - w.mid) - (w.width / 100) * (ev0.center - base.window.mid)) > 1e-6
     assert moved == 8
@@ -145,15 +145,16 @@ def test_narrow_windows():
     outcomes = {}
     for width in (0.001, 0.05, 0.2, 1):
         cfg = cfg_with(width, "event-number").set("event-number", count=[1, 3])
-        for seed in range(12):
+        # On the 0.05 K window seed 12 puts a peak at 120.24543 °C, closest to the last truth point (120.25).
+        for seed in range(13):
             try:
                 make_plot(cfg, seed)
                 outcomes[width, "made"] = outcomes.get((width, "made"), 0) + 1
             except PlotFailed as e:
                 assert str(e).startswith("range-width: ")
                 outcomes[width, "failed"] = outcomes.get((width, "failed"), 0) + 1
-    assert outcomes[0.001, "failed"] == 12 and outcomes[1, "made"] == 12
-    assert outcomes[0.05, "failed"] and outcomes[0.2, "made"]
+    assert outcomes[0.001, "failed"] == 13 and outcomes[1, "made"] == 13
+    assert outcomes[0.05, "failed"] == 1 and outcomes[0.05, "made"] == 12 and outcomes[0.2, "made"]
 
 
 def test_points_on_the_drawn_line():

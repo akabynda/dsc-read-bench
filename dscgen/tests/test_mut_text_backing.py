@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.colors import to_rgb
+from matplotlib.colors import to_rgb, to_rgba
 from matplotlib.figure import Figure
 from PIL import Image
 
@@ -26,6 +26,27 @@ def renderer_of(artist):
     if not hasattr(fig.canvas, "get_renderer"):
         FigureCanvasAgg(fig)
     return fig.canvas.get_renderer()
+
+
+@pytest.mark.parametrize("seed,edge", [(5, "#808080"), (9, "none")])
+@pytest.mark.parametrize("density", [0, None, 1])
+def test_legend_backing_keeps_the_chosen_edge(seed, edge, density):
+    cfg = load().only(["curve-count", "legend-frame", MUT]).set("curve-count", count=[2, 2])
+    if density is not None:
+        cfg = cfg.set(MUT, density=[density, density])
+    s = make_plot(cfg, seed)
+    if density is None:
+        (density,) = s.runs[MUT].values["density"]
+        assert 0 < density < 1
+    patch = s.curves[0].handle.axes.get_legend().get_frame()
+    assert patch.get_visible()
+    assert patch.get_facecolor() == (1, 1, 1, density)
+    assert patch.get_edgecolor() == to_rgba(edge)
+    if edge == "none":
+        bare = make_plot(cfg.set(MUT, on=False), seed)
+        assert not bare.curves[0].handle.axes.get_legend().get_frame().get_visible()
+        # A curve crosses the legend on this seed.
+        assert (s.output == bare.output) == (density == 0)
 
 
 def test_white_boxes_under_the_legend_and_the_texts_inside_only():

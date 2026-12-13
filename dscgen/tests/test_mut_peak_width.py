@@ -59,8 +59,8 @@ def test_a_lone_peak_lies_whole_inside_the_window():
         w, r = s.window, s.rules
         (ev,) = s.curves[0].events
         left, right = ev.reach(w.width, r.reach_level)
-        assert ev.center - left >= w.mid - w.width / 2 + r.margin_K - 1e-9
-        assert ev.center + right <= w.mid + w.width / 2 - r.margin_K + 1e-9
+        assert ev.center - left >= w.start + r.margin_K - 1e-9
+        assert ev.center + right <= w.start + w.width - r.margin_K + 1e-9
 
 
 def test_steps_alone_keep_the_base_plot():

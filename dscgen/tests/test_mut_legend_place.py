@@ -130,7 +130,7 @@ def test_long_names_right_of_the_frame_keep_the_title_in_the_figure():
         assert inside(b["legend"], b["figure"]) and inside(b["title"], b["figure"])
 
 
-def test_columns_at_the_names_font_size_and_the_heading():
+def test_columns_at_the_names_font_size_and_the_heading(monkeypatch):
     cfg = cfg_with((12, 15), place="below").set("name-results", on=True, number=["heat"], decimals=[2, 2])
     with boxed(cfg) as plain:
         small = [make_plot(plain, seed).info["boxes"] for seed in range(4)]
@@ -140,10 +140,21 @@ def test_columns_at_the_names_font_size_and_the_heading():
         assert b["columns"] < a["columns"]  # bigger names, fewer columns
         for box in (a, b):
             assert box["legend"][2] - box["legend"][0] <= 0.9 * (box["figure"][2] - box["figure"][0]) + 1
+    from dscgen.mutators import legend_place
+    columns = []
+    original = legend_place.columns_that_fit
+
+    def measure(*args):
+        columns.append(original(*args))
+        return columns[-1]
+
+    monkeypatch.setattr(legend_place, "columns_that_fit", measure)
     with boxed(cfg, Mutator(9911, "test-long-heading", "layout", {}, _long_heading)) as cfg:
         with warnings.catch_warnings():  # a legend wider than the figure: tight_layout says it cannot fit it
             warnings.simplefilter("ignore", UserWarning)
-            assert make_plot(cfg, 1).info["boxes"]["columns"] == 1  # a heading wider than the room: one column
+            with pytest.raises(PlotFailed, match="fixed canvas"):
+                make_plot(cfg, 1)
+            assert columns == [1]  # even a single column cannot accommodate this heading
 
 
 def test_a_plot_without_a_legend_is_not_changed():
@@ -151,6 +162,13 @@ def test_a_plot_without_a_legend_is_not_changed():
         cfg = cfg_with((3, 3), names=["start"])
         assert make_plot(cfg.set("legend-place", place=["below"]), seed).output == \
             make_plot(cfg.set("legend-place", on=False), seed).output
+
+
+def test_inside_legend_that_cannot_fit_any_column_count_fails():
+    heading = Mutator(9911, "test-long-heading", "layout", {}, _long_heading)
+    with boxed(cfg_with((3, 3), place="inside"), heading) as cfg:
+        with pytest.warns(UserWarning, match="Tight layout"), pytest.raises(PlotFailed, match="no column count"):
+            make_plot(cfg, 1)
 
 
 def test_limits():

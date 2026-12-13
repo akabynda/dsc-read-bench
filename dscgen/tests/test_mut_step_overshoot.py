@@ -73,8 +73,8 @@ def test_placement_keeps_the_bell_inside_the_margins_and_off_neighbours():
         for ev, (a, b) in zip(c.events, spans):
             left, right = ev.reach(w.width, r.reach_level)  # the reach counts the bell
             assert ev.center - left == pytest.approx(a, abs=0.01) and ev.center + right == pytest.approx(b, abs=0.01)
-        assert spans[0][0] >= w.mid - w.width / 2 + r.margin_K - 0.01
-        assert spans[-1][1] <= w.mid + w.width / 2 - r.margin_K + 0.01
+        assert spans[0][0] >= w.start + r.margin_K - 0.01
+        assert spans[-1][1] <= w.start + w.width - r.margin_K + 0.01
         assert all(a[1] <= b[0] + 0.01 for a, b in zip(spans, spans[1:]))
 
 
@@ -152,7 +152,7 @@ def test_the_widest_furthest_and_highest_bells():
         drawn = c.clean - c.baseline_parts[0](c.T) - ev.profile(c.T)
         top = int(np.argmax(np.abs(drawn)))
         assert abs(c.T[top] - (ev.center + 1.5 * ev.p["width_K"])) <= 0.05
-        assert span(c, ev, s.rules.reach_level)[1] <= s.window.mid + s.window.width / 2 - s.rules.margin_K + 0.01
+        assert span(c, ev, s.rules.reach_level)[1] <= s.window.start + s.window.width - s.rules.margin_K + 0.01
 
 
 def test_points_are_on_the_drawn_lines():
@@ -198,5 +198,10 @@ def test_items_6_to_10_together(monkeypatch):
         for c in s.curves:
             for ev in c.drawn_events:
                 keys = {"step-width", "step-overshoot"} if ev.is_step else {"peak-width", "peak-skew", "peak-foot-left"}
+                if "width-budget" in ev.info:
+                    keys.add("width-budget")
+                    budget = ev.info["width-budget"]
+                    assert budget["source"] == ("step-width" if ev.is_step else "peak-width")
+                    assert budget["allowed_K"][0] <= ev.p["width_K"] == budget["width_K"] <= budget["allowed_K"][1]
                 assert set(ev.info) == keys
     assert made >= 6

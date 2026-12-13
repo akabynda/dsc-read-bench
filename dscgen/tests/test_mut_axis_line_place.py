@@ -3,6 +3,7 @@ import io
 
 import numpy as np
 import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
 from PIL import Image
 
 from dscgen import ConfigError, PlotFailed, load, make_plot
@@ -102,6 +103,42 @@ def test_without_zero_on_the_plot_the_line_stays_on_the_edge():
         x0, x1, top, bottom = box(s)
         d = dark(s)
         assert frame_kept(d, x0, x1, top, bottom) and line_row(d, range(int(top) + 3, int(bottom) - 2), x0, x1) is None
+
+
+@pytest.mark.parametrize("seed", [5, 15])
+def test_zero_axis_numbers_and_title_clear_the_final_strokes(seed):
+    cfg = cfg_with(["through zero"], more=["event-number", "curve-count"])
+    cfg = cfg.set("event-number", count=2).set("curve-count", count=2)
+    s = make_plot(cfg, seed)
+    assert s.runs[KEY].values["at_zero"] == [True]
+    ax = s.curves[0].handle.axes
+    fig = ax.figure
+    fig.set_dpi(s.spec.dpi)
+    FigureCanvasAgg(fig).draw()
+    assert tuple(fig.canvas.get_width_height()) == s.image.size
+    spine = ax.spines["bottom"]
+    ys = spine.get_transform().transform(spine.get_path().vertices)[:, 1]
+    assert np.allclose(ys, ax.transData.transform((0, 0))[1])
+    r = RendererAgg(*s.image.size, fig.dpi)
+    ticks = [t for axis in (ax.xaxis, ax.yaxis) for t in axis._update_ticks()]
+    labels = [t.label1 for t in ax.xaxis._update_ticks() if t.label1.get_visible() and t.label1.get_text()]
+    assert {t.get_text() for t in labels} >= ({"220", "280"} if seed == 5 else {"480", "560"})
+    labels.append(ax.xaxis.label)
+    fixed = [*s.line_handles, *ax.spines.values(), ax.title, ax.yaxis.label, *ax.texts]
+    fixed.extend(a for t in ticks for a in (t.tick1line, t.tick2line, t.label1, t.label2) if a not in labels)
+    if ax.get_legend() is not None:
+        fixed.append(ax.get_legend())
+    for a in fixed:
+        if a.get_visible():
+            a.draw(r)
+    busy = np.asarray(r.buffer_rgba())[:, :, 3] > 0
+    for text in labels:
+        assert all(ax.bbox.contains(*p) for p in text.get_window_extent(r).get_points())
+        r.clear()
+        text.draw(r)
+        ink = np.asarray(r.buffer_rgba())[:, :, 3] > 0
+        assert ink.any() and not np.any(ink & busy), text.get_text()
+        busy |= ink
 
 
 def test_points_and_box_corners_stay_on_ink():

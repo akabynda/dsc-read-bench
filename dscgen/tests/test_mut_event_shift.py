@@ -13,12 +13,33 @@ from .helpers import ink, with_test_mutators
 def edge_distances(s, c):
     """How far each event of the curve ends from the nearer window edge, K (negative: past the edge)."""
     w, r = s.window, s.rules
-    lo, hi = w.mid - w.width / 2, w.mid + w.width / 2
+    lo, hi = c.T[0], c.T[-1]
     out = []
     for ev in c.events:
         left, right = ev.reach(w.width, r.reach_level)
         out.append(min(ev.center - left - lo, hi - ev.center - right))
     return out
+
+
+@pytest.mark.parametrize("gap, margin, seed", [
+    (False, 5, 88), (False, 5, 327), (False, 5, 408), (True, 5, 128),
+    (False, 0, 408), (True, 0, 128), (True, 0, 493),
+])
+def test_two_percent_at_the_recorded_margins(gap, margin, seed):
+    keys = ["event-number"]
+    if gap:
+        keys.append("event-gap")
+    if margin == 0:
+        keys.append("event-shift")
+    s = make_plot(load().only(keys).set("event-number", count=4), seed)
+    (c,) = s.curves
+    assert len(c.drawn_events) == 4 and s.rules.margin_K == margin
+    edges = c.T[[0, -1]] + [margin, -margin]
+    for ev in c.drawn_events:
+        # Check the profile itself at the recorded margins, independently of tabulated reaches.
+        left, right = np.abs(ev.profile(edges)) / ev.height
+        assert left <= 0.02 and abs(right - int(ev.is_step)) <= 0.02
+    assert min(edge_distances(s, c)) >= margin - 1e-9
 
 
 def tops_on_ink(s):

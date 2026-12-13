@@ -301,7 +301,8 @@ def test_warns_on_lopsided_peaks_with_many_events():
         return [line for line in text.splitlines() if "WARNING" in line and "for its mirror" in line]
     assert len(warnings(["event-number", "peak-skew"], [0, 4])) == 1
     (line,) = warnings(["event-number", "peak-skew", "peak-foot-left"], [1, 5])
-    assert "peak-skew and peak-foot-left with up to 5 events" in line and "22 %" in line and "12 s" in line
+    assert "peak-skew and peak-foot-left with up to 5 events" in line
+    assert "longer side on both" in line and "minimum widths" in line
     assert warnings(["event-number", "peak-foot-left"], [1, 3]) == []
     assert warnings(["event-number"], [1, 5]) == [] and warnings(["peak-skew"], [1, 5]) == []
 
