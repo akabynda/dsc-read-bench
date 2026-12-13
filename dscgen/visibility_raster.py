@@ -176,10 +176,13 @@ def _text_present(artist, root, matrix, image, renderer, original):
 
 def _scale(axis, unit, present, label):
     """Two distinct visible ticks are needed to infer an affine scale and its offset."""
+    if not axis.axes.axison or not axis.axes.get_visible() or not axis.get_visible():
+        return "missing_tick_labels"
     lo, hi = sorted(axis.get_view_interval())
-    ticks = [a for k in axis.majorTicks if lo <= k.get_loc() <= hi
+    # majorTicks can also hold unused labels from earlier, denser layouts.
+    ticks = [a for k in axis.get_major_ticks() if k.get_visible() and lo <= k.get_loc() <= hi
              for a in (k.label1, k.label2) if present(a)]
-    if not axis.get_visible() or len({a.get_text() for a in ticks}) < 2:
+    if len({a.get_text() for a in ticks}) < 2:
         return "missing_tick_labels"
     if axis.offsetText.get_text() and not present(axis.offsetText):
         return "missing_offset"

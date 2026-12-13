@@ -410,10 +410,19 @@ def _finish(scenes, fig, dpi):
     png = buf.getvalue()
     size = Image.open(io.BytesIO(png)).size
     for scene in scenes:
-        scene.geometry = capture(fig, scene.axes["main"], size)
-        scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
-                                  for name, a in scene.axes.items()}
-        scene.points = add_covers(scene, fig, dpi, size, event_points(scene, fig, dpi, size))
+        scene.points = event_points(scene, fig, dpi, size)
+    # savefig restores the layout DPI. Tick locators can depend on pixel spacing, and text
+    # extents and label anchors must be measured at the DPI of the saved PNG.
+    layout_dpi = fig.dpi
+    try:
+        fig.set_dpi(dpi)
+        for scene in scenes:
+            scene.geometry = capture(fig, scene.axes["main"], size)
+            scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
+                                      for name, a in scene.axes.items()}
+            scene.points = add_covers(scene, fig, dpi, size, scene.points)
+    finally:
+        fig.set_dpi(layout_dpi)
     return png
 
 
@@ -523,13 +532,17 @@ def apply_limits(ax, limits):
             (ax.invert_xaxis if name == "x" else ax.invert_yaxis)()
 
 
+def _tick_step(locations):
+    return float(locations[1] - locations[0]) if len(locations) > 1 else None
+
+
 def capture(fig, ax, size):
     """The axes geometry, as cnn_reader/gen_data._capture_close reads it after saving; size is the saved image's."""
     x0, y0, w, h = ax.get_position().bounds
     xt, yt = ax.get_xticks(), ax.get_yticks()
     return dict(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=(x0, y0, w, h), size=[int(size[0]), int(size[1])],
                 y_offset_text=ax.yaxis.get_offset_text().get_text(),
-                x_step=float(xt[1] - xt[0]), y_step=float(yt[1] - yt[0]))
+                x_step=_tick_step(xt), y_step=_tick_step(yt))
 
 
 def axes_geometry(ax):
@@ -538,8 +551,7 @@ def axes_geometry(ax):
     xt, yt = ax.get_xticks(), ax.get_yticks()
     return dict(xlim=ax.get_xlim(), ylim=ax.get_ylim(), pos=ax.get_position().bounds,
                 y_offset_text=ax.yaxis.get_offset_text().get_text(),
-                x_step=float(xt[1] - xt[0]) if len(xt) > 1 else None,
-                y_step=float(yt[1] - yt[0]) if len(yt) > 1 else None)
+                x_step=_tick_step(xt), y_step=_tick_step(yt))
 
 
 def fraction_to_pixels(frac, fig, dpi, size):
