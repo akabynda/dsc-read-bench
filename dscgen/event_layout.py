@@ -145,7 +145,34 @@ def _place(boxes, owners, anchors, up, frame, gap, blocked, budget=10000):
     chosen = min((s for order in orders if (s := try_order(order)) is not None), key=score, default=None)
     if chosen is not None:
         return chosen
+    if _column_overflow(sections, low, height, up, frame, gap, blocked):
+        return None
     return _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget)
+
+
+def _column_overflow(sections, low, height, up, frame, gap, blocked):
+    """Prove a column too tall for the space above or below a required edge, in layout pixels."""
+    floor = np.where(up, low, frame[1]).tolist()
+    ceiling = np.where(up, frame[3], low + height).tolist()
+    # Bound one label at a time, even allowing it to touch a wall. Walls are sorted bottom first.
+    for i, walls in enumerate(blocked):
+        h = height[i]
+        for b, t in walls:
+            if floor[i] < t and floor[i] + h > b + 1e-7:
+                floor[i] = t
+        for b, t in reversed(walls):
+            if ceiling[i] > b and ceiling[i] - h < t - 1e-7:
+                ceiling[i] = b
+
+    # Every prefix must fit in the largest available span in that prefix, at every x section.
+    # Allow the _fits roundoff per gap and the _vertical_order tolerance at the edges.
+    tolerance = 1e-7 * (len(height) + 2)
+    for room in (frame[3] - np.asarray(floor), np.asarray(ceiling) - frame[1]):
+        order = np.argsort(room)
+        load = np.cumsum((height[order, None] + gap) * sections[order], axis=0)
+        if np.any(load.max(axis=1) - gap > room[order] + tolerance):
+            return True
+    return False
 
 
 def _vertical_order(low, height, up, frame, gap, near, blocked, owners, budget=10000):
