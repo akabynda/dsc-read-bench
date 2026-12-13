@@ -2,252 +2,189 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mutator paths · dscgen</title>
+<title>DSC · Mutator chain</title>
 <style>
-* { box-sizing:border-box }
-body { margin:auto; max-width:1300px; padding:24px; color:#183448; background:#f4f6f7;
-       font:15px/1.45 system-ui,sans-serif }
-h1,h2,p { margin:0 }
-h1 { font-size:29px; letter-spacing:-1px }
-h2 { font-size:18px }
-header,.bar,.chain { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-header,.bar { justify-content:space-between }
-header { margin-bottom:18px }
-main { display:grid; grid-template-columns:1.15fr 1fr; gap:18px; align-items:start }
-section { min-width:0; border:1px solid #d5dfe5; border-radius:12px; background:white; padding:18px }
-button,input { font:inherit; color:inherit; background:white; padding:6px 11px; border:1px solid #bacbd4;
-               border-radius:7px; cursor:pointer }
-button:hover { border-color:#006e69; background:#e6f4f2 }
-:focus-visible { outline:3px solid #3383bf; outline-offset:1px }
-small,.note { color:#536876; font-size:13px }
-.note { margin:6px 0 12px }
-code,.key,#counts { font:14px/1.5 Consolas,monospace; overflow-wrap:anywhere }
-#counts { color:#006860 }
-.end { display:inline-block; padding:3px 13px; background:#183448; color:white; border-radius:16px;
-       font-size:12px; font-weight:700; letter-spacing:1px }
-.layer { display:grid; grid-template-columns:112px minmax(0,1fr) auto; gap:8px; align-items:center;
-         border:1px solid #dce5eb; border-radius:9px; padding:10px 8px; min-height:61px }
-.layer.active { border-color:#00756e; background:#f0faf8; box-shadow:inset 4px 0 #00756e }
-.down { margin-left:28px; font:20px/21px system-ui; color:#507082 }
-.stage { border:0; background:transparent; font-weight:650; text-align:left }
-.stage small { font-weight:400; margin-left:6px }
-.skip { color:#536876; border:1px dashed #91a5b1; padding:4px 10px; border-radius:16px; font-size:13px }
-.key { padding:4px 7px; background:#006860; color:white; border-color:#006860; max-width:100% }
-.key:hover { background:#004745 }
-.chain { gap:5px; min-width:0 }
-.actions { display:grid; gap:4px }
-.actions button { font-size:12px; padding:3px 7px }
-.diff,.steps,.conflict,.risk { grid-column:1/-1; color:#235071; background:#edf5fb; padding:5px 8px;
-                               font-size:13px; border-radius:6px; overflow-wrap:anywhere }
-.conflict { color:#8a2519; background:#ffebe7 }
-.risk { color:#763f09; background:#fff1d9; margin-bottom:6px }
-#status { margin-left:10px; font-size:13px }
-input { width:100%; margin:12px 0 4px; cursor:text }
-#keys { max-height:340px; overflow:auto; border-block:1px solid #cfdbe1; margin:8px 0 18px }
-.choice { display:grid; width:100%; grid-template-columns:25px minmax(0,1fr) auto; gap:5px;
-          align-items:center; text-align:left; border:0; border-bottom:1px solid #edf1f3; border-radius:0 }
-.choice[aria-pressed=true] { color:#006860; background:#e6f4f2 }
-.choice small { text-align:right }
-#rules { max-height:185px; overflow:auto }
-.rule { padding:6px 0; border-top:1px solid #edf1f3 }
-.rule small { display:block }
-.rule.on { border-left:3px solid #00756e; padding-left:8px }
-@media(max-width:900px) { main { grid-template-columns:1fr } body { padding:12px } }
-@media(max-width:500px) { section { padding:11px } .layer { grid-template-columns:1fr auto }
-    .chain { grid-area:auto / 1 / auto / -1 } .actions { grid-area:1/2; display:flex } }
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f5;color:#182934;font:16px/1.45 system-ui,sans-serif}
+main{width:min(1180px,96%);margin:2rem auto}
+h1,h2,p{margin:0 0 .55rem}
+h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.03em}
+h2{font-size:1.24rem;overflow-wrap:anywhere}
+h3{font-size:.77rem;letter-spacing:.07em;color:#40576a;text-transform:uppercase;margin:1.15rem 0 .35rem}
+small,footer{font-size:.84rem;color:#486172}
+button,input{font:inherit;color:inherit;accent-color:#086554;cursor:pointer}
+button,input[type=search]{border:1px solid #b5c3c6;border-radius:6px;padding:.45rem .8rem;background:white}
+button:hover{background:#e8f4ef}
+:focus-visible{outline:3px solid #227cad;outline-offset:1px}
+header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;
+background:#f6f7f5;padding:1rem 0;border-bottom:1px solid #ccd7d7}
+input[type=search]{flex:1;min-width:12rem;cursor:text}
+output{font-variant-numeric:tabular-nums;font-weight:600;color:#086554;margin-right:.4rem}
+.layout{display:grid;grid-template-columns:1.7fr 1fr;gap:1.4rem;align-items:start}
+ol{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;background:white;border-bottom:1px solid #e1e6e5}
+li[hidden]{display:none}
+li>label{padding:1rem .75rem;cursor:pointer}
+input[type=checkbox]{width:1.1rem;height:1.1rem;vertical-align:middle}
+li>button{display:grid;grid-template-columns:3rem 1fr auto;align-items:center;gap:.55rem;width:100%;
+border:0;padding:.6rem .8rem .6rem 0;text-align:left;background:transparent}
+li.current{box-shadow:inset 4px 0 #086554;background:#e1f3eb}
+li.skipped{background:#f1f3f4;color:#566877}
+li.skipped strong{text-decoration:line-through}
+.pos{font-size:1rem;font-variant-numeric:tabular-nums;text-align:center;color:#476271}
+strong,small{display:block}
+small{font-weight:400}
+.stage{color:#086554;font-size:.86rem;text-align:right}
+aside{position:sticky;top:5.5rem;max-height:calc(100vh - 7rem);overflow:auto;background:white;
+padding:1.25rem;border-radius:10px;border:1px solid #d6dfdc;margin-top:1rem;overflow-wrap:anywhere}
+aside button{display:block;padding:.25rem 0;color:#086554;text-align:left;border:0;text-decoration:underline}
+.rule{margin:.5rem 0;border-top:1px solid #e1e6e5;padding-top:.45rem;font-size:.91rem}
+.rule.off{color:#60717a}
+code{font-size:.88rem}
+footer{padding-top:1rem}
+@media(max-width:780px){
+.layout{display:flex;flex-direction:column-reverse;gap:.4rem;align-items:stretch}
+aside{position:static;max-height:37vh;margin:0;border-radius:0;padding:.7rem}
+header{position:static;padding:.6rem 0}
+ol{overflow:auto;max-height:56vh}
+li>label{padding:.65rem .25rem}
+li>button{grid-template-columns:2rem 1fr auto;font-size:.89rem;gap:.25rem}
+}
 </style>
-<header>
-  <div><h1>Mutator paths</h1><p id="counts"></p></div>
-  <div class="bar"><button id="example">Try reversed noise order</button><button id="reset">Clear path</button></div>
-</header>
 <main>
-<section>
-  <h2>Model path</h2>
-  <p class="note">Select a stage, then add keys in any order. Click a key to remove it.<br>
-    ↓ Next stage only &nbsp; · &nbsp; ↔ Distinct keys within a stage &nbsp; · &nbsp; Ø No mutators</p>
-  <span class="end">START</span>
-  <div id="route"></div>
-  <span class="end">END</span><span id="status" aria-live="polite"></span>
-  <p class="note">A different order may change the result. The model accepts either direction.
-    No generator calls or random draws are made. Matching the order cannot prove compatibility.</p>
-</section>
-<section>
-  <div id="risks" aria-live="polite"></div>
-  <div class="bar"><h2 id="heading"></h2><small>Generator · apply order</small></div>
-  <input id="search" type="search" placeholder="Search all stages by key or title" aria-label="Search all stages">
-  <small id="hint"></small>
-  <div id="keys"></div>
-  <h2>Required operation order</h2>
-  <p class="note">Shown for the active stage and selected pairs. Each arrow applies when both operations
-    use the named resource. A suffix names a callback. Missing arrows give no guarantee of independence.</p>
-  <div id="rules"></div>
-</section>
+<h1>DSC mutator chain</h1>
+<p>Read top to bottom. Check a step to include it or clear it to skip it. Select its name to inspect timing.</p>
+<header>
+<output id="count" aria-live="polite"></output>
+<input id="search" type="search" aria-label="Find a mutator" placeholder="Find by item, key, title or stage">
+<button id="all">Include all</button><button id="none">Skip all</button>
+<label><input id="only" type="checkbox"> Included only</label>
+</header>
+<div class="layout">
+<ol id="list" aria-label="Steps in apply order"></ol>
+<aside id="detail" aria-live="polite"></aside>
+</div>
+<footer>Search changes only the visible rows. Each panel follows this order through draw setup. The figure runs image once.
+This page models a selection. Probability draws, callback conditions and rendering can further affect a plot.</footer>
 </main>
 <script>
 "use strict";
-const graph = /*GRAPH*/;
-const {layers, items, dependencies} = graph;
-const stages = Object.keys(layers);
-const keys = Object.values(layers).flat();
-const selected = new Set();  // Insertion order within each stage.
+const chain = /*CHAIN*/;
+const {items,rules,settings} = chain;
 const get = id => document.getElementById(id);
-let active = stages[0];
+const number = item => String(item.number).padStart(3,"0");
+const name = item => number(item) + " · " + item.key;
+const active = new Set(items.map(item => item.key));
+let current = items[0];
 
-function el(tag, text, cls = "") {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    node.className = cls;
-    return node;
+function add(parent,tag,text,cls="") {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  parent.append(node);
+  return node;
 }
 
-function button(label, action, cls) {
-    const b = el("button", label, cls);
-    b.onclick = action;
-    return b;
-}
+const rows = items.map((item,i) => {
+  const row = add(get("list"),"li","");
+  const label = add(row,"label","");
+  const check = add(label,"input","");
+  check.type = "checkbox";
+  check.setAttribute("aria-label","Include " + item.key);
+  check.onchange = () => {
+    if(check.checked) active.add(item.key);
+    else active.delete(item.key);
+    current = item;
+    update();
+  };
+  const button = add(row,"button","");
+  add(button,"span",i+1,"pos");
+  const title = add(button,"span","");
+  add(title,"strong",name(item));
+  add(title,"small",item.title);
+  add(button,"span",item.stage,"stage");
+  button.onclick = () => {current = item; update()};
+  return {row,check,button,item,search:[name(item),item.title,item.stage,item.step].join(" ").toLowerCase()};
+});
 
-function edit(stage) {
-    active = stage;
+function neighbour(detail,title,item,fallback) {
+  add(detail,"h3",title);
+  if(!item) {add(detail,"span",fallback); return}
+  const link = add(detail,"button",name(item));
+  link.onclick = () => {
+    current = item;
     get("search").value = "";
-    get("keys").scrollTop = 0;
-    render();
+    update();
+    rows[items.indexOf(item)].button.focus({preventScroll:true});
+    rows[items.indexOf(item)].row.scrollIntoView({block:"center"});
+  };
 }
 
-function toggle(key) {
-    if (!selected.delete(key)) selected.add(key);
-    active = items[key].stage;
-    render();
+function inspect() {
+  const detail = get("detail");
+  detail.replaceChildren();
+  const i = items.indexOf(current);
+  const included = item => active.has(item.key);
+  const pos = items.slice(0,i).filter(included);
+  const after = items.slice(i+1).find(included);
+  add(detail,"small","Step " + (i+1) + " of " + items.length + " · " +
+      (included(current) ? "Included #" + (pos.length+1) : "Skipped"));
+  add(detail,"h2",name(current));
+  add(detail,"p",current.title);
+  add(detail,"small",current.stage + (current.step ? " / " + current.step : "") + " · apply");
+  neighbour(detail,"Previous included step",pos.at(-1),"Start");
+  neighbour(detail,"Next included step",after,"End");
+  const owner = op => op === "recording.plan" ? "record-step" : op.split(".")[0];
+  const reads = settings.filter(([a,b]) => owner(a) === current.key || b === current.key);
+  if(reads.length) {
+    add(detail,"h3","Known before execution");
+    add(detail,"small","These reads use the later step’s selection and settings before its apply call.");
+    for(const [reader,later,input] of reads) {
+      const on = active.has(owner(reader)) && active.has(later);
+      const box = add(detail,"div","","rule" + (on ? "" : " off"));
+      add(box,"small",reader + " checks " + later + (on ? "" : " · skipped"));
+      add(box,"span",input);
+    }
+  }
+  if(current.hooks.length) {
+    add(detail,"h3","Possible callbacks and rules");
+    for(const path of current.hooks) add(detail,"small",path.replaceAll("."," → "));
+    add(detail,"small","Each suffix names a registration made during the preceding operation.");
+  }
+  add(detail,"h3","Operation timing");
+  if(current.key === "record-step") {
+    add(detail,"small","The core calls recording.plan after placement and before events_placed. It previews the grid on a copy of the random stream. The record-step call stays in the curve stage.");
+  }
+  const matched = rules.filter(([a,b]) => [owner(a),owner(b)].includes(current.key));
+  if(!matched.length) add(detail,"small","Only the chain order is specified here.");
+  for(const [a,b,resource] of matched) {
+    const on = active.has(owner(a)) && active.has(owner(b));
+    const box = add(detail,"div","","rule" + (on ? "" : " off"));
+    add(box,"small",resource + (on ? "" : " · skipped"));
+    add(box,"code",a + " → " + b);
+  }
+  add(detail,"small","Conditions apply only when both operations run. No other step is required.");
 }
 
-function pathRow(stage, path, fixed) {
-    const row = el("div", "", stage === active ? "layer active" : "layer");
-    const label = button(stage, () => edit(stage), "stage");
-    label.append(el("small", layers[stage].length));
-    label.setAttribute("aria-pressed", stage === active);
-    const chain = el("div", "", "chain");
-    const actions = el("div", "", "actions");
-    row.append(label, chain, actions);
-    if (!path.length) chain.append(button("Ø  Skip", () => edit(stage), "skip"));
-    for (const key of path) {
-        if (chain.childElementCount) chain.append("→");
-        const chip = button(key + " ×", () => toggle(key), "key");
-        chip.setAttribute("aria-label", "Remove " + key);
-        chain.append(chip);
-    }
-    if (path.length > 1) {
-        actions.append(button("Reverse", () => {
-            path.forEach(k => selected.delete(k));
-            path.reverse().forEach(k => selected.add(k));
-            edit(stage);
-        }));
-    }
-    if (path.length) actions.append(button("Ø Skip", () => {
-        path.forEach(k => selected.delete(k));
-        edit(stage);
-    }));
-    if (path.some((key, i) => key !== fixed[i])) {
-        row.append(el("div", "Generator applies " + fixed.join(" → "), "diff"));
-    }
-    if (stage === "image" && path.length > 1) {
-        const steps = path.map(k => items[k]);
-        const changes = steps.filter((m, i) => !i || m.stepIndex !== steps[i-1].stepIndex);
-        if (changes.length > 1) {
-            const back = changes.some((m, i) => i && m.stepIndex < changes[i-1].stepIndex);
-            const names = changes.map(m => m.step || "after all steps").join(" → ");
-            row.append(el("div", (back ? "Image steps out of order · " : "Image steps · ") + names, "steps"));
-        }
-    }
-    for (const [source, target] of graph.precedence) {
-        const a = path.indexOf(source.split(".")[0]);
-        const b = path.indexOf(target.split(".")[0]);
-        if (b >= 0 && a > b) {
-            row.append(el("div", "Reverses a required order when both act · " + source + " → " + target, "conflict"));
-        }
-    }
-    return row;
+function update() {
+  const find = get("search").value.trim().toLowerCase();
+  let visible = 0;
+  for(const {row,check,button,item,search} of rows) {
+    check.checked = active.has(item.key);
+    row.hidden = !search.includes(find) || (get("only").checked && !check.checked);
+    row.classList.toggle("current",current === item);
+    row.classList.toggle("skipped",!check.checked);
+    button.setAttribute("aria-current",String(current === item));
+    if(!row.hidden) visible++;
+  }
+  get("count").textContent = active.size + " / " + items.length + " included · " + visible + " shown";
+  inspect();
 }
 
-function showPath() {
-    const route = get("route");
-    route.replaceChildren();
-    for (const stage of stages) {
-        const path = [...selected].filter(k => items[k].stage === stage);
-        const fixed = layers[stage].filter(k => selected.has(k));
-        route.append(el("div", "↓", "down"), pathRow(stage, path, fixed));
-    }
-    route.append(el("div", "↓", "down"));
-    const differs = route.querySelector(".diff");
-    get("status").textContent = selected.size + " selected · " +
-        (differs ? "Differs from apply order" : "Matches apply order");
-}
-
-function choices() {
-    const query = get("search").value.trim().toLowerCase();
-    const matches = query ? keys.filter(k => (k + " " + items[k].title).toLowerCase().includes(query)) : layers[active];
-    get("heading").textContent = query ? "All stages" : active;
-    get("hint").textContent = matches.length + " keys · image step first, then order, then item number";
-    const list = get("keys");
-    list.replaceChildren();
-    for (const key of matches) {
-        const m = items[key];
-        const picked = selected.has(key);
-        const b = button("", () => {
-            const index = [...list.children].indexOf(b);
-            toggle(key);
-            list.children[index].focus({preventScroll:true});
-        }, "choice");
-        b.setAttribute("aria-pressed", picked);
-        b.title = m.title;
-        const step = m.step ? m.step + " · " : "";
-        const where = query ? m.stage + " · " : "";
-        b.append(el("span", picked ? "✓" : "+"), el("code", key),
-                 el("small", where + step + m.order + " · #" + m.number));
-        list.append(b);
-    }
-}
-
-function showRules() {
-    const risks = get("risks");
-    risks.replaceChildren();
-    for (const [group, note] of graph.risks) {
-        if (!group.every(k => selected.has(k))) continue;
-        if (!risks.childElementCount) risks.append(el("h2", "Known risks in generator order"));
-        const row = el("div", "", "risk");
-        row.append(el("code", group.join(" + ")), el("p", note));
-        risks.append(row);
-    }
-    const rules = get("rules");
-    rules.replaceChildren();
-    for (const [source, resource, target] of dependencies) {
-        const pair = [source, target].map(node => node.split(".")[0]);
-        const both = pair.every(k => selected.has(k));
-        if (!both && !pair.some(k => items[k].stage === active)) continue;
-        const row = el("div", "", both ? "rule on" : "rule");
-        row.append(el("code", source + " → " + target),
-                   el("small", (both ? "Selected · " : "") + resource));
-        if (both) rules.prepend(row);
-        else rules.append(row);
-    }
-    if (!rules.childElementCount) rules.textContent = "No documented arrows for this selection.";
-}
-
-function render() {
-    showPath();
-    choices();
-    showRules();
-}
-
-get("counts").textContent = stages.length + " stages · " + keys.length + " keys · " +
-    graph.edges.toLocaleString("en-US") + " directed transitions";
-get("search").oninput = () => { get("keys").scrollTop = 0; choices(); };
-get("reset").onclick = () => { selected.clear(); edit(stages[0]); };
-const example = ["curve-count", "noise-along", "noise-grain", "jpeg"];
-get("example").hidden = !example.every(k => keys.includes(k));
-get("example").onclick = () => {
-    selected.clear();
-    example.forEach(k => selected.add(k));
-    edit(items["noise-grain"].stage);
-};
-render();
+get("all").onclick = () => {for(const item of items) active.add(item.key); update()};
+get("none").onclick = () => {active.clear(); get("only").checked = false; update()};
+get("search").oninput = update;
+get("only").onchange = update;
+update();
 </script>
 </html>

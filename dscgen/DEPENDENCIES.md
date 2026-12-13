@@ -1,204 +1,231 @@
-# Mutator dependencies
+# Mutator order and timing
 
-Use the [index](#stage-and-hook-index) to find a key, then check the arrows for the operation you are changing.
-A bare key means its `apply` call. A suffix names a callback, so `cooling.event_drawn` means the call to
-`to_cooling` on a newly drawn event. An arrow requires the left operation to precede the right **when both
-act on the indicated resource**. The label names that resource. Each mutator remains optional. A missing
-arrow makes no claim about independence. The graphs cover selected contracts, including competing writers
-with a specified winner.
+Every mutator is optional. [The chain](chain.py) orders all `apply` calls by [Mutator.run_order](mutator.py).
+Stage comes first, then image step (unspecified last), priority (`order` or the item number) and item number.
+The last field is unique, including for the two infinite priorities 027 and 028. Stream IDs only seed draws.
+The [chain viewer](TRANSITIONS.md) shows every position and its neighbours. If the preceding item is off,
+the closest earlier active step precedes the current one. The first active step takes the core defaults.
+A stage with no active steps still runs its core and may fire earlier registrations.
 
-[Pipeline](pipeline.py) calls prepare, the selected mutators and execute for each stage.
-[Mutator.run_order](mutator.py) gives the full order of `apply` calls by stage, image step, explicit
-`order` (defaulting to item number), then item number. A stream ID never sets priority.
-[Scene.fire](scene.py) calls a snapshot of the callbacks in **registration order**. Registering a function
-and reading its inputs can happen in different stages. See [Stages and hooks](README.md#stages-and-hooks).
+[Pipeline](pipeline.py) prepares each stage, runs the selected calls and executes the stage.
+Each panel has its own chain through draw setup. The figure runs image once, on panel 0.
+`scene.applied_keys` records calls, including a call that finds nothing to change.
 
-## Plot and events
+## Inputs known before execution
 
-```mermaid
-flowchart TD
-    curve-count -->|curves| event-number
-    panels -->|grid| zoom-panel
-    cooling -->|direction| step-overshoot.event_drawn
-    step-overshoot.event_drawn -->|bell parameters| step-overshoot.curve_prepared
-    scan-rate.events_placed -->|event height| return-loop.events_placed
-```
+Before the first call, `_set_runs` creates a run for every enabled item on the panel. Its `settings`
+and probability decision (`applied`) are available immediately. An absent run or a false decision
+leaves the later step out. A true decision says the step is scheduled. Only `scene.applied_keys`
+records which calls have started. Draws, writes and callbacks become available as they happen.
+The reader can be an `apply` call, a later callback of that mutator, or the core recording planner.
+The second column names the item whose `apply` has yet to run.
 
-[plot_execute](stages.py) creates the curves whose counts [event-number](mutators/event_number.py)
-sets. [zoom-panel](mutators/zoom_panel.py) skips a multi-cell grid. Panel 0 supplies the grid, each panel
-runs through draw setup, and the figure has one image stage.
-
-[cooling](mutators/cooling.py) sets direction during `apply` even though its event callback runs late.
-[step-overshoot](mutators/step_overshoot.py) samples a bell only for a drawn heating step and attaches it
-during preparation of the parent curve. Branches drop inherited bells. [scan-rate](mutators/scan_rate.py)
-scales heights after placement and lifting, before [back_event](mutators/return_loop.py) copies the parameters.
-
-```mermaid
-flowchart TD
-    peak-width.event_drawn -->|base width| range-width.event_drawn
-    step-width.event_drawn -->|base width| range-width.event_drawn
-    peak-skew.event_drawn -->|heating profile| cooling.event_drawn
-    peak-foot-left.event_drawn -->|heating profile| cooling.event_drawn
-    cooling.event_drawn -->|peak reach| return-loop.event_drawn
-    peak-skew.event_drawn -->|peak reach| return-loop.event_drawn
-    peak-foot-left.event_drawn -->|peak reach| return-loop.event_drawn
-```
-
-On every draw or redraw, [range-width](mutators/range_width.py) scales the applicable width from the
-100 K frame. [to_cooling](mutators/cooling.py) mirrors a cooling peak, then
-[reserve_mirror](mutators/return_loop.py) reserves the larger reach on both sides. The latter must see
-the reshaped peak even when cooling is off. Both last mutators have infinite priority values, so the
-tie matters. [peak-foot-left](mutators/peak_foot_left.py) runs before [peak-skew](mutators/peak_skew.py)
-for its tabulated path. Their documented commutation gives no required edge between them.
-
-## Curve
-
-```mermaid
-flowchart LR
-    noise-grain -->|noise model| noise-along
-    record-step -->|recording grid| curve-left-end
-```
-
-[record-step](mutators/record_step.py) replaces the recording grid. [curve-left-end](mutators/curve_left_end.py)
-slices that grid, leaving the truth grid intact. [build_curve](stages.py) evaluates the noise model on
-the resulting temperatures. A wrapper installed earlier can therefore read the shortened grid.
-
-A pure-function check can isolate the composition. For a fixed white-noise array and explicit parameters,
-compare `smooth_keeping_sd(white, sigma) * envelope(...)` with smoothing the already modulated array.
-Only the first expression implements [noise-grain](mutators/noise_grain.py) inside
-[noise-along](mutators/noise_along.py). Keep RNG draws, recording and assignment to `c.noise_model`
-outside that calculation. See [test_grain_sits_under_the_change_along_the_curve](tests/test_mut_noise_grain.py).
-
-## Layout
-
-```mermaid
-flowchart TD
-    curve-spacing -->|placement rule| strips
-    curve-spacing -->|placement rule| y-offset
-    strips -->|placement rule| y-offset
-    curve-spacing -->|placement rule| y-sign
-    strips -->|placement rule| y-sign
-    signal-strength -->|scaled map| y-offset
-    y-unit -->|plot units| y-offset
-    y-offset -->|offset map| y-sign
-```
-
-With several curves, [strips](mutators/strips.py) replaces [curve-spacing](mutators/curve_spacing.py).
-Both [y-offset](mutators/y_offset.py) and [y-sign](mutators/y_sign.py) wrap the selected placement rule.
-[layout_execute](stages.py) then runs placement before the changes to the maps. A single curve changes
-immediately, so the offset needs the scaled map and final units already in place. The sign acts on the
-sum of the mapped value and the offset. See [offset tests](tests/test_mut_y_offset.py) and
-[sign tests](tests/test_mut_y_sign.py).
-
-```mermaid
-flowchart TD
-    right-scale.layout_done -->|line ownership| strips.layout_done
-    right-scale.draw_axes -->|right axes| line-breaks.draw_axes
-    line-breaks.layout_done -->|cut samples| markers.layout_done
-    name-text -->|curve names| name-place.layout_done
-    name-results.draw_axes -->|legend entries| legend-place.draw_axes
-```
-
-- [strips](mutators/strips.py) reclaims every curve on multi-curve plots. [right-scale](mutators/right_scale.py)
-  creates an axis only if it still owns lines. With a right axis, [line-breaks](mutators/line_breaks.py)
-  needs it to pin the uncut limits. [markers](mutators/markers.py) indexes the cut line.
-- [name-place](mutators/name_place.py) synchronizes names after layout. [name-results](mutators/name_results.py)
-  can append a result before [legend-place](mutators/legend_place.py) measures columns for a legend below.
-- **Lost breaks on a unit change.** [line-breaks](mutators/line_breaks.py) converts gaps at `apply`
-  before [x-unit](mutators/x_unit.py) can switch between °C and K. At `layout_done` the cut uses
-  the old coordinates on lines in the final unit. In either direction the break can disappear,
-  the line can extend beyond its recorded range and a peak flagged as inside a gap can remain visible.
-  Compare the actual cuts with the recorded `gaps_C` converted to the final unit. This can happen
-  in generator order. The order checker cannot infer the units of a captured array.
-
-## Draw
-
-```mermaid
-flowchart TD
-    direction-arrow.draw_curves -->|line marks| cooling.draw_labels
-    direction-arrow.draw_curves -->|line marks| return-loop.draw_labels
-    tick-step.draw_labels -->|major locator| tick-start.draw_labels
-    tick-step.axes_ready -->|major locator| tick-start.axes_ready
-    grid-lines.draw_final -->|visible grid| grid-style.draw_final
-```
-
-[Direction marks](marks.py) belong to individual lines. An explicit mark blocks the fallback word
-on that line, even though the fallback mutators run in the events stage. [return-loop](mutators/return_loop.py)
-registers its `draw_labels` hook from `layout_done`.
-
-[tick-start](mutators/tick_start.py) wraps the major locator installed by [tick-step](mutators/tick_step.py)
-on eligible shared-axis groups. [Scene.on_axes_ready](scene.py) registers both callbacks for existing axes
-and late axes. [inset](mutators/inset.py) and [inset-other](mutators/inset_other.py) register placement
-during `draw_curves`, then fire `axes_ready` inside `draw_labels` after filling an inset and before measuring it.
-[grid-style](mutators/grid_style.py) restyles only visible grids after [grid-lines](mutators/grid_lines.py)
-has reset them. See [late axes](tests/test_late_axes_ticks.py) and [branch tests](tests/test_branch_integration.py).
-
-## Image
-
-```mermaid
-flowchart LR
-    footer -->|page content| outer-border
-    outer-border -->|framed page| page-margins
-    dpi -->|resampled pixels| two-color
-    two-color -->|binary image| specks
-```
-
-[Image steps](mutator.py) put the footer inside the frame and allow margins to crop it. Resampling
-precedes thresholding, and [specks](mutators/specks.py) can add greys afterwards. Rotation and stretch
-share the geometry step. They currently run in that order and can produce different pixels if reversed.
-[ImageState](image.py) moves the figure's points along with the pixels. [jpeg](mutators/jpeg.py) sets
-the encoder options and [pipeline](pipeline.py) encodes after the entire image stage.
-
-## Stage and hook index
-
-Each key appears once, grouped by `apply` stage and the set of possible registrations in its source.
-A dash means no hook registration in `apply`. A mutator can still install a rule, map or noise model.
-An entry includes conditional and nested registrations. It does not imply a call on every plot.
-
-| Stage | Hooks | Keys |
+| Reader | Later item | Input available before its call |
 |:---|:---|:---|
-| plot | - | curve-count, panels |
-| events | - | event-number, event-gap, event-shift, height-ratio |
-| events | event_drawn | peak-width, step-width, peak-foot-left, peak-skew |
-| events | event_drawn, curve_prepared | step-overshoot |
-| events | event_drawn, events_placed, draw_final | range-width |
-| events | events_placed, draw_final | range-place |
-| events | events_placed | scan-rate |
-| events | event_drawn, events_placed, draw_labels, draw_final | cooling |
-| events | event_drawn, events_placed, curve_prepared, layout_done, draw_labels, draw_final | return-loop |
-| curve | - | base-slope, base-bend, base-wander, base-level, base-kink, start-hook, jump, noise-level, noise-grain, noise-along, record-step |
-| curve | draw_curves | curve-left-end |
-| layout | draw_labels | decimal-sign |
-| layout | layout_done, draw_axes, draw_curves, draw_labels | right-scale, strips |
-| layout | - | signal-strength, x-unit, y-unit, curve-spacing, curve-colors, curve-dash, curve-thickness, name-text, y-offset, y-sign |
-| layout | layout_done, draw_axes | line-breaks |
-| layout | layout_done | markers |
-| layout | layout_done, draw_curves, draw_labels, draw_final | name-place |
-| layout | draw_axes | name-results |
-| layout | draw_axes, draw_curves, draw_labels, draw_final | names-heading |
-| layout | draw_axes, draw_curves, draw_labels, draw_layout, draw_final | legend-place |
-| layout | draw_axes, draw_curves | legend-frame |
-| draw | - | calculated-curve, y-name, x-name, y-title-visible, unit-separator, title-distance, y-margin, cut-tip, exo-visible, exo-side, exo-spelling, exo-arrow, plot-title-visible, font-family, font-weight, letter-case |
-| draw | draw_axes, draw_curves, draw_labels | second-quantity |
-| draw | draw_labels | title-along, y-title-turn, axis-line-place, zoom-panel, panel-letter |
-| draw | draw_final | axis-text-color, x-margin, name-color, tangent, peak-line, peak-limits, top-mark, vertical-line, horizontal-line, area-hatch, frame-sides, axis-thickness, axis-color, grid-lines, grid-style, font-size, proportions |
-| draw | draw_labels, draw_final | text-backing, italic |
-| draw | draw_curves, draw_labels, draw_final | event-temperature, event-heat, event-word, event-letter, direction-arrow |
-| draw | draw_curves, draw_final | event-arrow, result-block |
-| draw | draw_curves | mass-text, rate-text, region-mark |
-| draw | draw_curves, draw_labels | sample-name, inset, inset-other, zoom-fragment |
-| draw | draw_labels, axes_ready | unit-at-end, y-numbers, tick-step, tick-start, minor-ticks, tick-direction, tick-sides, tick-length |
-| image | - | caption, page-text, neighbour, footer, outer-border, page-margins, rotation, stretch, dpi, two-color, specks, jpeg |
+| panels | panel-letter | Reserve a distinct letter per panel if lettering is selected |
+| event-number | event-gap | Minimum separation share for the count bound |
+| event-number | event-shift | Whether to use zero margins |
+| event-number | peak-width | Width endpoints for minimum span and possible recording intervals |
+| event-number | step-width | Width endpoints for minimum span and possible recording intervals |
+| event-number | peak-skew | Whether reshaping requires the conservative peak bound |
+| event-number | peak-foot-left | Whether reshaping requires the conservative peak bound |
+| event-number | step-overshoot | Check whether height, place and width are fixed and use their values if so |
+| event-number | cooling | Allowed directions for the heating bell |
+| event-number | return-loop | Whether to reserve the bare step on both sides |
+| event-number | record-step | Step bounds for the span covered by whole recording intervals |
+| step-width.event_drawn | record-step | Step bounds for feasible widths of one bare step |
+| event-gap.place | record-step | Step bounds for the room available to separate events |
+| recording.plan | record-step | Step bounds and a copy of the stream to preview the last sample |
+| range-width | range-place | Warmest allowed centre in °C |
+| range-width | x-margin | Minimum cold-side margin as a share of the window |
+| range-place | x-margin | Minimum cold-side margin as a share of the window |
+| range-width | record-step | A custom grid can stop short of the edge when autoscaled |
+| range-place | record-step | A custom grid can stop short of the edge when autoscaled |
+| curve-left-end | line-breaks | Reserve the minimum count times the minimum length share |
 
-## Check a change
+Each panel has a [Rules](RULES.md) object. A step may leave it alone or use `set` to install a
+value or callback for later steps. To narrow a subsequent draw, intersect its requested bounds with
+the limits implied by the current panel using `constrain`. Draw from that intersection, leaving the
+configuration unchanged. For example, 025 reserves room for 022, then 022 uses the actual retained
+grid to bound the count and lengths. Similarly 023 bounds the width before 024 draws the centre
+and 052 draws the cold margin. An empty intersection raises `PlotFailed`. The panel record separates
+rule writes, tightened bounds and actual calls. A single call can make zero or several writes.
 
-Run `python -X utf8 -m pytest -q dscgen/tests/test_mutator_graph.py` from the repository root.
-When adding a key, update the index. For a required dependency, add one `source -->|resource| target`
-line to a diagram and cite the code that consumes the value or resolves the conflict.
+## Reading the operation table
 
-The [test](tests/test_mutator_graph.py) parses the index and arrows, checks names, registrations,
-cycles and precedence, and injects bad orders. It models one panel and one firing at a time.
-`curve_prepared` refers to the parent here. Branch preparation recurs inside curve execution.
-`axes_ready` is compared only within one firing. Same-hook order is checked only for callbacks
-registered directly by `apply`. The test cannot establish which conditions hold, infer missing
-dependencies, verify resource labels or prove that samples, points and pixels agree.
+A bare key denotes `apply`. A suffix is a callback, except for the core call `recording.plan`.
+Read multiple suffixes from left to right.
+For example, 028 registers `layout_done` during `apply`, then registers `draw_labels` at layout completion
+and `draw_final` during labelling. [Scene.fire](scene.py) calls a snapshot in registration order.
+Thus the phase of registration precedes the owner's chain position when comparing callbacks at one firing.
+A row applies only when both operations act on the same resource. It never requires another item to be on.
+
+- [Event counts](width_budget.py) use the candidate event kinds and lower bounds on their spans in
+  the 100 K frame. A narrower additional event can change the spacing, so feasible counts may have gaps.
+  Item 001 samples from the allowed counts. Item 007 can restrict a single bare step to width bands
+  compatible with whole recording intervals, using the direction already set by 027.
+- [Events](stages.py) draw shapes, then place, then lift. Item 002 installs a rule. Its `place` operation
+  uses the final margins, range and reaches, the width endpoints from 006 and 007, and whether the
+  bell parameters in 010 are fixed. Each retry repeats `event_drawn` before using the replacement.
+  If the widths do not fit, [placement](width_budget.py) reserves the other events' minimum widths
+  and records accepted limits after ordering the events. Both the core and item 002 use this calculation.
+  Item 028 reserves room after mirroring and creates the return events after scaling and placement.
+- [Recording](recording.py) plans after placement and before `events_placed`. With 021 selected,
+  it previews the last sample on a copy of 021's stream. It accounts for the direction, margins,
+  reserved mirror reach and separation share. It can move centres and store a required span in K
+  before 028 builds return events. Item 021 draws on its original stream during the curve stage
+  and uses that span to select a feasible interval. This preview adds no mutator to the chain.
+- Parent `curve_prepared` runs before curve-stage calls. After the parent is built, each branch inherits
+  defaults and fires the same hook again (`branch_prepared` below). Item 010 drops inherited bells before
+  028 computes the meeting points. Each branch then gets its own truth and build callbacks.
+- [Layout](stages.py) executes placement and map wrappers after registration. Item 022 stores gaps in °C
+  for parent and return events, then converts the cuts at layout completion. With strips, 035 leaves
+  assignment to 062, which records the selected strip axes. Item 035 applies its limits to those axes.
+- [Drawing](draw.py) fires axes, curves, labels, layout and final hooks. Each late axis has a local
+  `axes_ready` firing. The first of 079–082 to place text registers one [final fit](event_texts.py)
+  during `draw_curves`. Item 083 has already registered its exact-length callback. Item 101 refits at
+  the new scale during `draw_curves` and can schedule arrow clearance from `draw_labels`.
+  Items 027 and 028 schedule [direction word fitting](direction_layout.py) during `draw_labels`,
+  so both use the final event text boxes.
+- Image steps transform the figure and all panels' points. JPEG encoding follows the image calls.
+
+## Checked operations
+
+| Before | After | Resource |
+|:---|:---|:---|
+| curve-count | event-number | Curves to populate |
+| curve-count | name-text | Number of distinct names required |
+| panels | zoom-panel | Figure grid |
+| panels | panel-letter | Grid size within the available alphabet |
+| event-number | event-gap.place | Event count |
+| event-number | step-width.event_drawn | Eligibility for a single bare step |
+| event-shift | step-width.event_drawn | Recording margin |
+| range-width | step-width.event_drawn | Margin relative to the chosen width |
+| cooling | step-width.event_drawn | Scan direction for bare step eligibility |
+| step-overshoot | step-width.event_drawn | Heating bell selection |
+| event-shift | range-width | Margin to scale |
+| range-width | range-place | Chosen width limits the coldest centre |
+| range-width | x-margin | Window width for the cold margin |
+| range-place | x-margin | Rounded window start for the cold margin |
+| x-unit | x-margin | Axis units for absolute zero |
+| event-shift | event-gap.place | Window margins |
+| range-place | event-gap.place | Window centre |
+| peak-width.event_drawn | event-gap.place | Peak width and both configured endpoints |
+| step-width.event_drawn | event-gap.place | Step width and both configured endpoints |
+| range-width.event_drawn | event-gap.place | Scaled event sizes |
+| peak-skew.event_drawn | event-gap.place | Peak shape |
+| peak-foot-left.event_drawn | event-gap.place | Peak reach |
+| step-overshoot.event_drawn | event-gap.place | Bell reach and whether all bell parameters are fixed |
+| cooling.event_drawn | event-gap.place | Mirrored peak |
+| return-loop.event_drawn | event-gap.place | Reserved return reach |
+| event-gap.place | return-loop.events_placed | Placed events before the return |
+| event-gap.place | recording.plan | Separation share and placed centres |
+| event-shift | recording.plan | Margin for the first recorded span |
+| cooling | recording.plan | Scan direction and grid anchor |
+| return-loop | recording.plan | Reserve mirrored reach when refining peaks |
+| range-width.event_drawn | recording.plan | Actual widths in K |
+| recording.plan | return-loop.events_placed | Adjusted parent centres before creating the return |
+| recording.plan | record-step | Required span in K before drawing the grid |
+| cooling | step-overshoot.event_drawn | Recording direction |
+| step-overshoot.event_drawn | step-overshoot.curve_prepared | Bell parameters |
+| scan-rate.events_placed | return-loop.events_placed | Event height |
+| peak-width.event_drawn | range-width.event_drawn | Base peak width |
+| step-width.event_drawn | range-width.event_drawn | Base step width |
+| peak-skew.event_drawn | cooling.event_drawn | Heating profile |
+| peak-foot-left.event_drawn | cooling.event_drawn | Heating profile |
+| cooling.event_drawn | return-loop.event_drawn | Peak reach |
+| peak-skew.event_drawn | return-loop.event_drawn | Peak reach |
+| peak-foot-left.event_drawn | return-loop.event_drawn | Peak reach |
+| noise-grain | noise-along | Noise model |
+| cooling | record-step | Direction of the grid anchor |
+| event-gap.place | record-step | Narrowest retained event |
+| range-width.event_drawn | record-step | Scaled event width for sample spacing |
+| return-loop.events_placed | curve-left-end | Return events on the shared recording grid |
+| record-step | curve-left-end | Recording grid |
+| record-step | line-breaks | Available recorded span |
+| curve-left-end | line-breaks | Remaining room for gaps after both ends are cut |
+| x-margin | curve-left-end.draw_curves | Explicit limits take precedence over restored limits |
+| record-step | jump | Sample spacing |
+| curve-left-end | jump | Final recording interval |
+| jump | return-loop.branch_prepared | Baseline at the turn |
+| step-overshoot.branch_prepared | return-loop.branch_prepared | Branch baseline without inherited bells |
+| curve-spacing | strips | Vertical placement |
+| curve-spacing | y-offset | Vertical placement |
+| strips | y-offset | Vertical placement |
+| curve-spacing | y-sign | Vertical placement |
+| strips | y-sign | Vertical placement |
+| signal-strength | y-offset | Scaled map |
+| y-unit | y-offset | Plot units |
+| y-offset | y-sign | Offset map |
+| right-scale | line-breaks | Axis assignment before cuts |
+| right-scale.layout_done | line-breaks.layout_done | Line ownership |
+| right-scale.draw_axes | line-breaks.draw_axes | Uncut data limits |
+| right-scale | strips | Selected curves |
+| strips.draw_axes | right-scale.draw_curves | Right strip axes |
+| right-scale.draw_curves | strips.draw_curves | Constrained strip limits |
+| x-unit | line-breaks.layout_done | Final temperature unit |
+| line-breaks.layout_done | markers.layout_done | Cut samples |
+| name-text | name-place.layout_done | Curve names |
+| name-results.draw_axes | legend-place.draw_axes | Legend entries |
+| legend-frame.draw_curves | text-backing.draw_labels.draw_final | Legend edge before face opacity |
+| peak-line.draw_final | area-hatch.draw_final | Shared chord on the same peak |
+| range-width | second-quantity | Full window width for mass step spans |
+| range-place | second-quantity | Window start for mass step positions |
+| x-unit | second-quantity | Temperature coordinates of the mass curve |
+| curve-colors | second-quantity | Remaining palette colours |
+| curve-dash | second-quantity | Dash options and used line styles |
+| curve-thickness | second-quantity | Stroke width from the first curve |
+| second-quantity.draw_labels | right-scale.draw_curves.draw_labels | Mass axis extent before measuring the outer scale |
+| direction-arrow.draw_curves | cooling.draw_labels | Explicit direction marks |
+| direction-arrow.draw_curves | return-loop.layout_done.draw_labels | Explicit direction marks |
+| return-loop.layout_done.draw_labels | return-loop.layout_done.draw_labels.draw_final | Fallback words |
+| tick-step.draw_labels | tick-start.draw_labels | Major locator |
+| tick-step.axes_ready | tick-start.axes_ready | Late major locator |
+| tick-start.draw_labels | strips.draw_curves.draw_labels | Strip locator |
+| y-title-turn.draw_labels | right-scale.draw_curves.draw_labels | Title rotation |
+| title-distance.draw_layout | right-scale.draw_curves.draw_labels.draw_layout | Right title offset |
+| second-quantity.draw_labels | legend-place.draw_curves.draw_labels.draw_layout | Mass scale extent before placing the outside legend |
+| strips.draw_curves.draw_labels | legend-place.draw_curves.draw_labels.draw_layout | Final strip tick labels before measuring scale widths |
+| right-scale.draw_curves.draw_labels | legend-place.draw_curves.draw_labels.draw_layout | Right scale title and initial offset even without a later adjustment |
+| title-distance.draw_layout | legend-place.draw_curves.draw_labels.draw_layout | Additional axis title distances before measuring the outside edge |
+| right-scale.draw_curves.draw_labels.draw_layout | legend-place.draw_curves.draw_labels.draw_layout | Adjusted right spine position before placing the outside legend |
+| grid-lines.draw_final | grid-style.draw_final | Visible grid |
+| event-temperature.draw_curves | event-arrow.draw_curves | Temperature labels |
+| event-heat.draw_curves | event-arrow.draw_curves | Heat labels |
+| event-word.draw_curves | event-arrow.draw_curves | Event words |
+| event-letter.draw_curves | event-arrow.draw_curves | Event letters |
+| event-temperature.draw_curves | zoom-fragment.draw_curves | Temperature refit |
+| event-heat.draw_curves | zoom-fragment.draw_curves | Heat refit |
+| event-word.draw_curves | zoom-fragment.draw_curves | Word refit |
+| event-letter.draw_curves | zoom-fragment.draw_curves | Letter refit |
+| event-arrow.draw_final | event-temperature.draw_curves.draw_final | Exact arrow length before final fit |
+| event-arrow.draw_final | event-heat.draw_curves.draw_final | Exact arrow length before final fit |
+| event-arrow.draw_final | event-word.draw_curves.draw_final | Exact arrow length before final fit |
+| event-arrow.draw_final | event-letter.draw_curves.draw_final | Exact arrow length before final fit |
+| event-temperature.draw_curves.draw_final | zoom-fragment.draw_labels.draw_final | Final text boxes |
+| event-heat.draw_curves.draw_final | zoom-fragment.draw_labels.draw_final | Final text boxes |
+| event-word.draw_curves.draw_final | zoom-fragment.draw_labels.draw_final | Final text boxes |
+| event-letter.draw_curves.draw_final | zoom-fragment.draw_labels.draw_final | Final text boxes |
+| event-temperature.draw_curves.draw_final | cooling.draw_labels.draw_final | Final boxes before direction words |
+| event-heat.draw_curves.draw_final | cooling.draw_labels.draw_final | Final boxes before direction words |
+| event-word.draw_curves.draw_final | cooling.draw_labels.draw_final | Final boxes before direction words |
+| event-letter.draw_curves.draw_final | cooling.draw_labels.draw_final | Final boxes before direction words |
+| event-temperature.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
+| event-heat.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
+| event-word.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
+| event-letter.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
+| caption | page-text | Page dimensions including the caption |
+| caption | neighbour | Available pixels after the caption |
+| page-text | neighbour | Available pixels after page text |
+| neighbour | page-margins | Combined page dimensions before cropping |
+| footer | outer-border | Page content |
+| outer-border | page-margins | Framed page |
+| rotation | stretch | Transformed pixels |
+| dpi | two-color | Resampled pixels |
+| two-color | specks | Binary image |
+
+[Validation](transitions.py) checks these rows against literal registrations, including the shared
+`fit_labels` helper and the nested registration for zoom arrow clearance. New indirect registrations
+need corresponding source inspection and a test. The phase model compares one firing, one placement
+attempt and one parent with a branch. It cannot determine which conditional operations run or prove
+that parameters fit. [Runtime tests](tests/test_mutator_graph.py) check representative calls.
