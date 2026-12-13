@@ -62,6 +62,10 @@ Loading rejects values outside the item's limits, A > B, NaN, infinity, unknown 
 
 ## Stages and hooks
 
+See [mutator dependencies](DEPENDENCIES.md) for required operation order and the hook index.
+To explore [mutator paths](TRANSITIONS.md), run `python -X utf8 -m dscgen.transitions paths.html`
+from the repository root and open the new HTML file locally.
+
 A plot is made in six stages. In each, the core sets the stage's defaults, then the stage's mutators run, then the core carries the defaults out. Within a stage (or image step), mutators run by `order` if given, otherwise by item number. Ties are broken by item number.
 
 | Stage | Defaults | Carried out |
