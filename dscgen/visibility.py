@@ -1,7 +1,9 @@
 """Per-target training/test masks. Ground truth stays intact, including excluded targets."""
+from string import Formatter
+
 import numpy as np
 
-from .visibility_raster import stroke, uniform
+from .visibility_raster import printed, stroke, uniform
 
 POINTS = ("left", "right", "peak", "tg")
 TARGETS = POINTS + tuple(k + "_C" for k in POINTS) + ("dH", "event_y")
@@ -113,24 +115,83 @@ def _physical(mask, issue, annotation=False):
     return mask.copy()
 
 
-def _heat(scene, ev, masks, data, windows, issue):
+def _title_fields(spec, shown):
+    """Only real fields with their units count. A substance may contain numbers or escaped braces."""
+    title = spec.title
+    if not shown or title is None or title.override is not None:
+        return {}
+    if shown.replace("\n", " ") != title.text(spec.numbers).replace("\n", " "):
+        return {}
+    parts = list(Formatter().parse(title.template))
+    values = title.fields(spec.numbers)
+    units = {"masses": "mg", "rates": "K/min"}
+    return {name: values[name] for (_, name, fmt, conversion), (tail, *_) in zip(parts, parts[1:])
+            if name in units and not fmt and not conversion and tail in (" " + units[name], " " + units[name] + ", ")}
+
+
+def _drawn_form(scene, key):
+    run = scene.runs.get(key)
+    if run and run.applied:
+        forms = run.values.get("form", ())
+        if len(forms) == 1 and forms[0] in run.mutator.params["form"].options:
+            return forms[0]
+    return None
+
+
+def _label_matches(scene, line, artist, expected, per_curve=False):
+    if artist is None or artist.get_text().replace("\n", " ") != expected:
+        return False
+    owner = (line.index, None, 0) if per_curve or len(scene.curves) == 1 else (None, None, None)
+    if scene.texts.owner_detail(artist) != owner:
+        return False
+    if per_curve and artist.axes is not (line.parent or line).handle.axes:
+        return False
+    return artist in scene.texts.artists("other" if per_curve else "corner texts")
+
+
+def _heat_calibration(scene, line, shown):
+    if scene.units.y_unit not in ("mW", "W/g", "mW/mg"):
+        return "uncalibrated_heat_flow"
+    fields = _title_fields(scene.spec, shown)
+    style = scene.spec.numbers
+    needed = []
+    rates = getattr(scene.texts, "rate_labels", {})
+    label = rates.get(line.index, rates.get(None))
+    if "rates" not in fields and label is None:
+        return "unverified_scan_rate"
+    if len({c.rate_K_per_min for c in scene.curves}) > 1:
+        return "ambiguous_scan_rate"
+    rate = style.format(line.rate_K_per_min, "g")
+    if float(rate.replace(",", ".")) != line.rate_K_per_min:
+        return "unverified_scan_rate"
+    if fields.get("rates") != rate:
+        unit = _drawn_form(scene, "rate-text")
+        if unit is None or not _label_matches(scene, line, label, f"{rate} {unit}", per_curve=line.index in rates):
+            return "unverified_scan_rate"
+        needed.append((label, "unverified_scan_rate"))
+    if scene.units.per_mass:
+        label = getattr(scene.texts, "mass_label", None)
+        if "masses" not in fields and label is None:
+            return "unverified_mass"
+        if len({c.mass_mg for c in scene.curves}) > 1:
+            return "ambiguous_mass"
+        masses = style.list_separator.join(style.format(line.mass_mg) for _ in scene.curves)
+        if fields.get("masses") != masses:
+            form = _drawn_form(scene, "mass-text")
+            if form is None or not _label_matches(scene, line, label, form.format(m=masses)):
+                return "unverified_mass"
+            needed.append((label, "unverified_mass"))
+    return next((reason for artist, reason in needed if not printed(scene, artist)), "")
+
+
+def _heat(scene, line, ev, masks, data, windows, issue):
     if ev.truth["dH"] is None:
         return _mask("na", "not_applicable")
     area = _region(scene, data, *windows["dH"])
     if area["use"] and not all(masks[k]["use"] for k in ("left", "right", "peak")):
         area = _mask("review", "incomplete_peak")
-    if not issue:
-        title = data.calibration[2].casefold()
-        if scene.units.y_unit not in ("mW", "W/g", "mW/mg"):
-            issue = "uncalibrated_heat_flow"
-        elif "k/min" not in title:
-            issue = "unverified_scan_rate"
-        elif len({c.rate_K_per_min for c in scene.curves}) > 1:
-            issue = "ambiguous_scan_rate"
-        elif scene.units.per_mass and "mg" not in title:
-            issue = "unverified_mass"
-        elif scene.units.per_mass and len({c.mass_mg for c in scene.curves}) > 1:
-            issue = "ambiguous_mass"
+    if area["use"] and not issue:
+        issue = _heat_calibration(scene, line, data.calibration[2])
     return _physical(area, issue, "event-heat" in ev.info or "result-block" in ev.info or
                      ("name-results" in scene.runs and scene.runs["name-results"].applied))
 
@@ -161,7 +222,7 @@ def event_masks(scene, line, ev, reference):
     top = masks["tg" if ev.is_step else "peak"]
     masks["event_y"] = _physical(top, y)
     masks["dH"] = (_mask("hidden", "uniform_image") if blank and ev.truth["dH"] is not None else
-                   _heat(scene, ev, masks, data, windows, x or y))
+                   _heat(scene, line, ev, masks, data, windows, x or y))
     return masks
 
 

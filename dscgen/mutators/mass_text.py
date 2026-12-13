@@ -64,6 +64,7 @@ def apply(scene, m):
         corner = free_corner(scene, m.rng)
         owner = scene.curves[0] if len(scene.curves) == 1 else None  # several masses: the plot's, no one curve's
         artist = text_in_corner(scene, text, corner, curve=owner)
+        scene.texts.mass_label = artist
         wrap_masses(scene, artist, corner)
 
         def check(scene, fig, axes):

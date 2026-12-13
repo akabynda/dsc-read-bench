@@ -60,12 +60,14 @@ def apply(scene, m):
 
     def place(scene, fig, axes):
         style = scene.spec.numbers
+        scene.texts.rate_labels = {}
         if where == "once in a corner":
             rates = [c.rate_K_per_min for c in scene.curves]
             shown = rates if len(set(rates)) > 1 else rates[:1]
             text = f"{style.list_separator.join(style.format(r, 'g') for r in shown)} {unit}"
             corner = free_corner(scene, m.rng)
-            text_in_corner(scene, text, corner, curve=scene.curves[0] if len(scene.curves) == 1 else None)
+            owner = scene.curves[0] if len(scene.curves) == 1 else None
+            scene.texts.rate_labels[None] = text_in_corner(scene, text, corner, curve=owner)
             m.record("corner", corner)
             m.record("text", text)
             return
@@ -75,6 +77,7 @@ def apply(scene, m):
             text = f"{style.format(c.rate_K_per_min, 'g')} {unit}"
             in_strip = c.axes_name.startswith("strip ")
             label = text_at_curve(scene, c, text, "start", gap_pt=GAP_PT, group="other", separate=not in_strip)
+            scene.texts.rate_labels[c.index] = label
             if in_strip:
                 strips.append((label, c.axes_name))
             m.record("text", text, into=c)

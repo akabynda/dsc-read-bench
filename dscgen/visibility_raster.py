@@ -215,7 +215,52 @@ def _calibration(scene, line, matrix, image):
         ylabel = scene.curves[right.values["curves"][0][0]].handle.axes.yaxis.label
     x = _scale(main.xaxis, scene.units.x_unit, present, main.xaxis.label)
     y = _scale(ax.yaxis, scene.units.y_unit, present, ylabel)
-    return x, y, main.title.get_text() if present(main.title) else ""
+    return x, y, main.title.get_text() if main.title.get_alpha() != 0 and present(main.title) else ""
+
+
+def _printed(scene, artist):
+    """Require the letters themselves to contribute after scanning, even over a line or a backing."""
+    root, fig = scene.panels[0], artist.figure
+    if fig is None or artist.axes is None or not artist.axes.get_visible() or artist not in artist.axes.texts:
+        return False
+    image = _rgb(root.output)
+    original = image if root.png == root.output else _rgb(root.png)
+    if image is None or original is None:
+        return False
+    matrix = _affine(scene)
+    renderer = RendererAgg(1, 1, root.spec.dpi)
+    dpi = fig.dpi
+    try:
+        with mpl.rc_context(root.spec.rc):
+            fig.set_dpi(root.spec.dpi)
+            if not _text_present(artist, root, matrix, image, renderer, original):
+                return False
+            alpha = artist.get_alpha()
+            try:
+                artist.set_alpha(0)  # keep the annotation's backing in both renders
+                blank = _render(root, artist, hide=False)
+            finally:
+                artist.set_alpha(alpha)
+            replay = _replay(root, blank)
+            other = _rgb(replay) if replay is not None else None
+            if other is None or other.size != image.size:
+                return False
+            diff = ImageChops.difference(image, other)
+            return _text_present(artist, root, matrix, diff, renderer, original)
+    finally:
+        fig.set_dpi(dpi)
+
+
+def printed(scene, artist):
+    """One comparison per additional calibration label, shared across events and branches."""
+    if not hasattr(scene, "_visibility_printed"):
+        scene._visibility_printed = {}
+    if artist not in scene._visibility_printed:
+        try:
+            scene._visibility_printed[artist] = _printed(scene, artist)
+        except (PlotFailed, np.linalg.LinAlgError):
+            scene._visibility_printed[artist] = False
+    return scene._visibility_printed[artist]
 
 
 @dataclass
