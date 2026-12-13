@@ -82,11 +82,15 @@ A row applies only when both operations act on the same resource. It never requi
   for parent and return events, then converts the cuts at layout completion. With strips, 035 leaves
   assignment to 062, which records the selected strip axes. Item 035 applies its limits to those axes.
 - [Drawing](draw.py) fires axes, curves, labels, layout and final hooks. Each late axis has a local
-  `axes_ready` firing. The first of 079–082 to place text registers one [final fit](event_texts.py)
-  during `draw_curves`. Item 083 has already registered its exact-length callback. Item 101 refits at
-  the new scale during `draw_curves` and can schedule arrow clearance from `draw_labels`.
-  Items 027 and 028 schedule [direction word fitting](direction_layout.py) during `draw_labels`,
-  so both use the final event text boxes.
+  `axes_ready` firing. Items 079–082 select events during setup. Item 110 uses their anchors across
+  panels to bound the shared text size at `draw_axes`. During `draw_curves`, the first of 079–082
+  to place text registers a [final fit](event_layout.py) and 101 checks both sides of the fragment.
+  Item 067 supplies a preview of names above curves before placing them at `draw_labels`.
+  At `draw_final`, 083 sets exact arrow lengths and 087 keeps scan rates inside their strips.
+  Items 098 and 099 check [inset positions](zooms.py) against those labels and the fragment before
+  the final event fit. Items 027, 028 and 084 schedule [direction word fitting](direction_layout.py)
+  during `draw_labels`, so all three use the final event boxes. Item 101 then checks the optional
+  arrow and the ink of labels drawn before its opaque background at both resolutions.
 - Image steps transform the figure and all panels' points. JPEG encoding follows the image calls.
 
 ## Checked operations
@@ -183,6 +187,7 @@ A row applies only when both operations act on the same resource. It never requi
 | tick-step.axes_ready | tick-start.axes_ready | Late major locator |
 | tick-start.draw_labels | strips.draw_curves.draw_labels | Strip locator |
 | y-title-turn.draw_labels | right-scale.draw_curves.draw_labels | Title rotation |
+| title-distance.draw_layout | title-distance.draw_final | Check final tick clearance within the allowed distances on each axis |
 | title-distance.draw_layout | right-scale.draw_curves.draw_labels.draw_layout | Right title offset |
 | second-quantity.draw_labels | legend-place.draw_curves.draw_labels.draw_layout | Mass scale extent before placing the outside legend |
 | strips.draw_curves.draw_labels | legend-place.draw_curves.draw_labels.draw_layout | Final strip tick labels before measuring scale widths |
@@ -190,14 +195,58 @@ A row applies only when both operations act on the same resource. It never requi
 | title-distance.draw_layout | legend-place.draw_curves.draw_labels.draw_layout | Additional axis title distances before measuring the outside edge |
 | right-scale.draw_curves.draw_labels.draw_layout | legend-place.draw_curves.draw_labels.draw_layout | Adjusted right spine position before placing the outside legend |
 | grid-lines.draw_final | grid-style.draw_final | Visible grid |
+| right-scale | font-size.draw_axes | Selected curves and right scale proportions for strip room |
+| strips | font-size.draw_axes | Shared or separate strip scales |
+| font-family | font-size.draw_axes | Glyph metrics at the selected events |
+| event-temperature | font-size.draw_axes | Selected temperature anchors |
+| event-heat | font-size.draw_axes | Selected heat anchors |
+| event-word | font-size.draw_axes | Selected word anchors |
+| event-letter | font-size.draw_axes | Selected letter anchors |
+| font-size.draw_axes | event-temperature.draw_curves | Font size for temperature labels |
+| font-size.draw_axes | event-heat.draw_curves | Font size for heat labels |
+| font-size.draw_axes | event-word.draw_curves | Font size for event words |
+| font-size.draw_axes | event-letter.draw_curves | Font size for event letters |
 | event-temperature.draw_curves | event-arrow.draw_curves | Temperature labels |
 | event-heat.draw_curves | event-arrow.draw_curves | Heat labels |
 | event-word.draw_curves | event-arrow.draw_curves | Event words |
 | event-letter.draw_curves | event-arrow.draw_curves | Event letters |
+| right-scale.draw_curves | zoom-fragment.draw_curves | Fixed right scale before checking fragment height |
+| strips.draw_curves | zoom-fragment.draw_curves | Actual strip limits before checking fragment height |
+| event-arrow.draw_curves | zoom-fragment.draw_curves | Arrow offsets before checking both sides |
+| name-place | zoom-fragment.draw_curves | Preview of names above curves at each candidate scale |
+| name-place.draw_curves | zoom-fragment.draw_curves | End labels and callouts before checking both sides |
+| legend-place.draw_curves | zoom-fragment.draw_curves | Inside legend before checking both sides |
 | event-temperature.draw_curves | zoom-fragment.draw_curves | Temperature refit |
 | event-heat.draw_curves | zoom-fragment.draw_curves | Heat refit |
 | event-word.draw_curves | zoom-fragment.draw_curves | Word refit |
 | event-letter.draw_curves | zoom-fragment.draw_curves | Letter refit |
+| strips.draw_curves | rate-text.draw_final | Actual strip limits before placing each rate by the start |
+| rate-text.draw_final | inset.draw_final | Keep the rate on its strip before placing an inset |
+| rate-text.draw_final | inset-other.draw_final | Keep the rate on its strip before placing an inset |
+| zoom-fragment.draw_labels | inset.draw_final | Fragment footprint |
+| zoom-fragment.draw_labels | inset-other.draw_final | Fragment footprint |
+| event-temperature.draw_curves | inset.draw_final | Temperature labels and allowed rotations |
+| event-temperature.draw_curves | inset-other.draw_final | Temperature labels and allowed rotations |
+| event-heat.draw_curves | inset.draw_final | Heat labels and allowed rotations |
+| event-heat.draw_curves | inset-other.draw_final | Heat labels and allowed rotations |
+| event-word.draw_curves | inset.draw_final | Event words and allowed spellings and rotations |
+| event-word.draw_curves | inset-other.draw_final | Event words and allowed spellings and rotations |
+| event-letter.draw_curves | inset.draw_final | Event letters |
+| event-letter.draw_curves | inset-other.draw_final | Event letters |
+| event-arrow.draw_final | inset.draw_final | Exact arrow offsets for the label fit |
+| event-arrow.draw_final | inset-other.draw_final | Exact arrow offsets for the label fit |
+| italic | inset.draw_final | Symbol style for alternate event spellings |
+| italic | inset-other.draw_final | Symbol style for alternate event spellings |
+| italic.draw_labels | event-word.draw_curves.draw_final | Initial style of event symbols |
+| inset.draw_final | inset-other.draw_final | First inset and its labels |
+| inset.draw_final | event-temperature.draw_curves.draw_final | Inset footprint |
+| inset.draw_final | event-heat.draw_curves.draw_final | Inset footprint |
+| inset.draw_final | event-word.draw_curves.draw_final | Inset footprint |
+| inset.draw_final | event-letter.draw_curves.draw_final | Inset footprint |
+| inset-other.draw_final | event-temperature.draw_curves.draw_final | Other inset footprint |
+| inset-other.draw_final | event-heat.draw_curves.draw_final | Other inset footprint |
+| inset-other.draw_final | event-word.draw_curves.draw_final | Other inset footprint |
+| inset-other.draw_final | event-letter.draw_curves.draw_final | Other inset footprint |
 | event-arrow.draw_final | event-temperature.draw_curves.draw_final | Exact arrow length before final fit |
 | event-arrow.draw_final | event-heat.draw_curves.draw_final | Exact arrow length before final fit |
 | event-arrow.draw_final | event-word.draw_curves.draw_final | Exact arrow length before final fit |
@@ -214,6 +263,37 @@ A row applies only when both operations act on the same resource. It never requi
 | event-heat.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
 | event-word.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
 | event-letter.draw_curves.draw_final | return-loop.layout_done.draw_labels.draw_final | Final boxes before loop words |
+| event-temperature.draw_curves.draw_final | direction-arrow.draw_labels.draw_final | Final boxes before direction words |
+| event-heat.draw_curves.draw_final | direction-arrow.draw_labels.draw_final | Final boxes before direction words |
+| event-word.draw_curves.draw_final | direction-arrow.draw_labels.draw_final | Final boxes before direction words |
+| event-letter.draw_curves.draw_final | direction-arrow.draw_labels.draw_final | Final boxes before direction words |
+| legend-place.draw_final | cooling.draw_labels.draw_final | Explicit inside legend position before direction words |
+| legend-place.draw_layout | cooling.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_curves.draw_labels.draw_layout | cooling.draw_labels.draw_final | Legend beyond the scales before direction words |
+| inset.draw_final | cooling.draw_labels.draw_final | Inset, ticks and labels before direction words |
+| inset-other.draw_final | cooling.draw_labels.draw_final | Other inset and labels before direction words |
+| zoom-fragment.draw_labels | cooling.draw_labels.draw_final | Fragment footprint and arrow before direction words |
+| event-arrow.draw_final | cooling.draw_labels.draw_final | Final arrow shafts before direction words |
+| legend-place.draw_final | return-loop.layout_done.draw_labels.draw_final | Explicit inside legend position before direction words |
+| legend-place.draw_layout | return-loop.layout_done.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_curves.draw_labels.draw_layout | return-loop.layout_done.draw_labels.draw_final | Legend beyond the scales before direction words |
+| inset.draw_final | return-loop.layout_done.draw_labels.draw_final | Inset, ticks and labels before direction words |
+| inset-other.draw_final | return-loop.layout_done.draw_labels.draw_final | Other inset and labels before direction words |
+| zoom-fragment.draw_labels | return-loop.layout_done.draw_labels.draw_final | Fragment footprint and arrow before direction words |
+| event-arrow.draw_final | return-loop.layout_done.draw_labels.draw_final | Final arrow shafts before direction words |
+| legend-place.draw_final | direction-arrow.draw_labels.draw_final | Explicit inside legend position before direction words |
+| legend-place.draw_layout | direction-arrow.draw_labels.draw_final | Legend below the panel before direction words |
+| legend-place.draw_curves.draw_labels.draw_layout | direction-arrow.draw_labels.draw_final | Legend beyond the scales before direction words |
+| inset.draw_final | direction-arrow.draw_labels.draw_final | Inset, ticks and labels before direction words |
+| inset-other.draw_final | direction-arrow.draw_labels.draw_final | Other inset and labels before direction words |
+| zoom-fragment.draw_labels | direction-arrow.draw_labels.draw_final | Fragment footprint and arrow before direction words |
+| event-arrow.draw_final | direction-arrow.draw_labels.draw_final | Final arrow shafts before direction words |
+| name-place.draw_final | zoom-fragment.draw_labels.draw_final | Final curve names before checking covered ink |
+| legend-place.draw_final | zoom-fragment.draw_labels.draw_final | Inside legend before checking covered ink |
+| rate-text.draw_final | zoom-fragment.draw_labels.draw_final | Final strip rates before checking covered ink |
+| cooling.draw_labels.draw_final | zoom-fragment.draw_labels.draw_final | Final direction words before checking covered ink |
+| return-loop.layout_done.draw_labels.draw_final | zoom-fragment.draw_labels.draw_final | Final loop words before checking covered ink |
+| direction-arrow.draw_labels.draw_final | zoom-fragment.draw_labels.draw_final | Explicit direction words before checking covered ink |
 | caption | page-text | Page dimensions including the caption |
 | caption | neighbour | Available pixels after the caption |
 | page-text | neighbour | Available pixels after page text |
@@ -225,7 +305,7 @@ A row applies only when both operations act on the same resource. It never requi
 | two-color | specks | Binary image |
 
 [Validation](transitions.py) checks these rows against literal registrations, including the shared
-`fit_labels` helper and the nested registration for zoom arrow clearance. New indirect registrations
+`fit_labels` helper and the nested registration for fragment clearance. New indirect registrations
 need corresponding source inspection and a test. The phase model compares one firing, one placement
 attempt and one parent with a branch. It cannot determine which conditional operations run or prove
 that parameters fit. [Runtime tests](tests/test_mutator_graph.py) check representative calls.
