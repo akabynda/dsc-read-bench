@@ -37,6 +37,76 @@ def pixels(fig, label):
     return np.asarray(renderer.buffer_rgba())[::-1, :, 3].copy()
 
 
+def event_letter(scene, ax, point=(0.5, 0.5), index=0):
+    from dscgen.event_texts import plan_labels
+
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    line, = ax.plot([0, 1], [point[1]] * 2)
+    plan_labels(scene, [(line, index)])
+    label = ax.annotate("H", point, xytext=(0, 4), textcoords="offset points", ha="center", va="bottom")
+    return scene.texts.add("event texts", label, 0, index)
+
+
+@pytest.mark.parametrize("marker", [False, True])
+def test_event_ink_moves_off_a_stroke_or_marker(drawing, marker):
+    scene, fig, ax = drawing
+    if marker:  # an event's own strip is a child axes, not an inset covering the label
+        ax = scene.axes["strip 0"] = ax.inset_axes((0, 0, 1, 1))
+        scene.axes_meta["strip 0"] = {"panel": 0, "rows": True}
+        ax.set_axis_off()
+    label = event_letter(scene, ax)
+    stroke, = (ax.plot([0.5], [0.56], marker="s", ms=4, ls="none") if marker
+               else ax.plot([0, 1], [0.56, 0.56], lw=2))
+    fig.set_dpi(150)
+    assert np.any((pixels(fig, label) >= 128) & (pixels(fig, stroke) >= 128))
+    fig.set_dpi(100)
+    audit(scene, fig)
+    assert label.xy == (0.5, 0.5) and scene.texts.owner_detail(label) == (0, 0, 0)
+    assert label.xyann[0] == 0 and 4 < label.xyann[1] <= 4 + label.get_fontsize()
+    fig.set_dpi(150)
+    assert not np.any((pixels(fig, label) > 0) & (pixels(fig, stroke) > 0))
+
+
+@pytest.mark.parametrize("block", ["stroke", "anchor", "frame", "backing", "inset", "word", "leader"])
+def test_no_clear_nearby_position_preserves_event_offset(drawing, block):
+    scene, fig, ax = drawing
+    y = 0.885 if block == "frame" else 0.5
+    label = event_letter(scene, ax, (0.5, y))
+    ax.axhline(y + 0.06, lw=2)
+    if block == "stroke":
+        ax.axvline(0.5, lw=10)
+    elif block == "anchor":
+        event_letter(scene, ax, (0.5, y + 0.16), 1)
+    elif block == "backing":
+        label.set_bbox({"boxstyle": "square,pad=0", "facecolor": "white"})
+    elif block == "inset":
+        ax.inset_axes((0.45, 0.64, 0.1, 0.2)).set_axis_off()
+    elif block == "word":
+        ax.annotate("heating", label.xy, xytext=(5, 17), textcoords="offset points", va="bottom")
+    elif block == "leader":
+        ax.plot([0.511, 0.6], [0.58, 0.58], lw=0.6, transform=fig.transFigure)
+    audit(scene, fig)
+    assert label.xyann == (0, 4)
+
+
+def test_failed_second_check_restores_event_position(drawing, monkeypatch):
+    scene, fig, ax = drawing
+    label = event_letter(scene, ax)
+    ax.axhline(0.56, lw=2)
+    original, rejected = readability._check, []
+
+    def reject(scenes, fig, moved):
+        if label.xyann[1] > 4 and fig.dpi == 150:
+            rejected.append(label.xyann)
+            raise PlotFailed("output conflict")
+        return original(scenes, fig, moved)
+
+    monkeypatch.setattr(readability, "_check", reject)
+    audit(scene, fig)
+    assert rejected and fig.dpi == 100
+    assert label.xyann == (0, 4) and label not in scene.texts._event_shifts
+
+
 def test_hidden_artists_and_duplicate_registration(drawing):
     scene, fig, ax = drawing
     t = ax.text(0.5, 0.5, "Tg")
