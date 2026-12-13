@@ -156,6 +156,17 @@ def test_page_contains_one_complete_chain_and_operation_table():
     assert ["panels", "panel-letter"] in [row[:2] for row in data["settings"]]
     assert {row[0] for row in data["settings"] if row[1] == "record-step"} >= {
         "event-number", "step-width.event_drawn", "event-gap.place", "recording.plan"}
-    assert ["recording.plan", "return-loop.events_placed"] in [row[:2] for row in data["rules"]]
+    timing = {(before, after) for before, after, _ in data["rules"]}
+    assert ("recording.plan", "return-loop.events_placed") in timing
+    for label in ("event-temperature", "event-heat", "event-word", "event-letter"):
+        fit = f"{label}.draw_curves.draw_final"
+        for before in ("legend-place.draw_final", "legend-place.draw_layout", "legend-place.draw_axes",
+                       "legend-place.draw_curves.draw_labels.draw_layout", "name-place.layout_done",
+                       "names-heading.draw_curves", "direction-arrow.draw_curves"):
+            assert (before, fit) in timing
+        assert (fit, "direction-arrow.draw_labels.draw_final") in timing
+    for words in ("cooling.draw_labels.draw_final", "return-loop.layout_done.draw_labels.draw_final",
+                  "direction-arrow.draw_labels.draw_final"):
+        assert ("legend-place.draw_axes", words) in timing
     assert all("edges" not in entry for entry in items)
     assert "Skip all" in html and "Included only" in html
