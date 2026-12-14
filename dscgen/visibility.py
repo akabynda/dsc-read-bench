@@ -28,6 +28,50 @@ def _missing_at(gaps, t):
     return any(a < t < b or a == t == b for a, b in gaps)
 
 
+def _connected_edges(scene, data, low, high, center, selected, columns, seen):
+    """Prove that a continuous stroke crosses a partially sampled edge column."""
+    from scipy.ndimage import label
+
+    if not getattr(data, "centers", None) or center not in data.centers:
+        return False
+    if columns[-1] - columns[0] + 1 != len(columns):
+        return False
+    missing = np.setdiff1d(columns, seen, assume_unique=True)
+    if np.isin(missing, columns[1:-1]).any():
+        return False
+
+    # Only the final pixel centre may fall outside the window. Every source
+    # sample in the crossing must belong to this window on this branch.
+    use = data.hit & (selected | np.isin(data.columns, missing))
+    use &= (low <= data.source_t[0]) & (data.source_t[1] <= high)
+    for a, b in data.missing:
+        if b <= low:
+            use &= data.t > b
+        if a >= high:
+            use &= data.t < a
+    if not use.any():
+        return False
+
+    # A single side-connected component must supply every column and both
+    # sides of the centre within the original, unexpanded temperature window.
+    y, x = np.divmod(data.path[use], scene.image.size[0])
+    y, x = y - y.min(), x - x.min()
+    mask = np.zeros((y.max() + 1, x.max() + 1), bool)
+    mask[y, x] = True
+    groups = label(mask)[0][y, x]
+    inside, t, cols = selected[use], data.t[use], data.columns[use]
+    left = inside & (t < center) & (data.source_t[0, use] < center)
+    right = inside & (t > center) & (data.source_t[1, use] > center)
+    # Thick flanks can touch below an erased summit. Require ink at the
+    # measured noisy centre on that very component, before and after projection.
+    middle = inside & np.isin(np.flatnonzero(use), data.centers[center])
+    for g in np.unique(groups[middle]):
+        same = groups == g
+        if (same & left).any() and (same & right).any() and len(np.unique(cols[same])) == len(columns):
+            return True
+    return False
+
+
 def _region(scene, data, low, high, *, contact=None, center=None):
     """Require evidence along the stroke, not any ink at the noiseless target coordinate."""
     if data is None:
@@ -65,7 +109,8 @@ def _region(scene, data, low, high, *, contact=None, center=None):
         if not (support.min() < center < support.max()):
             return _mask("review", "one_sided_stroke")
     if len(seen) < len(columns):
-        return _mask("review", "partial_stroke")
+        if center is None or not _connected_edges(scene, data, low, high, center, selected, columns, seen):
+            return _mask("review", "partial_stroke")
     return _mask("visible", "stroke_present")
 
 

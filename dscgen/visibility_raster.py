@@ -76,17 +76,68 @@ def _affine(scene):
     return np.linalg.solve(np.column_stack((source, np.ones(3))), dest)
 
 
-def _path(root, handle, matrix):
+def _samples(image, y, x):
+    """Read RGB at sparse positions without a full-page array in a many-panel figure."""
+    left, top = x.min(), y.min()
+    tile = image.crop((left, top, x.max() + 1, y.max() + 1))
+    return np.asarray(tile)[y - top, x - left, :3]
+
+
+def _centers(root, line, x, y, index):
+    """Projected cells reached by the pen at the actual noisy peak or step temperature."""
+    radius = line.handle.get_linewidth() * root.spec.dpi / 144
+    centers = {}
+    for event in line.drawn_events:
+        t = event.truth["tg_C" if event.is_step else "peak_C"]
+        if t is None or not line.T[0] <= t <= line.T[-1]:
+            continue
+        point = np.interp(t, line.T, line.x), np.interp(t, line.T, line.y)
+        cx, cy = line.handle.axes.transData.transform(point)
+        cy = root.geometry["size"][1] - cy
+        # Distance to each source pixel square, not just its centre.
+        dx = np.maximum(0, np.abs(x + .5 - cx) - .5)
+        dy = np.maximum(0, np.abs(y + .5 - cy) - .5)
+        centers[t] = np.unique(index[dx * dx + dy * dy < radius * radius])
+    return centers
+
+
+def _path(scene, line, matrix, original, hidden):
     """The actual noisy, broken or dashed stroke, clipped by its axes, projected to the final pixel grid."""
+    root, handle = scene.panels[0], line.handle
     w, h = root.geometry["size"]
     renderer = RendererAgg(w, h, root.spec.dpi)
     handle.draw(renderer)
     y, x = np.nonzero(np.asarray(renderer.buffer_rgba())[..., 3])
+    del renderer
     p = np.column_stack((x + .5, y + .5, np.ones(len(x)))) @ matrix
     W, H = root.image.size
-    x, y = np.floor(p).astype(int).T
-    inside = (x >= 0) & (x < W) & (y >= 0) & (y < H)
-    return np.unique(y[inside] * W + x[inside])
+    u, v = np.floor(p).astype(int).T
+    inside = (u >= 0) & (u < W) & (v >= 0) & (v < H)
+    pixels = v[inside] * W + u[inside]
+    if hidden is None or original is None or not len(pixels):
+        return np.unique(pixels), None, None
+
+    # Keep the source interval behind each projected pixel. A resampled pixel can
+    # straddle a window edge, or combine several distinct source temperatures.
+    other = _rgb(hidden)
+    if other is None:
+        return np.unique(pixels), None, None
+    y, x = y[inside], x[inside]
+    kept = (_samples(original, y, x) != _samples(other, y, x)).any(axis=1)
+    box = getattr(root.image, "_source_box", None)
+    if box is not None:
+        left, top, right, bottom = box
+        kept &= (left <= x) & (x < right) & (top <= y) & (y < bottom)
+    ax = handle.axes
+    lo, hi = ax.get_xlim()
+    t = lo - scene.units.x(0.) + (hi - lo) * (x + .5 - ax.bbox.x0) / ax.bbox.width
+    path, index = np.unique(pixels, return_inverse=True)
+    bounds = np.full((2, len(path)), np.inf)
+    bounds[1] = -np.inf
+    np.minimum.at(bounds[0], index, t)
+    np.maximum.at(bounds[1], index, t)
+    bounds[:, index[~kept]] = np.nan
+    return path, bounds, _centers(root, line, x[kept], y[kept], index[kept])
 
 
 def _sampling_scale(root):
@@ -534,10 +585,11 @@ def _cropped_box(artist, root, renderer):
     return x0 < left or height - y1 < top or x1 > right or height - y0 > bottom
 
 
-def _calibration(scene, line, matrix, image):
+def _calibration(scene, line, matrix, image, original=None):
     root, ax = scene.panels[0], line.handle.axes
     renderer = RendererAgg(1, 1, root.spec.dpi)
-    original = image if root.png == root.output else _rgb(root.png)
+    if original is None:
+        original = image if root.png == root.output else _rgb(root.png)
     if original is None:
         return "uncertain_digits", "uncertain_digits", "", ()
     checked = {}
@@ -659,6 +711,9 @@ class Stroke:
     calibration: tuple
     pixels_per_C: float
     missing: list                # intervals omitted from the stroke, not part of the expected pixel set
+    path: np.ndarray | None = None      # flattened final pixel indices, aligned with t
+    source_t: np.ndarray | None = None  # retained source temperature bounds per pixel
+    centers: dict | None = None         # noisy centre temperature -> positions in path
 
 
 def _measure(scene, line):
@@ -670,9 +725,14 @@ def _measure(scene, line):
         root._visibility_repeated = png == root.png and _replay(root, png) == root.output
     if not root._visibility_repeated:
         return None
-    hidden = _replay(root, _render(root, handle, hide=True))
+    blank = _render(root, handle, hide=True)
+    resampled = any(r.applied and r.mutator.image_step in ("geometry", "resolution") for r in root.runs.values())
+    jpeg = resampled and root.image.format == "jpeg"
+    hidden = _replay(root, blank, pixels=True) if jpeg else _replay(root, blank)
     if hidden is None:
         return None
+    if jpeg:
+        before, hidden = hidden
     actual, other = _rgb(root.output), _rgb(hidden)
     if actual is None or other is None or actual.size != other.size:
         return None
@@ -685,14 +745,21 @@ def _measure(scene, line):
         with mpl.rc_context(root.spec.rc):
             # Label positions mix axes fractions and display pixels from the last save.
             fig.set_dpi(root.spec.dpi)
-            path = _path(root, handle, matrix)
+            original = actual if root.png == root.output else _rgb(root.png)
+            path, source_t, centers = _path(scene, line, matrix, original, blank if resampled else None)
+            if jpeg and source_t is not None:
+                # Require the same pixel to change before compression. Specks cancel.
+                y, x = np.divmod(path, root.image.size[0])
+                unchanged = (_samples(root.image.img, y, x) == _samples(before, y, x)).all(axis=1)
+                source_t[:, unchanged] = np.nan
             missing = _missing(root, line, matrix)
-            calibration = _calibration(scene, line, matrix, actual)
+            calibration = _calibration(scene, line, matrix, actual, original)
     finally:
         fig.set_dpi(dpi)
     t, columns, pixels_per_C = _temperatures(scene, line, path)
     changed_t, _, _ = _temperatures(scene, line, changed)
-    return Stroke(t, columns, np.isin(path, changed), changed_t, calibration, pixels_per_C, missing)
+    return Stroke(t, columns, np.isin(path, changed), changed_t, calibration, pixels_per_C, missing,
+                  path if source_t is not None else None, source_t, centers)
 
 
 def stroke(scene, line):
