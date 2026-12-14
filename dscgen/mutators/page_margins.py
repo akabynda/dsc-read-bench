@@ -1,7 +1,7 @@
 """Item 118, page-margins: each side of the picture gets a white margin, or loses a strip. Image stage, step `margins`.
 Four numbers a are drawn, one per side, in shares of the picture's width (left, right) or height (top, bottom); a ≥ 0
 adds a white margin of that width, a < 0 cuts a strip |a| wide with whatever lay in it. Rows keep their truths.
-The masks account for cropped points. The `inside_image` flags refer to the final canvas, which can grow on rotation."""
+The `inside_image` flags refer to the final canvas, which can grow on rotation."""
 from ..feasible import bounded
 from ..mutator import Mutator
 from ..params import FloatRange
@@ -24,15 +24,6 @@ def apply(scene, m):
     left, right = margins(scene, m, w, "left", "right")
     top, bottom = margins(scene, m, h, "top", "bottom")
     scene.image.pad(left, top, right, bottom)
-    points = getattr(scene, "points", None)
-    if min(left, top, right, bottom) < 0 and points and ("box_tl",) in points["names"]:
-        # Earlier page steps only translate the PNG. Keep its half-open crop (left, top, right, bottom)
-        # in the source pixel grid, y down, before a rotation can expand the canvas.
-        i = points["names"].index(("box_tl",))
-        x, y = map(round, scene.image.xy[i] - points["xy"][i])
-        w, h = scene.image.size
-        width, height = scene.geometry["size"]
-        scene.image._source_box = max(0, -x), max(0, -y), min(width, w - x), min(height, h - y)
 
 
 MUTATOR = Mutator(

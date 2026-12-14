@@ -101,7 +101,7 @@ def plot_points(units, line, ev, *, recording):
 
 
 def screen_order(start, end):
-    """Order continuous final pixels before applying masks. One clipped side can still identify the other."""
+    """Assign left and right when the final x coordinates lie in distinct pixel columns."""
     for xy in (start, end):
         if xy is None or any(v is None or not math.isfinite(v) for v in xy):
             return "missing", {}

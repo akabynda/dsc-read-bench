@@ -4,15 +4,13 @@ import json
 
 import numpy as np
 
-from . import visibility
 from .boundaries import POINTS, ROLES, SIDES, event_reference
 
 # cnn_reader/gen_events.COLUMNS (which holds gen_data.COLUMNS) with the curve's direction of recording, then the event
 # points and axes corners in pixels of the final image, each with its two flags, the image size, and the units drawn.
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
 FLAGS = ("inside_box", "inside_image")
-MASK_COLUMNS = ["image_route"] + [f"{name}_{part}" for name in visibility.TARGETS
-                                   for part in ("state", "reason", "use")]
+BOUNDARY_FIELDS = ("x", "y", *FLAGS, "covered", "in_break")
 CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events", "layout", "colors", "legend",
                  "color", "label", "noise", "baseline", "event", "direction", "convention", "units", "style",
                  "mass_mg", "onset_C", "peak_C", "dH", "tg_C", "event_y", "T_start_C",
@@ -24,9 +22,8 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                 + [f"{name}_covered" for name in POINTS]
                 + ["event_index", "event_direction", "event_sign", "start_C", "end_C", "boundary_order"]
                 + [f"{name}_in_recording" for name in POINTS + ROLES]
-                + [f"{side}_{part}" for side in SIDES
-                   for part in ("recording_role", "C", "x", "y", *FLAGS, "covered", "in_break")]
-                + MASK_COLUMNS)
+                + [f"{role}_{part}" for role in ROLES for part in BOUNDARY_FIELDS]
+                + [f"{side}_{part}" for side in SIDES for part in ("recording_role", "C", *BOUNDARY_FIELDS)])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -91,10 +88,10 @@ def _panel(scene, axis):
 
 
 def _labels(scene):
-    """After encoding, evaluate each drawn event once for both exports. Keep the plot decision on the figure."""
+    """After encoding, evaluate each event's geometry once for both the table and the plot record."""
     figure = scene.panels[0]
     if figure._labels is None:
-        panels, masks = [], []
+        panels = []
         for panel in figure.panels:
             pts, covered = final_points(panel), covered_points(panel)
             events = {}
@@ -102,13 +99,9 @@ def _labels(scene):
                 for line in curve.lines:
                     for j, ev in enumerate(line.drawn_events):
                         ref = event_reference(panel, line, ev, j, pts, covered)
-                        mask = visibility.event_masks(panel, line, ev, ref)
-                        events[ev] = dict(event_number=j, reference=ref, masks=mask)
-                        if panel.axes_meta[line.axes_name]["rows"]:
-                            masks.append(mask)
+                        events[ev] = dict(event_number=j, reference=ref)
             panels.append(dict(pts=pts, covered=covered, events=events))
-        route = visibility.image_route(figure, masks)
-        figure._labels = [dict(panel, image_route=route) for panel in panels]
+        figure._labels = panels
     return figure._labels[scene.panel]
 
 
@@ -157,7 +150,7 @@ def _scene_rows(scene, path, cols, figure_extra):
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
                 convention=k["convention"], units=k["units"], style=k["style"],
                 W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
-                y_unit=scene.units.y_unit, image_route=labels["image_route"], **scene.extra, **figure_extra)
+                y_unit=scene.units.y_unit, **scene.extra, **figure_extra)
     out = []
     for c in scene.curves:
         for line in c.lines:  # the curve, then its branches
@@ -173,6 +166,14 @@ def noise_sigma(line):
     event: 0.005, 0.02 or 0.05 for the base knob levels. Rounded to 12 significant digits: the sd is the share times
     the height, and dividing back loses the last bit (0.05000000000000001)."""
     return float(f"{line.noise_sd / (line.parent or line).highest.height:.12g}")
+
+
+def _boundary_fields(row, name, point):
+    row[f"{name}_C"] = point["temperature_C"]
+    row[f"{name}_x"], row[f"{name}_y"] = point["xy_px"] or (None, None)
+    for flag in FLAGS + ("in_break",):
+        row[f"{name}_{flag}"] = point[flag]
+    row[f"{name}_covered"] = int(point["covered"]) if point["covered"] is not None else None
 
 
 def line_rows(scene, c, line, plot, pts, cols, covered=None):
@@ -200,22 +201,15 @@ def line_rows(scene, c, line, plot, pts, cols, covered=None):
             name = (kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch)
             row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], pts.get(name, (None,) * 4)))
             row[f"{kind}_covered"] = int(covered[name]) if name in covered else None
-        data = _labels(scene)["events"][ev]
-        ref = data["reference"]
-        row.update(start_C=ev.boundary_C["start"], end_C=ev.boundary_C["end"], boundary_order=ref["order"])
+        ref = _labels(scene)["events"][ev]["reference"]
+        row["boundary_order"] = ref["order"]
         for kind, point in ref["points"].items():
             row[f"{kind}_in_recording"] = point["in_recording"] if point else None
+            if kind in ROLES and point is not None:
+                _boundary_fields(row, kind, point)
         for side, role in ref["sides"].items():
-            point = ref["points"][role]
             row[f"{side}_recording_role"] = role
-            row[f"{side}_C"] = point["temperature_C"]
-            row[f"{side}_x"], row[f"{side}_y"] = point["xy_px"] or (None, None)
-            for flag in FLAGS + ("in_break",):
-                row[f"{side}_{flag}"] = point[flag]
-            row[f"{side}_covered"] = int(point["covered"]) if point["covered"] is not None else None
-        for name, decision in data["masks"].items():
-            for field in ("state", "reason", "use"):
-                row[f"{name}_{field}"] = decision[field]
+            _boundary_fields(row, side, ref["points"][role])
         unknown = set(row) - set(cols)
         if unknown:
             raise KeyError(f"label values without a declared column: {sorted(unknown)}")
@@ -247,7 +241,6 @@ def record(scene, path):
     out["config_sha256"] = hashlib.sha256(cfg).hexdigest()
     out["image"]["sha256"] = hashlib.sha256(figure.output).hexdigest()
     out["scene_id"] = f'{figure.seed}-{out["config_sha256"]}-{out["image"]["sha256"]}'
-    out["image_route"] = _labels(figure)["image_route"]
     if len(figure.panels) > 1:
         out["grid"] = list(figure.grid)
         out["panels"] = [{"panel": s.panel, "tries": s.attempt + 1,
@@ -265,7 +258,7 @@ def _scene_record(scene, path):
                    **{q: ev.p.get(q) for q in ("event_C", "height", "width_K", "skew", "offset", "slope", "bow",
                                                "noise_sd")},
                    "truth": ev.truth, "plot_points": ev.plot_points, "extra": ev.extra, "info": ev.info,
-                   **labels["events"].get(ev, {"event_number": None, "reference": None, "masks": None})}
+                   **labels["events"].get(ev, {"event_number": None, "reference": None})}
                   for ev in c.events]
         return {"index": c.index, "branch": c.branch, "axis": c.axes_name, "panel": _panel(scene, c.axes_name),
                 "noise": c.noise, "baseline": c.baseline,
