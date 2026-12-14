@@ -208,7 +208,11 @@ other ink extends beyond its lettering.
 
 The raster check looks for surviving strokes of individual digits, signs, separators and unit symbols
 at the positions used by the renderer. It checks the image before JPEG compression as well as the decoded
-image and excludes the added specks. For italic symbols (item 113), the check matches the rendered
+image and excludes the added specks. On a two-color scan (item 122), a shared pixel or a reduced minus
+without a distinct edge can require a second comparison. When Agg reproduces the source pixels on the
+same backing, the check removes just that glyph and replays the image effects. A contribution must then
+change a pixel both before compression and after decoding.
+For italic symbols (item 113), the check matches the rendered
 text to the exact formatting applied to the title. A page crop (item 118) must keep each required
 character inside the page before any rotation.
 Losing part of a name or covering a single pixel inside a digit can leave the value usable.
