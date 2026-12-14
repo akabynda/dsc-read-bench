@@ -6,6 +6,7 @@ item may already make the figure itself (spec.make_figure): on such a plot nothi
 from ..zooms import drawn_events, stretch, copy_lines
 import matplotlib.pyplot as plt
 
+from ..draw import fit_y_label
 from ..mutator import Mutator
 from ..numbers import install
 from ..params import Choice, FloatRange
@@ -67,7 +68,10 @@ def apply(scene, m):
             zoom.set_facecolor(spec.facecolor)
         install(zoom, spec.ticks, spec.numbers)
         zoom.set_xlabel(main.get_xlabel(), rotation=main.xaxis.label.get_rotation())
-        zoom.set_ylabel(main.get_ylabel(), rotation=main.yaxis.label.get_rotation())
+        label = zoom.set_ylabel(main.get_ylabel(), rotation=main.yaxis.label.get_rotation())
+        if label.get_rotation() == 0:
+            label.set_multialignment("center")
+        fit_y_label(label)
         if main.get_title():
             zoom.set_title(main.get_title(), **spec.title_kw)
 
