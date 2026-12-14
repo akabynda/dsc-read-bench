@@ -123,6 +123,8 @@ After all panels finish `draw_final` and styling, `readability.check_readability
 
 On contact, a corner stack or the default legend can slide within its corner, then both resolutions are checked again. Explicit legend locations stay fixed. An unresolved contact or cut glyph raises `PlotFailed` with the panel, labels, dpi and pixel coordinates measured from the lower left. This check precedes image processing and does not test curve readability.
 
+In every legend, `draw.draw_names` caps [marker](../docs/mutators/066-markers.md) sizes at the legend's initial font size (8 pt) and [line widths](../docs/mutators/065-curve-thickness.md) at half that size (4 pt). The curves keep their original markers and line widths. Styling the names later leaves the sample sizes unchanged.
+
 Use `cfg.set("legend-place", on=True, place="auto")` to try to keep the legend off the curves inside the frame. If no candidate is clear, the legend keeps its readable position. See [legend placement](../docs/mutators/072-legend-place.md) for the other modes and the default selection.
 
 `texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows; event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. If the required text cannot fit, generation records `PlotFailed`.
