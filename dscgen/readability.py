@@ -2,6 +2,7 @@
 from copy import copy
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import product
 
 import numpy as np
 from matplotlib.backends.backend_agg import RendererAgg
@@ -291,6 +292,8 @@ def _slide(ax, corner, marks, moving, renderer):
 
 def _move_corner(scenes, marks, pair, moved, renderer):
     """Move a complete corner stack or an automatic legend. Explicit legend locations remain fixed."""
+    from .names import fixed_legend
+
     for scene in scenes:
         for (name, corner), stack in scene.texts._corner_stacks.items():
             cells = {a for first in stack for a in scene.texts._corner_rows.get(first, [first])}
@@ -316,8 +319,7 @@ def _move_corner(scenes, marks, pair, moved, renderer):
         if not getattr(scene, "spec", None) or not scene.spec.legend:
             continue
         corner = scene.spec.legend.get("loc")
-        fixed = scene.runs.get("legend-place")
-        if corner not in CORNERS or fixed and fixed.applied:
+        if corner not in CORNERS or fixed_legend(scene):
             continue
         if shift := _slide(scene.axes["main"], corner, marks, {key}, renderer):
             anchor = key.get_bbox_to_anchor().translated(*shift).transformed(key.axes.transAxes.inverted())
@@ -349,6 +351,108 @@ def _legend_pad(legend, dpi):
     """Include the half-stroke beyond a legend's border and the antialiased edge."""
     frame = legend.get_frame()
     return 1 + (frame.get_linewidth() * dpi / 144 if frame.get_visible() else 0)
+
+
+def _legend_shifts(frame, box, gap):
+    """Keep the checked position first, then try corners, edge centres and a finer grid inside the frame."""
+    yield np.zeros(2), None
+    low, high = (frame.p0 + gap - box.p0) / frame.size, (frame.p1 - gap - box.p1) / frame.size
+    if np.any(high < low):
+        return
+    steps = (0, 1, .5, .25, .75, .125, .875, .375, .625)
+    for i, j in sorted(product(range(len(steps)), repeat=2), key=max):
+        u, v = steps[i], steps[j]
+        corner = ("upper " if v >= 0.5 else "lower ") + ("left" if u < 0.5 else "right")
+        yield low + (high - low) * (u, v), corner
+
+
+def _clear_legend_shifts(scene, key, fig, marks, shifts):
+    """Filter displacements in axes fractions against actual strokes and the reserved text fields at this dpi."""
+    frame = scene.axes["main"].bbox
+    box = next(m.box for m in marks if m.artist is key)
+    if shifts is None:
+        shifts = _legend_shifts(frame, box, 4 * fig.dpi / 72)
+    box = box.padded(_legend_pad(key, fig.dpi))
+    walls, insets = [], []
+    events = set(scene.texts.artists("event texts"))
+    for mark in marks:
+        a = mark.artist
+        if a is key or mark.legend is key:
+            continue
+        # Preserve the physical gap of stacked labels and direction words as well as overhanging glyphs.
+        wall = Bbox.union([Bbox.from_bounds(*mark.bounds), mark.box.padded(STACK_GAP_PT * fig.dpi / 72)])
+        if a in events and isinstance(a, Annotation) and a.xycoords == "data":
+            wall.update_from_data_xy([a.axes.transData.transform(a.xy)], ignore=False)
+        walls.append(wall)
+
+    canvas = RendererAgg(*fig.bbox.size, fig.dpi)
+    for name, ax in scene.axes.items():
+        if not ax.get_visible():
+            continue
+        if name in ("inset", "inset-other", "zoom-fragment"):
+            insets.append(ax.bbox)
+        insets.extend(child.bbox for child in ax.child_axes if child not in scene.axes.values()
+                      and child.get_visible() and child.patch.get_visible())
+        # Include every strip and twin, markers and direction leaders, even on a separate axes from the legend.
+        for line in ax.lines:
+            if line.get_visible():
+                line.draw(canvas)
+        for a in ax.texts:
+            if getattr(a, "arrow_patch", None) is not None and a.get_visible():
+                a.draw(canvas)
+    ink = np.asarray(canvas.buffer_rgba())[::-1, :, 3]
+    allowed = []
+    for shift, corner in shifts:
+        target = box.translated(*(shift * frame.size))
+        # The original position already passed the exact glyph check. Allow its existing clearances.
+        if corner is not None and (not frame.contains(*target.p0) or not frame.contains(*target.p1)
+                                   or any(target.overlaps(wall) for wall in walls)):
+            continue
+        x, y = np.floor(target.p0).astype(int)
+        r, t = np.ceil(target.p1).astype(int)
+        if not ink[max(0, y):t, max(0, x):r].any() and not any(target.overlaps(b) for b in insets):
+            allowed.append((shift, corner))
+    return allowed
+
+
+def _recheck(scenes, fig, checks):
+    for density in checks:
+        fig.set_dpi(density)
+        checks[density] = _check(scenes, fig, None)
+
+
+def _place_legends(scenes, fig, checks):
+    """Move only opt-in automatic legends. If no place is clear at both resolutions, retain the readable layout."""
+    from .names import auto_legend, the_legend
+
+    for scene in scenes:
+        if not auto_legend(scene):
+            continue
+        key = the_legend(scene.axes)
+        if (key is None or key is getattr(scene.texts, "event_legend", None)
+                or not all(any(m.artist is key for m in marks) for marks in checks.values())):
+            continue
+        shifts = None
+        for density, marks in checks.items():
+            fig.set_dpi(density)
+            shifts = _clear_legend_shifts(scene, key, fig, marks, shifts)
+        if shifts and shifts[0][1] is not None:
+            shift, corner = shifts[0]
+            original = key.get_bbox_to_anchor()
+            anchor = original.transformed(key.axes.transAxes.inverted())
+            key.set_bbox_to_anchor(anchor.translated(*shift).bounds)
+            try:
+                _recheck(scenes, fig, checks)
+            except PlotFailed:
+                key.set_bbox_to_anchor(None if original is key.axes.bbox else anchor.bounds)
+                _recheck(scenes, fig, checks)
+            else:
+                # As for an explicit inside position, reserve the nearest corner after the axes are released.
+                old = scene.spec.legend.get("loc")
+                if not scene.texts._corner_stacks.get(("main", old)):
+                    scene.spec.corners_taken.discard(old)
+                scene.spec.corners_taken.add(corner)
+                scene.layout["corner"] = corner
 
 
 def _event_moves(scenes, fig, checks):
@@ -455,15 +559,14 @@ def check_readability(scenes, fig, dpi):
                     break  # after moving a block, verify both resolutions again
             else:
                 break
+        _place_legends(scenes, fig, checks)
         moves = _event_moves(scenes, fig, checks)
         if not moves:
             return
         for a, (_, (x, y), shift) in moves.items():
             a.xyann = x, y + shift
         try:
-            for density in checks:
-                fig.set_dpi(density)
-                _check(scenes, fig, None)
+            _recheck(scenes, fig, checks)
         except PlotFailed:
             for a, (_, pos, _) in moves.items():
                 a.xyann = pos

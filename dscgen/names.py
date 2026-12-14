@@ -10,6 +10,20 @@ from .scene import PlotFailed
 from .stages import NAME_FORMATS, curve_names
 
 
+def auto_legend(scene):
+    """Only item 72's actual draw can enable curve avoidance, including a draw from a mixed list."""
+    run = scene.runs.get("legend-place")
+    return run is not None and run.applied and run.values.get("place") == ["auto"]
+
+
+def fixed_legend(scene):
+    """An explicit location blocks the usual slides for letters, event labels and direction words."""
+    run = scene.runs.get("legend-place")
+    if run is None:
+        return "legend-place" in getattr(scene, "applied_keys", ())
+    return run.applied and not auto_legend(scene)
+
+
 def name_unnamed(scene):
     """Curves without a name (a lone curve: the core names only several) get one in a format of the core's rule, drawn
     on a stream of item 67's own (its first spawned child), so that every item that names them names them alike."""

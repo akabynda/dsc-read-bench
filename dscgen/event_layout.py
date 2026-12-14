@@ -8,6 +8,7 @@ from matplotlib.patches import FancyArrowPatch
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
+from .names import fixed_legend
 from .readability import _Mark, _legend_pad, _slide
 from .scene import PlotFailed
 from .texts import CORNERS, STACK_GAP_PT, is_drawn, text_box
@@ -434,9 +435,7 @@ def _legend_fits(fig, dpi, legend, corner, walls, paths):
 
 def _retry_legend(scene, fig):
     """After all fixed-key formats fail, try the automatic legend within its own corner on a single axes."""
-    fixed_location = scene.runs.get("legend-place")
-    if (set(scene.axes) != {"main"} or "legend-place" in scene.applied_keys
-            or fixed_location and fixed_location.applied):
+    if set(scene.axes) != {"main"} or fixed_legend(scene):
         return False
     ax = scene.axes["main"]
     legend = ax.get_legend()

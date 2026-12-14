@@ -12,7 +12,7 @@ from their points fails with PlotFailed. Names right of
 the frame are moved apart here, and the title is wrapped again to fit beside them. The label sync runs at layout_done,
 once the names are final (item 68 changes them): `curve.label` is the name wherever it is drawn and "" with "none",
 and the legend lists the curves only for the legend and the letters."""
-from ..names import name_unnamed, text_box, cell, fit_title
+from ..names import name_unnamed, text_box, cell, fit_title, fixed_legend
 import numpy as np
 from matplotlib.legend_handler import HandlerBase, HandlerLine2D
 from matplotlib.lines import Line2D
@@ -250,7 +250,7 @@ def clear_strip_letters(scene, fig, axes, ends):
     main = axes["main"]
     legend = main.get_legend()
     corner = scene.spec.legend.get("loc") if legend is not None else None
-    if corner not in CORNERS or "legend-place" in scene.runs or not any(ax in main.child_axes for _, ax, _ in ends):
+    if corner not in CORNERS or fixed_legend(scene) or not any(ax in main.child_axes for _, ax, _ in ends):
         return
     renderer = fig.canvas.get_renderer()
     box = legend.get_window_extent(renderer)

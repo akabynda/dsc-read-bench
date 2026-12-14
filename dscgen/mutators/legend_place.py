@@ -4,7 +4,8 @@ u, v of the room the frame leaves, set again after tight_layout so it stays whol
 title then wrapped again to fit beside it), or under the x axis and its label in as many columns as fit the panel,
 counted at the names' font size, the heading's width included. The corner it took in the core's rule is given back;
 inside, the corner nearest to it is marked taken for other corner texts. A legend or title right of the frame that
-still leaves the figure fails the plot (PlotFailed)."""
+still leaves the figure fails the plot (PlotFailed). With auto, keep the core layout and try to clear the
+curves during the final readability pass."""
 from ..names import name_unnamed, text_box, cell, fit_title, the_legend
 import math
 
@@ -18,7 +19,7 @@ from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
 
-PLACES = ("inside", "outside right", "below")
+PLACES = ("inside", "outside right", "below", "auto")
 PAD = 0.01          # inside: share of the frame kept free between the legend and the frame
 GAP_PT = 2.0        # below: between the x axis label and the legend's box
 MAX_COLUMNS = 6
@@ -100,8 +101,10 @@ def inside_figure(fig, boxes):
 
 
 def apply(scene, m):
-    name_unnamed(scene)
     place = m.draw("place")
+    if place == "auto":
+        return  # Keep the ordinary legend and its corner until the final geometry is known.
+    name_unnamed(scene)
     u, v = (float(m.rng.random()), float(m.rng.random())) if place == "inside" else (None, None)
     if place == "inside":
         m.record("at", [u, v])

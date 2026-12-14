@@ -10,6 +10,7 @@ from matplotlib.transforms import Bbox, ScaledTranslation
 
 from .event_layout import inset_labels, legend_texts
 from .marks import _distance_to_path, _under_word, start_index
+from .names import fixed_legend
 from .scene import PlotFailed
 from .readability import _Mark, _slide
 from .texts import CORNERS, is_drawn, text_box
@@ -360,7 +361,7 @@ def _choose(options, gap):
 
 def _free_start(scene, fig, line, word, boxes, paths, obstacles, legends, gap, tolerance, spans):
     """Try a single slide of the automatic key within its assigned corner, only if it blocks this word."""
-    if not legends or len(scene.axes) != 1 or "legend-place" in scene.applied_keys:
+    if not legends or len(scene.axes) != 1 or fixed_legend(scene):
         return False
     corner = (scene.spec.legend or {}).get("loc")
     if corner not in CORNERS or scene.texts.artists("corner texts"):
