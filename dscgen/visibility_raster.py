@@ -1,5 +1,6 @@
 """Evidence from the saved image, with the layout and image-stage draws held fixed."""
 import io
+import re
 from copy import copy, deepcopy
 from dataclasses import dataclass
 
@@ -137,7 +138,7 @@ def _missing(root, line, matrix):
     return gaps
 
 
-def _text_present(artist, root, matrix, image, renderer, original):
+def _text_present(artist, root, matrix, image, renderer, original, groups=True):
     """Check that each separated group of strokes survives in the text box. This is not OCR."""
     if not artist.get_visible() or not artist.get_text().strip():
         return False
@@ -153,9 +154,10 @@ def _text_present(artist, root, matrix, image, renderer, original):
     if artist.get_rotation() % 180 == 90:
         width, height = height, width
     lines = artist.get_text().splitlines()
-    if width < max(len(s.replace(" ", "")) for s in lines) or height < len(lines):
+    columns = [sum(not line[i].isspace() for i in _glyph_indices(artist, line)) for line in lines]
+    if width < max(columns) or height < len(lines):
         return False
-    if original is image:
+    if original is image or not groups:
         return any(a != b for a, b in image.crop((*lower, *upper)).getextrema())
     # Sample the final text in its original orientation, even on a turned or stretched page.
     start = np.floor(corners.min(axis=0)).astype(int)
@@ -172,6 +174,149 @@ def _text_present(artist, root, matrix, image, renderer, original):
     seen = occupied(area)
     edges = np.flatnonzero(np.diff(np.r_[False, expected, False])).reshape(-1, 2)
     return bool(len(edges)) and all(seen[a:b].any() for a, b in edges)
+
+
+def _speck_mask(root):
+    """Replay only the opaque specks on transparency, once at the final page size."""
+    run = root.runs.get("specks")
+    if run is None or not run.applied:
+        return None
+    if not hasattr(root, "_visibility_specks"):
+        probe = copy(root)
+        probe.image = copy(root.image)
+        probe.image.transform(lambda im: Image.new("RGBA", im.size), None)
+        run.mutator.apply(probe, MutatorRun(run.mutator, run.settings, run.seed))
+        root._visibility_specks = probe.image.img.getchannel("A").convert("1")
+    return root._visibility_specks
+
+
+def _glyph_indices(artist, line):
+    """String positions printed by Agg. MathText commands have no ink of their own."""
+    if "$" in line and artist._preprocess_math(line)[1]:
+        return [m.start() for m in re.finditer(r"\\math(?:it|bfit|default)\{|[$}]|(.)", line) if m[1]]
+    return range(len(line))
+
+
+class _GlyphRenderer(RendererAgg):
+    """Keep the original glyph positions, including kerning, when testing one letter at a time."""
+    def __init__(self, width, height, dpi, seen):
+        super().__init__(width, height, dpi)
+        self.samples = np.nonzero(seen) + (3,)
+        self.rows = []
+
+    def _draw_text_glyphs_and_boxes(self, gc, x, y, angle, glyphs, boxes):
+        row = []
+        for glyph in glyphs:
+            super()._draw_text_glyphs_and_boxes(gc, x, y, angle, [glyph], ())
+            hit = np.asarray(self.buffer_rgba())[self.samples].any()
+            row.append((glyph[0], glyph[2], hit))
+            self.clear()
+        self.rows.append(row)
+
+
+def _lost_letters(artist, bounds, seen):
+    """A neighbouring digit can overhang the advance. Require pixels of each glyph itself."""
+    from matplotlib.text import Text
+    from matplotlib.transforms import Affine2D
+    from .readability import _local
+
+    x, y, w, h = bounds
+    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen)
+    Text.draw(_local(artist, Affine2D().translate(-x, -y)), renderer)
+    text = artist.get_text()
+    lines = text.split("\n")
+    if len(renderer.rows) != len(lines):
+        return tuple(i for i, char in enumerate(text) if not char.isspace())
+    lost, first = [], 0
+    for line, glyphs in zip(lines, renderer.rows):
+        indices = _glyph_indices(artist, line)
+        found = set()
+        for i, (font, code, hit) in zip(reversed(indices), reversed(glyphs)):
+            # A ligature in the substance can merge several characters. Match the exact suffix.
+            if len(indices) != len(glyphs) and font.get_char_index(ord(line[i])) != code:
+                break
+            if code and hit:
+                found.add(i)
+        lost.extend(first + i for i in indices if not line[i].isspace() and i not in found)
+        first += len(line) + 1
+    return tuple(lost)
+
+
+def _letter_difference(root, artist, image):
+    """Hide the lettering only; leave an annotation's backing in place."""
+    alpha = artist.get_alpha()
+    try:
+        artist.set_alpha(0)
+        blank = _render(root, artist, hide=False)
+    finally:
+        artist.set_alpha(alpha)
+    replay = _replay(root, blank)
+    other = _rgb(replay) if replay is not None else None
+    if other is None or other.size != image.size:
+        return None
+    return ImageChops.difference(image, other)
+
+
+def _missing_glyphs(artist, root, matrix, image, renderer, original, *, difference=False):
+    """Character positions without a surviving stroke. Check each printed line separately."""
+    from .readability import _Mark
+
+    mark = _Mark(0, "", artist, artist.get_window_extent(renderer))
+    x, y, w, h = mark.bounds
+    top = root.geometry["size"][1] - y - h
+    turn = round(artist.get_rotation() / 90) % 4
+    ink = np.rot90(mark.masks[0][::-1], -turn)
+    raw = np.rot90(np.asarray(original.crop((x, top, x + w, top + h))), -turn)
+    if not difference and ink.any():
+        bg = np.rint(255 * np.array(artist.figure.get_facecolor()[:3])).astype(np.uint8)
+        painted = np.any(raw != bg, axis=2)
+        if image is original and np.array_equal(ink != 0, painted):
+            return ()
+        if artist is getattr(artist.axes, "title", None) and (painted & (ink == 0)).any():
+            # A foreign stroke through the title needs one causal comparison, shared by its fields.
+            image = _letter_difference(root, artist, image)
+            if image is None:
+                return tuple(range(len(artist.get_text())))
+            difference = True
+
+    # Only an unresampled page preserves the side and sign of an individual pixel step.
+    aligned = not any(r.applied and r.mutator.image_step in ("geometry", "resolution") for r in root.runs.values())
+
+    def edges(rgb, covered=None):
+        # A horizontal rule can give every column contrast but has no edges across a glyph.
+        a, b = ink[:, :-1], ink[:, 1:]
+        left, right = rgb[:, :-1], rgb[:, 1:]
+        if aligned:
+            x0, x1 = raw[:, :-1], raw[:, 1:]
+            step = (((x0 > x1) & (left > right)) | ((x0 < x1) & (left < right))).any(axis=2)
+        else:
+            step = (a != b) & (left != right).any(axis=2)
+        if covered is not None:
+            step &= ~(covered[:, 1:] | covered[:, :-1])
+        hit = np.zeros(ink.shape, bool)
+        hit[:, :-1] = step & (a > b) if aligned else step
+        hit[:, 1:] |= step & (a < b) if aligned else step
+        return hit & (ink != 0)
+
+    if image is original:
+        seen = edges(raw)
+    else:
+        local = matrix.copy()
+        local[2] += np.array([x, top]) @ matrix[:2]
+
+        def tile(source):
+            crop = source.transform((w, h), Image.AFFINE, tuple(local.T.ravel()))
+            return np.rot90(np.asarray(crop), -turn)
+
+        area = tile(image)
+        seen = (ink != 0) & area.any(axis=2) if difference else edges(raw) & edges(area)
+        # JPEG spreads neighbouring strokes. A speck or its edge is not a glyph.
+        specks = _speck_mask(root)
+        if root.image.format == "jpeg" or specks is not None:
+            covered = None if specks is None else tile(specks)
+            seen &= edges(tile(root.image.img)[..., :3], covered)
+
+    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn))
 
 
 def _scale(axis, unit, present, label):
@@ -196,7 +341,7 @@ def _calibration(scene, line, matrix, image):
     renderer = RendererAgg(1, 1, root.spec.dpi)
     original = image if root.png == root.output else _rgb(root.png)
     if original is None:
-        return "uncertain_digits", "uncertain_digits", ""
+        return "uncertain_digits", "uncertain_digits", "", ()
     checked = {}
 
     def present(artist):
@@ -215,7 +360,17 @@ def _calibration(scene, line, matrix, image):
         ylabel = scene.curves[right.values["curves"][0][0]].handle.axes.yaxis.label
     x = _scale(main.xaxis, scene.units.x_unit, present, main.xaxis.label)
     y = _scale(ax.yaxis, scene.units.y_unit, present, ylabel)
-    return x, y, main.title.get_text() if main.title.get_alpha() != 0 and present(main.title) else ""
+    title = main.title
+    # A missing name or optional mass must not suppress a separately printed rate.
+    shown = (title.get_text() if title.get_alpha() != 0 and
+             _text_present(title, root, matrix, image, renderer, original, False) else "")
+    if x or y or not any(c.isdigit() for c in shown):
+        return x, y, shown, ()
+    if not hasattr(scene, "_visibility_glyphs"):
+        scene._visibility_glyphs = {}
+    if title not in scene._visibility_glyphs:
+        scene._visibility_glyphs[title] = _missing_glyphs(title, root, matrix, image, renderer, original)
+    return x, y, shown, scene._visibility_glyphs[title]
 
 
 def _printed(scene, artist):
@@ -227,26 +382,24 @@ def _printed(scene, artist):
     original = image if root.png == root.output else _rgb(root.png)
     if image is None or original is None:
         return False
+    # The registered form and owner were checked before the raster comparison.
+    # Losing an optional "Sample mass:" need not hide the number and mg.
+    first = 0
+    if artist is getattr(scene.texts, "mass_label", None):
+        first = scene.runs["mass-text"].values["form"][0].index("{m}")
     matrix = _affine(scene)
     renderer = RendererAgg(1, 1, root.spec.dpi)
     dpi = fig.dpi
     try:
         with mpl.rc_context(root.spec.rc):
             fig.set_dpi(root.spec.dpi)
-            if not _text_present(artist, root, matrix, image, renderer, original):
+            if not _text_present(artist, root, matrix, image, renderer, original, first == 0):
                 return False
-            alpha = artist.get_alpha()
-            try:
-                artist.set_alpha(0)  # keep the annotation's backing in both renders
-                blank = _render(root, artist, hide=False)
-            finally:
-                artist.set_alpha(alpha)
-            replay = _replay(root, blank)
-            other = _rgb(replay) if replay is not None else None
-            if other is None or other.size != image.size:
+            diff = _letter_difference(root, artist, image)
+            if diff is None or not _text_present(artist, root, matrix, diff, renderer, original, first == 0):
                 return False
-            diff = ImageChops.difference(image, other)
-            return _text_present(artist, root, matrix, diff, renderer, original)
+            lost = _missing_glyphs(artist, root, matrix, diff, renderer, original, difference=True)
+            return not any(i >= first for i in lost)
     finally:
         fig.set_dpi(dpi)
 

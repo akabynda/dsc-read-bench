@@ -115,7 +115,7 @@ def _physical(mask, issue, annotation=False):
     return mask.copy()
 
 
-def _title_fields(spec, shown):
+def _title_fields(spec, shown, lost=()):
     """Only real fields with their units count. A substance may contain numbers or escaped braces."""
     title = spec.title
     if not shown or title is None or title.override is not None:
@@ -125,8 +125,18 @@ def _title_fields(spec, shown):
     parts = list(Formatter().parse(title.template))
     values = title.fields(spec.numbers)
     units = {"masses": "mg", "rates": "K/min"}
-    return {name: values[name] for (_, name, fmt, conversion), (tail, *_) in zip(parts, parts[1:])
-            if name in units and not fmt and not conversion and tail in (" " + units[name], " " + units[name] + ", ")}
+    fields, i = {}, 0
+    for (literal, name, fmt, conversion), (tail, *_) in zip(parts, parts[1:]):
+        i += len(literal)
+        if name is None:  # an escaped brace in a substance name
+            continue
+        end = i + len(values[name])
+        if name in units and not fmt and not conversion:
+            unit = " " + units[name]
+            if tail in (unit, unit + ", ") and not any(i <= pos < end + len(unit) for pos in lost):
+                fields[name] = values[name]
+        i = end
+    return fields
 
 
 def _drawn_form(scene, key):
@@ -149,10 +159,10 @@ def _label_matches(scene, line, artist, expected, per_curve=False):
     return artist in scene.texts.artists("other" if per_curve else "corner texts")
 
 
-def _heat_calibration(scene, line, shown):
+def _heat_calibration(scene, line, shown, lost=()):
     if scene.units.y_unit not in ("mW", "W/g", "mW/mg"):
         return "uncalibrated_heat_flow"
-    fields = _title_fields(scene.spec, shown)
+    fields = _title_fields(scene.spec, shown, lost)
     style = scene.spec.numbers
     needed = []
     rates = getattr(scene.texts, "rate_labels", {})
@@ -191,7 +201,7 @@ def _heat(scene, line, ev, masks, data, windows, issue):
     if area["use"] and not all(masks[k]["use"] for k in ("left", "right", "peak")):
         area = _mask("review", "incomplete_peak")
     if area["use"] and not issue:
-        issue = _heat_calibration(scene, line, data.calibration[2])
+        issue = _heat_calibration(scene, line, *data.calibration[2:])
     return _physical(area, issue, "event-heat" in ev.info or "result-block" in ev.info or
                      ("name-results" in scene.runs and scene.runs["name-results"].applied))
 
