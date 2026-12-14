@@ -353,25 +353,30 @@ def _legend_pad(legend, dpi):
     return 1 + (frame.get_linewidth() * dpi / 144 if frame.get_visible() else 0)
 
 
-def _legend_shifts(frame, box, gap):
-    """Keep the checked position first, then try corners, edge centres and a finer grid inside the frame."""
-    yield np.zeros(2), None
+def _legend_shifts(frame, box, gap, refine=False):
+    """Keep the checked position and original grid first. Subdivide only when neither works at both dpi."""
+    if not refine:
+        yield np.zeros(2), None
     low, high = (frame.p0 + gap - box.p0) / frame.size, (frame.p1 - gap - box.p1) / frame.size
     if np.any(high < low):
         return
-    steps = (0, 1, .5, .25, .75, .125, .875, .375, .625)
-    for i, j in sorted(product(range(len(steps)), repeat=2), key=max):
-        u, v = steps[i], steps[j]
+    if refine:
+        # Split each interval in four and skip the 9 by 9 positions already tried.
+        points = ((i / 32, 1 - j / 32) for j, i in product(range(33), repeat=2) if i % 4 or j % 4)
+    else:
+        steps = (0, 1, .5, .25, .75, .125, .875, .375, .625)
+        points = ((steps[i], steps[j]) for i, j in sorted(product(range(len(steps)), repeat=2), key=max))
+    for u, v in points:
         corner = ("upper " if v >= 0.5 else "lower ") + ("left" if u < 0.5 else "right")
         yield low + (high - low) * (u, v), corner
 
 
-def _clear_legend_shifts(scene, key, fig, marks, shifts):
+def _clear_legend_shifts(scene, key, fig, marks, shifts, refine=False):
     """Filter displacements in axes fractions against actual strokes and the reserved text fields at this dpi."""
     frame = scene.axes["main"].bbox
     box = next(m.box for m in marks if m.artist is key)
     if shifts is None:
-        shifts = _legend_shifts(frame, box, 4 * fig.dpi / 72)
+        shifts = _legend_shifts(frame, box, 4 * fig.dpi / 72, refine)
     box = box.padded(_legend_pad(key, fig.dpi))
     walls, insets = [], []
     events = set(scene.texts.artists("event texts"))
@@ -405,12 +410,13 @@ def _clear_legend_shifts(scene, key, fig, marks, shifts):
     for shift, corner in shifts:
         target = box.translated(*(shift * frame.size))
         # The original position already passed the exact glyph check. Allow its existing clearances.
-        if corner is not None and (not frame.contains(*target.p0) or not frame.contains(*target.p1)
-                                   or any(target.overlaps(wall) for wall in walls)):
+        if corner is not None and (not frame.contains(*target.p0) or not frame.contains(*target.p1)):
             continue
         x, y = np.floor(target.p0).astype(int)
         r, t = np.ceil(target.p1).astype(int)
-        if not ink[max(0, y):t, max(0, x):r].any() and not any(target.overlaps(b) for b in insets):
+        if ink[max(0, y):t, max(0, x):r].any() or any(target.overlaps(b) for b in insets):
+            continue
+        if corner is None or not any(target.overlaps(wall) for wall in walls):
             allowed.append((shift, corner))
     return allowed
 
@@ -432,10 +438,14 @@ def _place_legends(scenes, fig, checks):
         if (key is None or key is getattr(scene.texts, "event_legend", None)
                 or not all(any(m.artist is key for m in marks) for marks in checks.values())):
             continue
-        shifts = None
-        for density, marks in checks.items():
-            fig.set_dpi(density)
-            shifts = _clear_legend_shifts(scene, key, fig, marks, shifts)
+        for refine in (False, True):
+            shifts = None
+            for density, marks in checks.items():
+                fig.set_dpi(density)
+                if shifts is None or shifts:
+                    shifts = _clear_legend_shifts(scene, key, fig, marks, shifts, refine)
+            if shifts:
+                break
         if shifts and shifts[0][1] is not None:
             shift, corner = shifts[0]
             original = key.get_bbox_to_anchor()
