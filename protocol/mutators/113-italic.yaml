@@ -1,5 +1,5 @@
 italic:   # item 113, draw stage
   on: false
   p: 1
-  # Groups printed italic, one or more: the item's list. было: none.
+  # Groups printed italic, one or more: the item's list. Original: none.
   groups: [symbols, axis labels, curve names]

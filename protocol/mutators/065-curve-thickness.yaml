@@ -1,8 +1,8 @@
 curve-thickness:   # item 65, layout stage
   on: false
   p: 1
-  # Line width, points. было: 0.8, 1.2 or 1.6 by the look; pictures: about 3 (curve-thickness_1.png) and 0.5, 1.2
+  # Line width, points. Original: 0.8, 1.2 or 1.6 by the look; pictures: about 3 (curve-thickness_1.png) and 0.5, 1.2
   # and 3 (curve-thickness_2.png). 0.4 points is 0.8 pixels at 150 dpi, a hair line.
   width: [0.4, 3.0]
-  # One width for all curves or one per curve. было: one; pictures: both.
+  # One width for all curves or one per curve. Original: one; pictures: both.
   scope: [one for all, per curve]

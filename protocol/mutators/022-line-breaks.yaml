@@ -1,7 +1,7 @@
 line-breaks:   # item 22, layout stage
   on: false
   p: 1
-  # Breaks per curve. было: none; pictures: 1 (line-breaks_1.png) and 3 (line-breaks_2.png).
+  # Breaks per curve. Original: none; pictures: 1 (line-breaks_1.png) and 3 (line-breaks_2.png).
   number: [1, 4]
   # Length of each break in shares of the window width (100 K). Pictures: about 0.03 (a 3 K gap) in the first and
   # 0.015 to 0.02 in the second. The upper end 0.06 keeps a break shorter than a peak of average width.

@@ -1,10 +1,10 @@
 direction-arrow:   # item 84, draw stage
   on: false
   p: 1
-  # The mark. было: no marks; pictures: an arrow beside the curve (direction-arrow_1.png) and a word at its start
+  # The mark. Original: no marks; pictures: an arrow beside the curve (direction-arrow_1.png) and a word at its start
   # (direction-word_1.png). All four kinds of the item.
   kind: [word, arrow beside, head on curve, word and arrow beside]
-  # The word on heating. было: none; picture: Heating. The item's three.
+  # The word on heating. Original: none; picture: Heating. The item's three.
   heating: [heating, Heating, 2nd heating]
-  # The word on cooling. было: none. The item's two.
+  # The word on cooling. Original: none. The item's two.
   cooling: [cooling, Cooling]

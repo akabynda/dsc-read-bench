@@ -110,7 +110,7 @@ class Choice:
 
 @dataclass(frozen=True)
 class Subset(Choice):
-    """A non-empty subset of the allowed options ("одно или несколько"), each subset equally likely."""
+    """A non-empty subset of the allowed options, each subset equally likely."""
     kind = "subset"
 
     def draw(self, rng, value):

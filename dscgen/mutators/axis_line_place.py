@@ -1,5 +1,5 @@
 """Item 55, axis-line-place: the line of an axis of the main axes, with its ticks and numbers, leaves the edge of the
-plot, and the frame keeps all its sides («Стороны рамки на месте»). "outside": the bottom spine (horizontal axis), the
+plot, and the frame keeps all its sides. "outside": the bottom spine (horizontal axis), the
 left spine (vertical) or both move outward by D, drawn from [A, B], 0 < A ≤ B < 1/2, in shares of the plot's side
 along which they move (matplotlib's ("axes", -D) position: the axes box's height for the horizontal line, its width for
 the vertical one). "through zero": the bottom spine is drawn at the vertical numbers' zero, when zero lies inside the

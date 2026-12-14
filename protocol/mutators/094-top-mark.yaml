@@ -1,7 +1,7 @@
 top-mark:   # item 94, draw stage
   on: false
   p: 1
-  # Which peaks: every peak, or one random peak of each curve. было: tops not marked; pictures: every peak
+  # Which peaks: every peak, or one random peak of each curve. Original: tops not marked; pictures: every peak
   # (top-mark_1.png, top-mark_2.png).
   events: [all, one per curve]
   # The mark. Pictures: plus (top-mark_1.png), cross (top-mark_2.png); a dash is the item's third option.

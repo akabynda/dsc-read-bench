@@ -1,7 +1,7 @@
 zoom-fragment:   # item 101, draw stage
   on: false
   p: 1
-  # M: how many times taller. было: no piece. Pictures (zoom-fragment_1.png, zoom-fragment_2.png): 3.
+  # M: how many times taller. Original: no piece. Pictures (zoom-fragment_1.png, zoom-fragment_2.png): 3.
   magnification: [2, 4]
   # Length of the piece in widths of its event. Pictures: about 3.5 (115 to 136 °C around a 6 K step).
   length: [2, 4]

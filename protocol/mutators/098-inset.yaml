@@ -1,7 +1,7 @@
 inset:   # item 98, draw stage
   on: false
   p: 1
-  # Length of the stretch in widths of its event. было: no inset. Pictures (inset_1.png, inset_2.png): about 4
+  # Length of the stretch in widths of its event. Original: no inset. Pictures (inset_1.png, inset_2.png): about 4
   # (113 to 137 °C around a 6 K step).
   length: [2, 5]
   # Width and height of the inset, shares of the plot's axes. Pictures: about 0.37; real insets (survey

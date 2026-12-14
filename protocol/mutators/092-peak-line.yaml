@@ -1,7 +1,7 @@
 peak-line:   # item 92, draw stage
   on: false
   p: 1
-  # Which peaks: every peak, or one random peak of each curve. было: no line under a peak; pictures: every peak
+  # Which peaks: every peak, or one random peak of each curve. Original: no line under a peak; pictures: every peak
   # (peak-line_1.png, peak-line_2.png).
   events: [all, one per curve]
   # t1, t2: distances of the ends from the top, in peak widths (full width at half height). Pictures (peaks about 9

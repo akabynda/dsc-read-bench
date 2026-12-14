@@ -1,7 +1,7 @@
 neighbour:   # item 76, image stage (step neighbour)
   on: false
   p: 1
-  # Kind of picture: the item's three. было: nothing beside the plot; pictures: a spectrum on the right
+  # Kind of picture: the item's three. Original: nothing beside the plot; pictures: a spectrum on the right
   # (neighbour_1.png) and below (neighbour_2.png).
   picture: [spectrum, grainy field, scheme]
   # Side of the plot: the item's four; pictures: right and bottom.

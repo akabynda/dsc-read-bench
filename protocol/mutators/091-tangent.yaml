@@ -1,7 +1,7 @@
 tangent:   # item 91, draw stage
   on: false
   p: 1
-  # Which peaks: every peak, or one random peak of each curve. было: no tangents; pictures: one peak of a curve with
+  # Which peaks: every peak, or one random peak of each curve. Original: no tangents; pictures: one peak of a curve with
   # two (tangent_1.png, tangent_2.png).
   events: [all, one per curve]
   # Which edges, as the plot shows them. Pictures: left (tangent_1.png), both (tangent_2.png).

@@ -1,7 +1,7 @@
 region-mark:   # item 100, draw stage
   on: false
   p: 1
-  # The figure. было: no region outlined; pictures: rectangle (region-mark_1.png), oval (region-mark_2.png).
+  # The figure. Original: no region outlined; pictures: rectangle (region-mark_1.png), oval (region-mark_2.png).
   shape: [rectangle, oval]
   # Line style. Pictures: dashed (region-mark_1.png), solid (region-mark_2.png).
   line: [solid, dashed]

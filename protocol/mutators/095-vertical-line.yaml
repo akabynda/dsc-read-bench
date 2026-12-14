@@ -1,7 +1,7 @@
 vertical-line:   # item 95, draw stage
   on: false
   p: 1
-  # Which events: every peak and step, or one random event of each curve. было: no vertical lines; pictures: every
+  # Which events: every peak and step, or one random event of each curve. Original: no vertical lines; pictures: every
   # event (vertical-line_1.png, vertical-line_2.png).
   events: [all, one per curve]
   # Length. Pictures: edge to edge (vertical-line_1.png), curve to axis (vertical-line_2.png).

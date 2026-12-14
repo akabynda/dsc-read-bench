@@ -1,7 +1,7 @@
 caption:   # item 119, image stage (step caption)
   on: false
   p: 1
-  # Template: the item's two. было: no caption; pictures: "Figure 2. DSC thermogram of …" (caption_2.png).
+  # Template: the item's two. Original: no caption; pictures: "Figure 2. DSC thermogram of …" (caption_2.png).
   template: ["Figure {n}. DSC thermogram of {substance}.", "Fig. {n}. DSC curves of {substance} and {substance}."]
   # Figure number. Picture: 2.
   number: [1, 9]

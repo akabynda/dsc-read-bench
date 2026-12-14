@@ -1,7 +1,7 @@
 return-loop:   # item 28, events stage
   on: false
   p: 1
-  # Φ: gap between the lines, in heights of the curve's highest event. было: no return line. Picture
+  # Φ: gap between the lines, in heights of the curve's highest event. Original: no return line. Picture
   # (return-loop_1.png): about 0.55; real loops (survey other-19-fig-2-f2-a) about 0.7 to 2.
   gap: [0.3, 2.0]
   # Δ: shift of the return line's events, as a share of each event's free path to the window's edge. Picture: about
