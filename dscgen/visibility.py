@@ -23,17 +23,22 @@ def _mask(state, reason):
     return {"state": state, "reason": reason, "use": state == "visible"}
 
 
+def _missing_at(gaps, t):
+    """Gaps are open. A singleton marks an excluded point on a crop edge."""
+    return any(a < t < b or a == t == b for a, b in gaps)
+
+
 def _region(scene, data, low, high, *, contact=None, center=None):
     """Require evidence along the stroke, not any ink at the noiseless target coordinate."""
     if data is None:
         return _mask("review", "unverified_replay")
     if low is None or high is None:
         return _mask("review", "undefined_tangent")
-    if contact is not None and any(a < contact < b for a, b in data.missing):
+    if contact is not None and _missing_at(data.missing, contact):
         return _mask("review", "missing_tangent_contact")
     gaps = [(a, b) for a, b in data.missing if a < high and b > low]
     if gaps:
-        if center is None or any(a < center < b for a, b in gaps):
+        if center is None or _missing_at(gaps, center):
             return _mask("review", "incomplete_interval")
         # A gap near a flank may leave the summit intact. Test the connected part around it.
         low = max([low] + [b for a, b in gaps if b <= center])
@@ -87,7 +92,19 @@ def _windows(line, ev, pts):
             "peak": center, "tg": center, "dH": bounds}
 
 
-def _point(scene, data, point, window, boundary):
+def _cropped_points(scene, line, ev):
+    """Test the recorded PNG positions before a rotation can put them back inside the canvas."""
+    box = getattr(scene.image, "_source_box", None)
+    if box is None:
+        return set()
+    left, top, right, bottom = box
+    j = line.drawn_events.index(ev)
+    suffix = (line.index, j, line.branch) if line.branch else (line.index, j)
+    return {name[0] for name, xy in zip(scene.points["names"], scene.points["xy"], strict=True)
+            if name[1:] == suffix and not (left <= xy[0] < right and top <= xy[1] < bottom)}
+
+
+def _point(scene, data, point, window, key, cropped):
     if not point["in_recording"]:
         return _mask("hidden", "outside_recording")
     if point["in_break"]:
@@ -98,7 +115,9 @@ def _point(scene, data, point, window, boundary):
         return _mask("hidden", "outside_axes")
     if not point["inside_image"]:
         return _mask("hidden", "outside_image")
-    if boundary:
+    if key in cropped:
+        return _mask("hidden", "outside_source")
+    if key in ("start", "end"):
         evidence = _region(scene, data, *sorted(window), contact=window[1])
     else:
         evidence = _region(scene, data, *window, center=point["temperature_C"])
@@ -213,6 +232,7 @@ def event_masks(scene, line, ev, reference):
     data = None if blank else stroke(scene, line)
     x, y = data.calibration[:2] if data is not None else ("unverified_replay",) * 2
     windows = _windows(line, ev, pts)
+    cropped = _cropped_points(scene, line, ev)
     masks = {}
     for name in POINTS:
         key = reference["sides"].get(name) if name in ("left", "right") else name
@@ -224,7 +244,7 @@ def event_masks(scene, line, ev, reference):
             mask = _mask("review", "undefined_tangent" if reference["order"] == "undefined_tangent"
                          else "ambiguous_order")
         else:
-            mask = _point(scene, data, pts[key], windows[key], key in ("start", "end"))
+            mask = _point(scene, data, pts[key], windows[key], key, cropped)
         masks[name] = mask
         annotation = ("event-temperature" in ev.info or "result-block" in ev.info or
                       ("name-results" in scene.runs and scene.runs["name-results"].applied))

@@ -120,23 +120,40 @@ def _missing(root, line, matrix):
     coordinate maps are linear, so a sign change gives the exact intersection with a frame edge.
     """
     t = line.T
-    gaps = list((line.parent or line).info.get("line-breaks", {}).get("gaps_C", [[]])[0])
+    breaks = (line.parent or line).info.get("line-breaks", {}).get("gaps_C", [[]])[0]
+    gaps = [(a, b) for a, b in breaks if a < b]  # an empty open break removes no point
     gaps.extend([(-np.inf, t[0]), (t[-1], np.inf)])
-    ax = line.handle.axes
-    xy = ax.transData.transform(np.column_stack((line.x, line.y)))
-    lower, upper = ax.bbox.get_points()
-    margins = [xy - lower, upper - xy]
-    xy[:, 1] = root.geometry["size"][1] - xy[:, 1]
-    final = xy @ matrix[:2] + matrix[2]
-    for edges in (*margins, final, root.image.size - final):
+
+    def clip(edges, *, exclusive=False):
         for distance in edges.T:
-            outside = distance < 0
+            outside = distance <= 0 if exclusive else distance < 0
             if not outside.any():
                 continue
             i = np.flatnonzero(outside[:-1] != outside[1:])
             crossings = t[i] + (t[i + 1] - t[i]) * distance[i] / (distance[i] - distance[i + 1])
             cuts = ([t[0]] if outside[0] else []) + list(crossings) + ([t[-1]] if outside[-1] else [])
-            gaps.extend(zip(cuts[::2], cuts[1::2]))
+            for a, b in zip(cuts[::2], cuts[1::2]):
+                if a == b and not exclusive:
+                    continue
+                gaps.append((a, b))
+                if exclusive and a < b:
+                    # The open gap omits its endpoints. A contact exactly on this edge is also missing.
+                    gaps.extend(((a, a), (b, b)))
+
+    ax = line.handle.axes
+    xy = ax.transData.transform(np.column_stack((line.x, line.y)))
+    lower, upper = ax.bbox.get_points()
+    clip(xy - lower)
+    clip(upper - xy)
+    xy[:, 1] = root.geometry["size"][1] - xy[:, 1]
+    box = getattr(root.image, "_source_box", None)
+    if box is not None:
+        # A later rotation enlarges the page but cannot restore any of the cut stroke.
+        clip(xy - box[:2])
+        clip(box[2:] - xy, exclusive=True)
+    final = xy @ matrix[:2] + matrix[2]
+    clip(final)
+    clip(root.image.size - final)
     return gaps
 
 

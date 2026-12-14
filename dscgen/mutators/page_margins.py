@@ -1,7 +1,7 @@
 """Item 118, page-margins: each side of the picture gets a white margin, or loses a strip. Image stage, step `margins`.
 Four numbers a are drawn, one per side, in shares of the picture's width (left, right) or height (top, bottom); a ≥ 0
-adds a white margin of that width, a < 0 cuts a strip |a| wide with whatever lay in it. Rows stay with their truths
-when a point is cut away; the `inside_image` flags tell."""
+adds a white margin of that width, a < 0 cuts a strip |a| wide with whatever lay in it. Rows keep their truths.
+The masks account for cropped points. The `inside_image` flags refer to the final canvas, which can grow on rotation."""
 from ..feasible import bounded
 from ..mutator import Mutator
 from ..params import FloatRange
