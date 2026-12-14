@@ -257,15 +257,22 @@ def test_local_ink_matches_independent_full_canvas_render(drawing, rotation):
 
 @pytest.mark.parametrize("keys", [[], ["curve-count", "name-place", "names-heading"], ["panels", "right-scale"]])
 def test_no_change_to_passing_plot(monkeypatch, keys):
+    from dscgen import inspect_geometry
+
     cfg = load().only(keys)
+    seed = 1
     if "name-place" in keys:
-        cfg = cfg.set("curve-count", count=3).set("name-place", place="letters")
+        seed = 4
+        cfg = cfg.set("curve-count", count=1).set("name-place", place="letters")
+        report = inspect_geometry(cfg, seed)
+        assert report["status"] == "ok" and not report["adjustments"]
+        assert len(report["checks"]) == 2 and not any(c["contacts"] for c in report["checks"])
     if "panels" in keys:
         cfg = cfg.set("panels", rows=2, cols=1)
-    checked = make_plot(cfg, 1)
+    checked = make_plot(cfg, seed)
     calls = []
     monkeypatch.setattr(readability, "check_readability", lambda scenes, fig, dpi: calls.append((fig.dpi, dpi)))
-    reference = make_plot(cfg, 1)
+    reference = make_plot(cfg, seed)
     assert calls == [(100, checked.spec.dpi)]
     assert checked.png == reference.png
     for p, q in zip(checked.panels, reference.panels, strict=True):
