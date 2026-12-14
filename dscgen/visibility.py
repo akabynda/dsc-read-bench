@@ -3,7 +3,7 @@ from string import Formatter
 
 import numpy as np
 
-from .visibility_raster import printed, stroke, uniform
+from .visibility_raster import center_erased, printed, stroke, uniform
 
 POINTS = ("left", "right", "peak", "tg")
 TARGETS = POINTS + tuple(k + "_C" for k in POINTS) + ("dH", "event_y")
@@ -168,6 +168,12 @@ def _point(scene, data, point, window, key, cropped):
         evidence = _region(scene, data, *window, center=point["temperature_C"])
     if point["covered"] and evidence["use"]:
         return _mask("review", "cover_at_target")
+    if evidence["use"] and key in ("peak", "tg"):
+        erased = center_erased(scene, data, point["temperature_C"])
+        if erased is None:
+            return _mask("review", "unverified_replay")
+        if erased:
+            return _mask("review", "missing_center_stroke")
     return evidence
 
 

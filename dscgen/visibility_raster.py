@@ -2,7 +2,7 @@
 import io
 import re
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import matplotlib as mpl
 import numpy as np
@@ -83,10 +83,33 @@ def _samples(image, y, x):
     return np.asarray(tile)[y - top, x - left, :3]
 
 
-def _centers(root, line, x, y, index):
+def _next_cell(point, samples):
+    """First pixel entered by the noisy polyline, and the temperature at that crossing."""
+    cell = np.floor(point[:2]).astype(int)
+    for end in samples:
+        if not np.isfinite(end).all():
+            return None
+        # A tangent touch need not enter another pixel.
+        crossed = (end[:2] < cell) | (end[:2] > cell + 1)
+        if crossed.any():
+            step = end[:2] - point[:2]
+            edge = cell + (step > 0)
+            part = np.divide(edge - point[:2], step, out=np.full(2, np.inf), where=crossed)
+            u = part.min()
+            # At a corner both coordinates change together.
+            adjacent = cell + (part == u) * np.sign(step).astype(int)
+            return adjacent, point[2] + u * (end[2] - point[2])
+        point = end
+    return None
+
+
+def _centers(root, line, x, y, index, background):
     """Projected cells reached by the pen at the actual noisy peak or step temperature."""
     radius = line.handle.get_linewidth() * root.spec.dpi / 144
-    centers = {}
+    centers, probes = {}, {}
+    xy = line.handle.axes.transData.transform(np.column_stack((line.x, line.y)))
+    xy[:, 1] = root.geometry["size"][1] - xy[:, 1]
+    samples = np.column_stack((xy, line.T))
     for event in line.drawn_events:
         t = event.truth["tg_C" if event.is_step else "peak_C"]
         if t is None or not line.T[0] <= t <= line.T[-1]:
@@ -97,8 +120,26 @@ def _centers(root, line, x, y, index):
         # Distance to each source pixel square, not just its centre.
         dx = np.maximum(0, np.abs(x + .5 - cx) - .5)
         dy = np.maximum(0, np.abs(y + .5 - cy) - .5)
-        centers[t] = np.unique(index[dx * dx + dy * dy < radius * radius])
-    return centers
+        at = dx * dx + dy * dy < radius * radius
+        centers[t] = np.unique(index[at])
+        if not at.any():
+            continue
+        # Only the loss test includes neighbours. A thin or steep stroke
+        # can fit in one column, or even a single pixel at the centre.
+        origin = np.array([cx, cy, t])
+        i = np.searchsorted(line.T, t)
+        before = _next_cell(origin, samples[:i][::-1])
+        after = _next_cell(origin, samples[np.searchsorted(line.T, t, side="right"):])
+        if before is None or after is None:
+            continue
+        across = (x == np.floor(cx)) & (y == np.floor(cy))
+        for col, row in (before[0], after[0]):
+            across |= (x == col) & (y == row)
+        # Each of the three distinct cells must contribute on this branch.
+        if across.sum() == 3:
+            at |= across
+            probes[t] = x[at], y[at], background[at], np.unique(index[at]), (before[1], after[1])
+    return centers, probes
 
 
 def _path(scene, line, matrix, original, hidden):
@@ -115,15 +156,16 @@ def _path(scene, line, matrix, original, hidden):
     inside = (u >= 0) & (u < W) & (v >= 0) & (v < H)
     pixels = v[inside] * W + u[inside]
     if hidden is None or original is None or not len(pixels):
-        return np.unique(pixels), None, None
+        return np.unique(pixels), None, None, {}
 
     # Keep the source interval behind each projected pixel. A resampled pixel can
     # straddle a window edge, or combine several distinct source temperatures.
     other = _rgb(hidden)
     if other is None:
-        return np.unique(pixels), None, None
+        return np.unique(pixels), None, None, {}
     y, x = y[inside], x[inside]
-    kept = (_samples(original, y, x) != _samples(other, y, x)).any(axis=1)
+    background = _samples(other, y, x)
+    kept = (_samples(original, y, x) != background).any(axis=1)
     box = getattr(root.image, "_source_box", None)
     if box is not None:
         left, top, right, bottom = box
@@ -137,7 +179,8 @@ def _path(scene, line, matrix, original, hidden):
     np.minimum.at(bounds[0], index, t)
     np.maximum.at(bounds[1], index, t)
     bounds[:, index[~kept]] = np.nan
-    return path, bounds, _centers(root, line, x[kept], y[kept], index[kept])
+    centers, probes = _centers(root, line, x[kept], y[kept], index[kept], background[kept])
+    return path, bounds, centers, probes
 
 
 def _sampling_scale(root):
@@ -307,23 +350,28 @@ class _GlyphScan:
             yield i, self.changed(tile)
 
     def changed(self, tile):
-        page = self.original.convert("RGBA")
-        page.paste(Image.fromarray(tile), self.origin)
-        buf = io.BytesIO()
-        page.save(buf, format="PNG", compress_level=0)
-        replay = _replay(self.root, buf.getvalue(), pixels=True)
-        if replay is None:
-            return False
-        before, encoded = replay
-        if encoded == self.root.output:
-            return False
-        # Specks are identical in both scans. JPEG spread alone cannot create a hit.
-        delta = ImageChops.difference(self.root.image.img.convert("RGB"), before.convert("RGB"))
-        box = delta.getbbox()
-        if box is None or self.root.image.format != "jpeg":
-            return box is not None
-        decoded = ImageChops.difference(_rgb(self.root.output).crop(box), _rgb(encoded).crop(box))
-        return bool(np.any(np.asarray(delta.crop(box)).any(axis=2) & np.asarray(decoded).any(axis=2)))
+        return bool(_patch_changed(self.root, self.original, self.origin, tile))
+
+
+def _patch_changed(root, original, origin, tile):
+    """Replay a local removal. A failed replay proves neither presence nor absence."""
+    page = original.convert("RGBA")
+    page.paste(Image.fromarray(tile), origin)
+    buf = io.BytesIO()
+    page.save(buf, format="PNG", compress_level=0)
+    replay = _replay(root, buf.getvalue(), pixels=True)
+    if replay is None:
+        return None
+    before, encoded = replay
+    if encoded == root.output:
+        return False
+    # Specks are identical in both scans. JPEG spread alone cannot create a hit.
+    delta = ImageChops.difference(root.image.img.convert("RGB"), before.convert("RGB"))
+    box = delta.getbbox()
+    if box is None or root.image.format != "jpeg":
+        return box is not None
+    decoded = ImageChops.difference(_rgb(root.output).crop(box), _rgb(encoded).crop(box))
+    return bool(np.any(np.asarray(delta.crop(box)).any(axis=2) & np.asarray(decoded).any(axis=2)))
 
 
 class _GlyphRenderer(RendererAgg):
@@ -714,6 +762,33 @@ class Stroke:
     path: np.ndarray | None = None      # flattened final pixel indices, aligned with t
     source_t: np.ndarray | None = None  # retained source temperature bounds per pixel
     centers: dict | None = None         # noisy centre temperature -> positions in path
+    probes: dict | None = None          # source pixels, background, projections and arc limits
+    center_checks: dict = field(default_factory=dict)
+
+
+def center_erased(scene, data, t):
+    """Test a formerly drawn centre only after all usual stroke checks passed."""
+    if not data.probes or t not in data.probes:
+        return False
+    if t in data.center_checks:
+        return data.center_checks[t]
+    x, y, background, at, (low, high) = data.probes[t]
+    if len(at) < 2 or any(a <= high and b >= low for a, b in data.missing):
+        return False
+    if (data.hit[at] & np.isfinite(data.source_t[0, at])).any():
+        return False
+    # Removing only these cells also tests resampled ink displaced from their projections.
+    root = scene.panels[0]
+    original = _rgb(root.png)
+    left, top = x.min(), y.min()
+    tile = np.array(original.crop((left, top, x.max() + 1, y.max() + 1)))
+    tile[y - top, x - left] = background
+    try:
+        changed = _patch_changed(root, original, (left, top), tile)
+    except (PlotFailed, np.linalg.LinAlgError):
+        changed = None
+    data.center_checks[t] = None if changed is None else not changed
+    return data.center_checks[t]
 
 
 def _measure(scene, line):
@@ -726,8 +801,9 @@ def _measure(scene, line):
     if not root._visibility_repeated:
         return None
     blank = _render(root, handle, hide=True)
-    resampled = any(r.applied and r.mutator.image_step in ("geometry", "resolution") for r in root.runs.values())
-    jpeg = resampled and root.image.format == "jpeg"
+    effects = ("geometry", "resolution", "black-and-white", "specks", "jpeg")
+    processed = any(r.applied and r.mutator.image_step in effects for r in root.runs.values())
+    jpeg = root.image.format == "jpeg"
     hidden = _replay(root, blank, pixels=True) if jpeg else _replay(root, blank)
     if hidden is None:
         return None
@@ -746,7 +822,7 @@ def _measure(scene, line):
             # Label positions mix axes fractions and display pixels from the last save.
             fig.set_dpi(root.spec.dpi)
             original = actual if root.png == root.output else _rgb(root.png)
-            path, source_t, centers = _path(scene, line, matrix, original, blank if resampled else None)
+            path, source_t, centers, probes = _path(scene, line, matrix, original, blank if processed else None)
             if jpeg and source_t is not None:
                 # Require the same pixel to change before compression. Specks cancel.
                 y, x = np.divmod(path, root.image.size[0])
@@ -759,7 +835,7 @@ def _measure(scene, line):
     t, columns, pixels_per_C = _temperatures(scene, line, path)
     changed_t, _, _ = _temperatures(scene, line, changed)
     return Stroke(t, columns, np.isin(path, changed), changed_t, calibration, pixels_per_C, missing,
-                  path if source_t is not None else None, source_t, centers)
+                  path if source_t is not None else None, source_t, centers, probes)
 
 
 def stroke(scene, line):
