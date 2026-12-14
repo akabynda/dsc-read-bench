@@ -1,6 +1,11 @@
 """Item 87, rate-text."""
+from io import BytesIO
+
+import numpy as np
 import pytest
-from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
+from matplotlib.text import Text
+from PIL import Image
 
 from dscgen import ConfigError, PlotFailed, inspect_geometry, load, make_plot
 from dscgen.marks import start_index
@@ -116,13 +121,96 @@ def test_rates_on_thin_strips_keep_their_own_starts(count, vary):
             assert max(abs(v) for v in rate.xyann) <= 4.0
 
 
-def test_rate_can_clear_a_noisy_curve_without_moving_the_name():
-    cfg = load().only(["name-place", MUT]).set("name-place", place="start").set(MUT, place="at each curve")
-    report = inspect_geometry(cfg, 0)
-    assert report["status"] == "ok" and len(report["checks"]) == 2
+def _noisy_start():
+    return load().only(["name-place", MUT]).set("name-place", place="start").set(MUT, place="at each curve")
+
+
+def test_geometry_reports_no_contacts_between_name_rate_and_noisy_curve():
+    report = inspect_geometry(_noisy_start(), 0)
+    assert report["status"] == "ok"
+    assert [check["dpi"] for check in report["checks"]] == [100, 150]
     for check in report["checks"]:
-        rate, = [o["id"] for o in check["objects"] if o["label"] == "10 K/min"]
-        assert not any(c["a"] == rate and c["rule"] == "text-curve" for c in check["contacts"])
+        line, = [o for o in check["objects"] if o["kind"] == "curve"]
+        assert line["curve"] == 0
+        texts = [o for o in check["objects"] if o["kind"] == "text" and o["curve"] == line["curve"]]
+        name, = [o["id"] for o in texts if "name-place" in o["keys"]]
+        rate, = [o["id"] for o in texts if MUT in o["keys"]]
+        assert name != rate
+        assert not [c for c in check["contacts"] if {c["a"], c["b"]} & {name, rate}]
+
+
+@pytest.mark.parametrize("count, strips, seed", [
+    (1, False, 3), (1, False, 4), (3, False, 0), (3, True, 5), (3, True, 8),
+])
+def test_name_and_rate_stay_clear_of_spines_and_ticks(count, strips, seed):
+    cfg = _noisy_start()
+    if count > 1:
+        cfg = cfg.set("curve-count", on=True, count=count)
+    if strips:
+        cfg = cfg.set("strips", on=True)
+    report = inspect_geometry(cfg, seed)
+    assert report["status"] == "ok"
+    assert [check["dpi"] for check in report["checks"]] == [100, 150]
+    for check in report["checks"]:
+        assert {"spine", "tick"} <= {o["kind"] for o in check["objects"]}
+        for key in ("name-place", MUT):
+            labels = [o for o in check["objects"] if o["kind"] == "text" and key in o["keys"]]
+            assert sorted(o["curve"] for o in labels) == list(range(count))
+            ids = {o["id"] for o in labels}
+            # A crowded frame may keep a text-curve contact when neither label can move safely.
+            assert not [c for c in check["contacts"] if c["rule"] in ("text-spine", "text-tick")
+                        and {c["a"], c["b"]} & ids]
+
+
+def test_name_and_rate_leave_their_recording_start_uncovered():
+    scene = make_plot(_noisy_start(), 3)
+    curve, = scene.curves
+    i = start_index(curve.x, curve.direction)
+    start = curve.x[i], curve.y[i]
+    fig = curve.handle.figure
+    canvas = FigureCanvasAgg(fig)
+    for dpi in (100, 150):
+        fig.set_dpi(dpi)
+        canvas.draw()
+        y = curve.handle.axes.transData.transform(start)[1]
+        for group in ("curve names", "other"):
+            label, = scene.texts.artists(group, curve=curve)
+            assert label.xy == start
+            box = label.get_window_extent(canvas.get_renderer())
+            assert box.y1 < y or y < box.y0
+
+
+@pytest.mark.parametrize("dpi", [100, 150])
+def test_name_and_rate_clear_each_other_and_the_noisy_curve(dpi):
+    scene = make_plot(_noisy_start(), 0)
+    curve, = scene.curves
+    name, = scene.texts.artists("curve names", curve=curve)
+    rate, = scene.texts.artists("other", curve=curve)
+    i = start_index(curve.x, curve.direction)
+    assert name.xy == rate.xy == (curve.x[i], curve.y[i])
+    assert name.get_text() == curve.name
+    assert rate.get_text() == f"{curve.rate_K_per_min:g} {scene.runs[MUT].values['form'][0]}"
+
+    fig = curve.handle.figure
+    fig.set_dpi(dpi)
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    if dpi == 150:
+        with Image.open(BytesIO(scene.output)) as png:
+            assert np.array_equal(np.asarray(canvas.buffer_rgba()), np.asarray(png.convert("RGBA")))
+
+    layer = RendererAgg(*fig.bbox.size, dpi)
+    curve.handle.draw(layer)
+    ink = np.asarray(layer.buffer_rgba())[:, :, 3] > 0
+    assert ink.any()
+    for label in (name, rate):
+        layer.clear()
+        Text.draw(label, layer)
+        glyphs = np.asarray(layer.buffer_rgba())[:, :, 3] > 0
+        assert glyphs.any()
+        overlap = np.count_nonzero(glyphs & ink)
+        assert overlap == 0, label.get_text()
+        ink |= glyphs
 
 
 def test_rate_beside_a_letter_keeps_room_for_direction_words():
