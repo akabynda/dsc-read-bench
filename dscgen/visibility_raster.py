@@ -199,29 +199,33 @@ def _glyph_indices(artist, line):
 
 class _GlyphRenderer(RendererAgg):
     """Keep the original glyph positions, including kerning, when testing one letter at a time."""
-    def __init__(self, width, height, dpi, seen):
+    def __init__(self, width, height, dpi, seen, minus):
         super().__init__(width, height, dpi)
         self.samples = np.nonzero(seen) + (3,)
+        self.minus = None if minus is None else np.nonzero(minus) + (3,)
         self.rows = []
 
     def _draw_text_glyphs_and_boxes(self, gc, x, y, angle, glyphs, boxes):
         row = []
         for glyph in glyphs:
             super()._draw_text_glyphs_and_boxes(gc, x, y, angle, [glyph], ())
-            hit = np.asarray(self.buffer_rgba())[self.samples].any()
+            samples = self.samples
+            if self.minus is not None and any(glyph[2] == glyph[0].get_char_index(ord(c)) for c in "−-"):
+                samples = self.minus
+            hit = np.asarray(self.buffer_rgba())[samples].any()
             row.append((glyph[0], glyph[2], hit))
             self.clear()
         self.rows.append(row)
 
 
-def _lost_letters(artist, bounds, seen):
+def _lost_letters(artist, bounds, seen, minus=None):
     """A neighbouring digit can overhang the advance. Require pixels of each glyph itself."""
     from matplotlib.text import Text
     from matplotlib.transforms import Affine2D
     from .readability import _local
 
     x, y, w, h = bounds
-    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen)
+    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen, minus)
     Text.draw(_local(artist, Affine2D().translate(-x, -y)), renderer)
     text = artist.get_text()
     lines = text.split("\n")
@@ -257,7 +261,7 @@ def _letter_difference(root, artist, image):
     return ImageChops.difference(image, other)
 
 
-def _missing_glyphs(artist, root, matrix, image, renderer, original, *, difference=False):
+def _missing_glyphs(artist, root, matrix, image, renderer, original, *, difference=False, tick=False):
     """Character positions without a surviving stroke. Check each printed line separately."""
     from .readability import _Mark
 
@@ -282,22 +286,24 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
     # Only an unresampled page preserves the side and sign of an individual pixel step.
     aligned = not any(r.applied and r.mutator.image_step in ("geometry", "resolution") for r in root.runs.values())
 
-    def edges(rgb, covered=None):
+    def edges(rgb, covered=None, *, strict=aligned, vertical=False):
         # A horizontal rule can give every column contrast but has no edges across a glyph.
-        a, b = ink[:, :-1], ink[:, 1:]
-        left, right = rgb[:, :-1], rgb[:, 1:]
-        if aligned:
-            x0, x1 = raw[:, :-1], raw[:, 1:]
+        p, q = (np.s_[:-1, :], np.s_[1:, :]) if vertical else (np.s_[:, :-1], np.s_[:, 1:])
+        a, b = ink[p], ink[q]
+        left, right = rgb[p], rgb[q]
+        if strict:
+            x0, x1 = raw[p], raw[q]
             step = (((x0 > x1) & (left > right)) | ((x0 < x1) & (left < right))).any(axis=2)
         else:
             step = (a != b) & (left != right).any(axis=2)
         if covered is not None:
-            step &= ~(covered[:, 1:] | covered[:, :-1])
+            step &= ~(covered[p] | covered[q])
         hit = np.zeros(ink.shape, bool)
-        hit[:, :-1] = step & (a > b) if aligned else step
-        hit[:, 1:] |= step & (a < b) if aligned else step
+        hit[p] = step & (a > b) if strict else step
+        hit[q] |= step & (a < b) if strict else step
         return hit & (ink != 0)
 
+    minus = None
     if image is original:
         seen = edges(raw)
     else:
@@ -312,28 +318,64 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
         seen = (ink != 0) & area.any(axis=2) if difference else edges(raw) & edges(area)
         # JPEG spreads neighbouring strokes. A speck or its edge is not a glyph.
         specks = _speck_mask(root)
+        pre = None
         if root.image.format == "jpeg" or specks is not None:
             covered = None if specks is None else tile(specks)
-            seen &= edges(tile(root.image.img)[..., :3], covered)
+            pre = tile(root.image.img)[..., :3]
+            seen &= edges(pre, covered)
 
-    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn))
+        if tick and not aligned and any(c in artist.get_text() for c in "−-"):
+            # A reduced minus can lose both ends. Check the sides of the bar as well,
+            # requiring the same direction of contrast to exclude the adjacent digit.
+            minus = np.zeros(ink.shape, bool)
+            for vertical in (False, True):
+                hit = edges(area, strict=True, vertical=vertical)
+                if pre is not None:
+                    hit &= edges(pre, covered, strict=True, vertical=vertical)
+                minus |= hit
+            minus = np.rot90(minus, turn)
+
+    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn), minus)
 
 
-def _scale(axis, unit, present, label):
+def _scale(axis, unit, present, label, missing=lambda a: (), *, unit_only=None):
     """Two distinct visible ticks are needed to infer an affine scale and its offset."""
     if not axis.axes.axison or not axis.axes.get_visible() or not axis.get_visible():
         return "missing_tick_labels"
     lo, hi = sorted(axis.get_view_interval())
     # majorTicks can also hold unused labels from earlier, denser layouts.
-    ticks = [a for k in axis.get_major_ticks() if k.get_visible() and lo <= k.get_loc() <= hi
-             for a in (k.label1, k.label2) if present(a)]
-    if len({a.get_text() for a in ticks}) < 2:
+    ticks = {a: k.get_loc() for k in axis.get_major_ticks() if k.get_visible() and lo <= k.get_loc() <= hi
+             for a in (k.label1, k.label2) if a.get_visible() and a.get_text()}
+    values = {}
+    for a, position in ticks.items():
+        if position in values or not present(a):
+            continue
+        number = a.get_text().removesuffix(" " + unit)
+        printed = "".join(number[i] for i in _glyph_indices(a, number))
+        try:
+            value = float(printed.replace("−", "-").replace(",", "."))
+        except ValueError:
+            continue
+        if np.isfinite(value) and value not in values.values() and not any(i < len(number) for i in missing(a)):
+            values[position] = value
+            if len(values) == 2:
+                break
+    if len(values) < 2:
         return "missing_tick_labels"
-    if axis.offsetText.get_text() and not present(axis.offsetText):
+    offset = axis.offsetText
+    if offset.get_text() and (not present(offset) or missing(offset)):
         return "missing_offset"
-    if not any(unit.casefold() in a.get_text().casefold() for a in ticks + [label] if present(a)):
-        return "missing_unit"
-    return ""
+    for a in (*ticks, label):
+        text = a.get_text()
+        start = text.casefold().find(unit.casefold())
+        if start < 0:
+            continue
+        # A lost axis name or a lost digit beside item 40's unit need not erase the unit.
+        if not present(a) and not (unit_only and unit_only(a) and missing(a)):
+            continue
+        if not any(start <= i < start + len(unit) for i in missing(a)):
+            return ""
+    return "missing_unit"
 
 
 def _calibration(scene, line, matrix, image):
@@ -349,6 +391,15 @@ def _calibration(scene, line, matrix, image):
             checked[artist] = _text_present(artist, root, matrix, image, renderer, original)
         return checked[artist]
 
+    if not hasattr(scene, "_visibility_glyphs"):
+        scene._visibility_glyphs = {}
+
+    def missing(artist):
+        if artist not in scene._visibility_glyphs:
+            tick = artist not in (main.title, main.xaxis.label, ylabel)
+            scene._visibility_glyphs[artist] = _missing_glyphs(artist, root, matrix, image, renderer, original, tick=tick)
+        return scene._visibility_glyphs[artist]
+
     # Strips and right scales use their own y ticks but share the main temperature axis and title.
     main = next((a for a in ax.get_shared_x_axes().get_siblings(ax)
                  if a.xaxis.get_visible() and a in ax.figure.axes), ax)
@@ -358,19 +409,23 @@ def _calibration(scene, line, matrix, image):
     if line.axes_name in right_strips:
         # All right strips share the label of the first curve selected by item 35.
         ylabel = scene.curves[right.values["curves"][0][0]].handle.axes.yaxis.label
-    x = _scale(main.xaxis, scene.units.x_unit, present, main.xaxis.label)
-    y = _scale(ax.yaxis, scene.units.y_unit, present, ylabel)
+    end = scene.runs.get("unit-at-end")
+
+    def unit_only(artist):
+        if artist is not main.xaxis.label and artist is not ylabel:
+            if not (end and end.applied and artist.get_text().endswith(" " + scene.units.x_unit)):
+                return False
+        return _text_present(artist, root, matrix, image, renderer, original, False)
+
+    x = _scale(main.xaxis, scene.units.x_unit, present, main.xaxis.label, missing, unit_only=unit_only)
+    y = _scale(ax.yaxis, scene.units.y_unit, present, ylabel, missing, unit_only=unit_only)
     title = main.title
     # A missing name or optional mass must not suppress a separately printed rate.
     shown = (title.get_text() if title.get_alpha() != 0 and
              _text_present(title, root, matrix, image, renderer, original, False) else "")
     if x or y or not any(c.isdigit() for c in shown):
         return x, y, shown, ()
-    if not hasattr(scene, "_visibility_glyphs"):
-        scene._visibility_glyphs = {}
-    if title not in scene._visibility_glyphs:
-        scene._visibility_glyphs[title] = _missing_glyphs(title, root, matrix, image, renderer, original)
-    return x, y, shown, scene._visibility_glyphs[title]
+    return x, y, shown, missing(title)
 
 
 def _printed(scene, artist):
