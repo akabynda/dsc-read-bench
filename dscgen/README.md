@@ -20,7 +20,7 @@ if __name__ == "__main__":                                # needed for worker pr
 - `MUTATORS`: key → mutator (`number`, `stage`, `params`, `describe()`), for scripts that enumerate combinations.
 - `generate(cfg, n, first_seed, out_dir, workers)`: seeds `first_seed … first_seed + n − 1` into a new or empty folder; seeds are 0 … 2³² − 1 (numpy would mix up larger ones). `make_plot(cfg, seed)`: one plot in memory.
 - `PlotFailed`: raised for a plot that cannot be made with its drawn values (events that do not fit the window, or by a mutator). `generate` skips such a plot; any other exception stops the run, and so does a run in which every plot fails.
-- Command line: `python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT --workers 8`, `… check [CONFIG] [--sample 50] [--first-seed 1000]`, `… protocol` (the whole protocol, comments included, as one YAML file).
+- Run `python -X utf8 -m dscgen` with `generate CONFIG N FIRST_SEED OUT --workers 8`, `check [CONFIG] [--sample 50] [--first-seed 1000]`, [`geometry [CONFIG] [--sample N] [--first-seed S] [--details]`](#inspect-geometry) or `protocol` (the whole protocol, comments included, as one YAML file).
 
 To enumerate combinations of a chosen list, reuse one config and the same seeds. This example makes eight datasets;
 the number of datasets doubles for every additional switch. Intervals are sampled within each dataset.
@@ -39,6 +39,50 @@ if __name__ == "__main__":
             generate(base.only(selected), n=100, first_seed=1000,
                      out_dir=Path("sets") / name, workers=4)
 ```
+
+## Inspect geometry
+
+```sh
+python -X utf8 -m dscgen geometry chosen.yaml --sample 50 --first-seed 1000
+python -X utf8 -m dscgen geometry chosen.yaml --first-seed 1007 --details
+```
+
+With no config the command uses the protocol. Defaults are one seed starting at 0. Use the same config and seed
+range to compare layouts. Each seed runs once with its configured keys and probabilities, including the usual
+panel retries. Inspection stops before encoding and image processing, writes only to stdout and leaves dataset
+selection unchanged. Exit status is 1 after all reports if any scene has an error, 0 for warnings or success.
+An `ok` status covers geometry only. Image operations such as rotation and JPEG compression remain untested.
+
+The JSON summary gives `requested` keys, `n`, `first_seed`, `last_seed` and scene `counts`. Each figure contributes
+once to its highest status (`error`, `warning` or `ok`). Overlapping counts track an actual `plot_failure` in the
+inspected stages, accepted readability moves (`adjusted`), panel retries (`retried`) and explicit mutator `notices`.
+`rules` groups contacts by rule and severity, `notices` by key and reason. Each row counts affected scenes once
+across objects, panels and resolutions. Rerun an `example_seed` or a seed from `examples` with `--details`.
+
+`--details` prints one JSON line per seed from `dscgen.inspect_geometry(cfg, seed)`. The summary field `mutators`
+counts scenes per requested key using only the retained `panels` and the figure's `deferred` image keys.
+Panel calls (`applied` in details, `called` in the summary) include calls with no visible effect. A key can run
+on one panel and be `skipped` by `p` on another. Calls still due at failure are `pending`. Failed attempts at
+additional panels contribute only their panel number, attempt and reason to `panel_failures`. Each panel records
+its draws in `values`. The report gives accepted shifts in `adjustments[].shift_pt` in points, positive right and up.
+An early `PlotFailed` can leave `checks` empty.
+
+Each check measures the same layout at a distinct layout or output DPI. Its `objects` identify the panel, axes,
+parent and known curve, branch and event. Object `keys` list known mutator associations and can be empty when
+ownership is unknown. They do not establish the cause of a contact. Contact `a` and `b` index this check's objects
+(`b` is null at the canvas edge). Coordinates are pixels from the top left, right and down. `box` gives candidate
+bounds [left, top, right, bottom], `point` a witness pixel and optional `pixels` the overlap count.
+The checks compare masks before compositing. A curve can overlap both the legend field (`legend-curve`) and
+its lettering (`text-curve`) even when an opaque legend hides those pixels in the final plot.
+
+- Errors include text outside the canvas and text touching other text, its backing, a table frame, another
+  legend's reserved field or a legend sample. An actual `PlotFailed` also gives an error and retains its reason.
+- Warnings flag an automatically placed legend over strokes or markers, or an explicit notice of a skipped or
+  overridden effect. Examples include `strips` overriding `curve-spacing` on screen, `grid-style` without visible
+  grid lines and `event-arrow` with a target outside the axes. The last notice identifies `curve`, `branch` and `event`.
+- Informational contacts include text against curves, markers, lines, arrows, ticks, spines or fills, fixed
+  legends over strokes and insets covering other content. They do not raise the status. The checks exclude
+  grid lines, crossings between strokes, markers on their line, a label's own leader and an inset's own contents.
 
 ## Config
 
