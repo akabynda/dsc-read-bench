@@ -27,7 +27,7 @@ def _render(root, handle, hide):
     return buf.getvalue()
 
 
-def _replay(root, png):
+def _replay(root, png, *, pixels=False):
     """Repeat the production image stage on copies. Never advance the scene's random streams."""
     from .labels import _plain
     from .pipeline import _stage
@@ -55,7 +55,7 @@ def _replay(root, png):
         return None
     if getattr(test.image, "_source_box", None) != getattr(root.image, "_source_box", None):
         return None
-    return test.output
+    return (test.image.img, test.output) if pixels else test.output
 
 
 def _rgb(data):
@@ -221,37 +221,115 @@ def _glyph_indices(artist, line):
     return range(len(line))
 
 
+@dataclass
+class _GlyphScan:
+    """Resolve a disputed sample by changing only this character in the unscaled PNG."""
+    root: object
+    original: Image.Image
+    origin: tuple
+    background: object
+    foreground: np.ndarray
+    cells: np.ndarray
+
+    def compare(self, pixels, draw, indices, glyphs):
+        x, y = self.origin
+        h, w = self.foreground.shape
+        box = (x, y, x + w, y + h)
+        raw = np.asarray(self.original.crop(box))
+        base = self.background
+        if isinstance(base, bytes):
+            base = np.asarray(_rgb(base).crop(box))
+
+        def paint(row):
+            pixels[..., :3] = base
+            pixels[..., 3] = 255
+            draw(row)
+
+        paint(glyphs)
+        matches = np.all(pixels[..., :3] == raw, axis=2)
+        for i, mask in indices.items():
+            if not matches[mask].all():
+                continue  # another layer covered the text; retain the measured edges
+            paint(glyphs[:i] + glyphs[i + 1:])
+            tile = raw.copy()
+            tile[mask] = pixels[mask][:, :3]
+            yield i, self.changed(tile)
+
+    def changed(self, tile):
+        page = self.original.convert("RGBA")
+        page.paste(Image.fromarray(tile), self.origin)
+        buf = io.BytesIO()
+        page.save(buf, format="PNG", compress_level=0)
+        replay = _replay(self.root, buf.getvalue(), pixels=True)
+        if replay is None:
+            return False
+        before, encoded = replay
+        if encoded == self.root.output:
+            return False
+        # Specks are identical in both scans. JPEG spread alone cannot create a hit.
+        delta = ImageChops.difference(self.root.image.img.convert("RGB"), before.convert("RGB"))
+        box = delta.getbbox()
+        if box is None or self.root.image.format != "jpeg":
+            return box is not None
+        decoded = ImageChops.difference(_rgb(self.root.output).crop(box), _rgb(encoded).crop(box))
+        return bool(np.any(np.asarray(delta.crop(box)).any(axis=2) & np.asarray(decoded).any(axis=2)))
+
+
 class _GlyphRenderer(RendererAgg):
     """Keep the original glyph positions, including kerning, when testing one letter at a time."""
-    def __init__(self, width, height, dpi, seen, minus, outside):
+    def __init__(self, width, height, dpi, seen, minus, outside, scan=None):
         super().__init__(width, height, dpi)
         self.samples = np.nonzero(seen) + (3,)
         self.minus = None if minus is None else np.nonzero(minus) + (3,)
         self.outside = None if outside is None else np.nonzero(outside) + (3,)
         self.rows = []
+        self.scan = scan
 
     def _draw_text_glyphs_and_boxes(self, gc, x, y, angle, glyphs, boxes):
         row = []
-        for glyph in glyphs:
+        if self.scan is not None:
+            glyphs = list(glyphs)
+            counts = np.zeros(self.scan.cells.size, int)
+            probes = {}
+        for i, glyph in enumerate(glyphs):
             super()._draw_text_glyphs_and_boxes(gc, x, y, angle, [glyph], ())
             samples = self.samples
             if self.minus is not None and any(glyph[2] == glyph[0].get_char_index(ord(c)) for c in "−-"):
                 samples = self.minus
             pixels = np.asarray(self.buffer_rgba())
-            hit = pixels[samples].any() and (self.outside is None or not pixels[self.outside].any())
+            intact = self.outside is None or not pixels[self.outside].any()
+            hit = intact and pixels[samples].any()
+            if self.scan is not None:
+                mask = np.nonzero(pixels[..., 3])
+                counts[np.unique(self.scan.cells[mask])] += 1
+                if mask[0].size and intact and (hit or samples is self.minus):
+                    probes[i] = mask
             row.append((glyph[0], glyph[2], hit))
             self.clear()
+        if self.scan is not None:
+            # A pixel shared with another glyph cannot establish which one survived the scan.
+            unshared = (counts[self.scan.cells] == 1) & self.scan.foreground
+            pending = {i: m for i, m in probes.items() if not row[i][2] or not unshared[m].any()}
+            if pending:
+                draw = super()._draw_text_glyphs_and_boxes
+
+                def paint(gs):
+                    draw(gc, x, y, angle, gs, boxes)
+
+                for i, hit in self.scan.compare(pixels, paint, pending, glyphs):
+                    row[i] = (*row[i][:2], hit)
+                self.clear()
         self.rows.append(row)
 
 
-def _lost_letters(artist, bounds, seen, minus=None, outside=None):
+def _lost_letters(artist, bounds, seen, minus=None, outside=None, scan=None):
     """A neighbouring digit can overhang the advance. Require pixels of each glyph itself."""
     from matplotlib.text import Text
     from matplotlib.transforms import Affine2D
     from .readability import _local
 
     x, y, w, h = bounds
-    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen, minus, outside)
+    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen, minus, outside, scan)
     Text.draw(_local(artist, Affine2D().translate(-x, -y)), renderer)
     text = artist.get_text()
     lines = text.split("\n")
@@ -272,7 +350,7 @@ def _lost_letters(artist, bounds, seen, minus=None, outside=None):
     return tuple(lost)
 
 
-def _letter_difference(root, artist, image):
+def _letter_difference(root, artist, image, *, source=False):
     """Hide the lettering only; leave an annotation's backing in place."""
     alpha = artist.get_alpha()
     try:
@@ -280,14 +358,20 @@ def _letter_difference(root, artist, image):
         blank = _render(root, artist, hide=False)
     finally:
         artist.set_alpha(alpha)
-    replay = _replay(root, blank)
+    binary = root.runs.get("two-color")
+    scan = source and binary and binary.applied
+    replay = _replay(root, blank, pixels=True) if scan else _replay(root, blank)
+    before = None
+    if scan and replay is not None:
+        before, replay = replay
     other = _rgb(replay) if replay is not None else None
     if other is None or other.size != image.size:
-        return None
-    return ImageChops.difference(image, other)
+        return (None, None) if source else None
+    diff = ImageChops.difference(image, other)
+    return (diff, (blank, before)) if source else diff
 
 
-def _missing_glyphs(artist, root, matrix, image, renderer, original, *, difference=False, tick=False):
+def _missing_glyphs(artist, root, matrix, image, renderer, original, *, difference=False, tick=False, blank=None):
     """Character positions without a surviving stroke. Check each printed line separately."""
     from .readability import _Mark
 
@@ -312,7 +396,7 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
             return ()
         if artist is getattr(artist.axes, "title", None) and (painted & (ink == 0)).any():
             # A foreign stroke through the title needs one causal comparison, shared by its fields.
-            image = _letter_difference(root, artist, image)
+            image, blank = _letter_difference(root, artist, image, source=True)
             if image is None:
                 return tuple(range(len(artist.get_text())))
             difference = True
@@ -339,7 +423,7 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
         hit[q] |= step & (a < b) if strict else step
         return hit & (ink != 0)
 
-    minus = None
+    minus = scan = None
     if image is original:
         seen = edges(raw)
     else:
@@ -371,8 +455,32 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
                 minus |= hit
             minus = np.rot90(minus, turn)
 
+        binary = root.runs.get("two-color")
+        if binary and binary.applied:
+            from .mutators.two_color import brightness
+
+            if pre is None:
+                pre = tile(root.image.img)[..., :3]
+            if blank is not None:
+                background, before = blank
+                foreground = (tile(before)[..., :3] != pre).any(axis=2)
+            else:
+                base = artist.figure.get_facecolor()
+                white = brightness(base) > binary.values["threshold"][0]
+                foreground = pre[..., 0] != (255 if white else 0)
+                background = np.rint(255 * np.array(base[:3]))
+            if specks is not None:
+                foreground &= ~covered
+            # Neighbours can occupy the same reduced sample without sharing a PNG pixel.
+            yy, xx = np.ogrid[:h, :w]
+            sample = local * _sampling_scale(root)
+            u, v = (np.floor((xx + .5) * a + (yy + .5) * b + c) for a, b, c in sample.T)
+            _, cells = np.unique(v * root.image.size[0] + u, return_inverse=True)
+            scan = _GlyphScan(root, original, (x, top), background, np.rot90(foreground & seen, turn),
+                              cells.reshape(h, w))
+
     clipped = None if outside is None else np.rot90(outside, turn)
-    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn), minus, clipped)
+    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn), minus, clipped, scan)
 
 
 def _scale(axis, unit, present, label, missing=lambda a: (), *, unit_only=None):
@@ -521,10 +629,10 @@ def _printed(scene, artist):
             fig.set_dpi(root.spec.dpi)
             if not present(image):
                 return False
-            diff = _letter_difference(root, artist, image)
+            diff, blank = _letter_difference(root, artist, image, source=True)
             if diff is None or not present(diff):
                 return False
-            lost = _missing_glyphs(artist, root, matrix, diff, renderer, original, difference=True)
+            lost = _missing_glyphs(artist, root, matrix, diff, renderer, original, difference=True, blank=blank)
             return not any(i >= first for i in lost)
     finally:
         fig.set_dpi(dpi)
