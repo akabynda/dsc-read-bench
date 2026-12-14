@@ -146,15 +146,8 @@ With a fixed config, seeds and environment, changing the worker count affects on
 
 ## Outputs
 
-Each successful seed writes one image at `<seed // 1000>/<seed>.png` or `.jpg`. Its relative path occurs
-in exactly one of the following files, in seed order. The three text files contain one path per line.
-
-| `image_route` | File | Selection |
-|:---|:---|:---|
-| `numeric` | `targets.jsonl` | At least one eligible target across all panels |
-| `refusal` | `refusal.txt` | Uniform image, or event rows with neither eligible nor uncertain targets |
-| `review` | `review.txt` | No eligible targets and some uncertainty, including an unverified trace on an event-free plot |
-| `empty` | `empty.txt` | No event rows and a recorded trace contributing to more than one temperature column |
+Each successful seed writes one image at `<seed // 1000>/<seed>.png` or `.jpg`. Its relative `path`
+links the record in `plots.jsonl` to any event rows in `labels.csv`. Both files follow seed order.
 
 `failed.csv` records the seed and reason for each `PlotFailed`, including a panel that exhausted its retries.
 Those seeds produce no images or labels. The generator reports the skipped count and raises if every seed fails.
@@ -163,111 +156,54 @@ jobs outstanding. Each file is renamed when complete. An interrupted run may lea
 
 `config.yaml` contains the resolved config. The generator writes `run.json` last with the arguments, package
 versions, commit, full [chain](TRANSITIONS.md) in `ordered_keys` and enabled subsequence in `mutators_on`.
-The four `image_routes` counts plus `failed` sum to `n`. The actual calls after probability draws appear in
-each panel's `applied_keys`.
+`written` counts images and `failed` counts skipped seeds. Their sum is `n`. Each panel lists the
+actual calls after probability draws in `applied_keys`.
 
-### Numerical training and evaluation
+### Labels and plot records
 
-Use the image pixels as input. Use `path` only to locate the file and join it to the private reference.
-Each line of `targets.jsonl` holds `path` and an array of `panels`. Each panel contains `curves`, each curve
-contains `branches` (including the original line), and each branch contains `events`. These arrays omit
-empty groups and sort by the JSON of their retained values. Array positions carry no recording roles or
-original indices. Each event contains only the fields returned by [`available_targets(row)`](visibility.py).
+`labels.csv` has one row per drawn event on an axis with `rows=True`. Each row keeps all defined values,
+including zeros, covered points and coordinates outside the image. A missing scale or a break in
+the line leaves the values intact. For a point outside the recording, the temperature stays in °C
+and the pixel columns are empty.
 
-| Target | Value |
-|:---|:---|
-| `left`, `right`, `peak`, `tg` | Final pixel coordinates `[x, y]` of the respective boundary, peak or step midpoint |
-| `left_C`, `right_C`, `peak_C`, `tg_C` | Temperatures in °C, including on plots labelled in K |
-| `event_y` | Noise-free ordinate at the peak or step midpoint in plotted units |
-| `dH` | Peak enthalpy in J/g |
+The [boundaries](boundaries.py) of a peak use the extrapolated onset construction from both edges.
+On a step one tangent intersects both end levels.
+`start_C` and `end_C` follow recording order. `left_*` and `right_*` follow increasing x in the final
+image and stay empty if the order is unknown or both points share a pixel column.
 
-Use only the supplied fields for numerical loss or scoring. Zero is a value. A missing field has no
-supervision, and an omitted event supplies no negative example. For instance, a curve can retain its
-peak pixel and temperature while the y scale is missing. Only `empty.txt` identifies event-free controls.
-
-The [raster check](visibility_raster.py) replays the rendering and image effects, then compares the
-decoded image with a rendering that hides one line. The [masks](visibility.py) check local contributions
-along the projected stroke, recording limits, line breaks, clipping, covers and the required scale evidence
-for each quantity. A missing tangent contact or interrupted slope needs review even when the baseline
-intercept remains in frame. A peak can still be assessed on a connected stroke around the summit.
-At a peak or step, resampling can move a pixel centre outside the temperature window within
-the same edge column. In that case, one connected set of pixels sharing sides must span every
-column, with support on both sides of the centre inside the window. It must include some of
-the stroke at the measured, noisy centre. Its source pixels must belong to the window and
-contribute on that branch, including before JPEG compression.
-Even when every column has ink, two flanks can meet below an erased peak. To test for
-loss at a peak or step, follow the noisy line from the cell at the target temperature
-to the first new cell in each direction. All three source cells must contribute on that
-branch. The check combines them with the pen footprint and requires at least two distinct
-projected pixels. A single missing pixel or a natural gap between dashes cannot establish
-loss on its own. If all direct contributions vanish, the check removes these source pixels
-and repeats the image effects. A surviving contribution must change the same pixel before
-and after compression. No contribution gives `missing_center_stroke`, and an unverified
-replay gives `unverified_replay`. Both require review.
-After a page crop (item 118), the check uses both the original point and the noisy stroke within
-the retained part of the PNG. A rotation can put a cut point inside the final canvas (`inside_image`)
-without restoring it (`outside_source`). A tangent intercept need not lie on the stroke.
-After a reduction and enlargement, column counts and text extents use the reduced dimensions.
-
-Temperatures use the x scale, `event_y` uses the y scale and `dH` needs both. Each required scale
-needs two distinct printed tick values at different positions, its unit and any displayed offset.
-The last x tick can supply the unit even if its number is incomplete (item 40).
-
-For `dH`, a calibrated peak also needs an unambiguous printed scan rate and, for mW, a sample mass in mg.
-Each value with its unit can come from its own title field or the corresponding label (items 86 and 87).
-The value must preserve every digit of the parameter. Numbers in a sample name cannot supply a missing
-field. Each additional label must match the format and owner recorded for that plot. The check hides the
-letters and repeats the rendering with the backing in place. It also checks the title this way when
-other ink extends beyond its lettering.
-
-The raster check looks for surviving strokes of individual digits, signs, separators and unit symbols
-at the positions used by the renderer. It checks the image before JPEG compression as well as the decoded
-image and excludes the added specks. On a two-color scan (item 122), a shared pixel or a reduced minus
-without a distinct edge can require a second comparison. When Agg reproduces the source pixels on the
-same backing, the check removes just that glyph and replays the image effects. A contribution must then
-change a pixel both before compression and after decoding.
-For italic symbols (item 113), the check matches the rendered
-text to the exact formatting applied to the title. A page crop (item 118) must keep each required
-character inside the page before any rotation.
-Losing part of a name or covering a single pixel inside a digit can leave the value usable.
-
-Overlapping strokes and resampling can obscure which character contributed a pixel. These checks cannot
-certify that digits are legible, that overlapping events can be separated or that a human can recover
-each value to a given precision.
-
-### Private reference
-
-`plots.jsonl` preserves one record per image with its route, seed, config and image hashes, knobs, draws,
-[rules](RULES.md), curves, events, truths, points, masks and geometry. `rate_K_per_min` holds one rate if
+`plots.jsonl` has one record per image, including images with no event rows. It preserves all curves
+and branches, even those with `"n_events": 0`. An event used only to set sizes has `"drawn": false`
+and no label row. Each record includes the seed, config and image hashes, knobs, draws,
+[rules](RULES.md), events, truths, points and geometry. `rate_K_per_min` holds one rate if
 all curves share it and a list otherwise. Panel 0 is the top-level record. Multi-panel figures add `grid`
 and further `panels` with their own `panel` and `tries`, sharing the figure's seed, path and image.
-`labels.csv` preserves one row per drawn event on an axis with rows, including excluded targets.
-Keep both references and all run metadata outside model inputs.
 
-To check the numerical export against the reference, run this from the repository root with `folder`
-set to the output directory. The check reads one plot at a time.
+To check the number of event rows for each image, run this from the repository root with `folder`
+set to the output directory.
 
 ```python
 import csv
 import json
-from itertools import groupby
 from pathlib import Path
-from dscgen.generate import target_record
 
 folder = Path("sets/jpeg")
-with (folder / "labels.csv").open(encoding="utf-8", newline="") as labels, \
-     (folder / "targets.jsonl").open(encoding="utf-8") as targets:
-    for path, rows in groupby(csv.DictReader(labels), key=lambda row: row["path"]):
-        record = target_record(path, rows)
-        if record is not None:
-            assert next(targets) == json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n"
-    assert next(targets, None) is None
+run = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+written = 0
+with (folder / "plots.jsonl").open(encoding="utf-8") as plots, \
+     (folder / "labels.csv").open(encoding="utf-8", newline="") as labels:
+    rows = csv.DictReader(labels)
+    for plot in map(json.loads, plots):
+        written += 1
+        count = sum(line["n_events"]
+                    for panel in [plot, *plot.get("panels", [])]
+                    for curve in panel["curves"]
+                    for line in [curve, *curve["branches"]]
+                    if panel["geometry"]["axes"][line["axis"]]["rows"])
+        for _ in range(count):
+            assert next(rows)["path"] == plot["path"]
+    assert next(rows, None) is None
+assert written == run["written"] and written + run["failed"] == run["n"]
 ```
-
-In the reference, [boundaries](boundaries.py) follow recording order. On a peak the first is the
-extrapolated onset and the second uses the same construction from the opposite edge. On a step one
-tangent intersects both end levels. The final image assigns left and right by increasing pixel x before
-masking. Equal x or a shared pixel column leaves the order unresolved.
 
 ### Reference columns
 
@@ -275,10 +211,10 @@ masking. Equal x or a shared pixel column leaves the order unresolved.
 |:---|:---|
 | `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | plot, curve, index among drawn events of this line and respective counts |
 | `event_index`, `event_direction`, `event_sign` | original event index, recording direction and signal sign |
-| `start_C`, `end_C`, `boundary_order` | extrapolated temperatures in recording order and status of screen ordering |
-| `left_*`, `right_*` | recording role, temperature, final pixel coordinates, bounds, cover and line-break flags for each screen side |
+| `start_*`, `end_*` | extrapolated temperatures in °C, final pixel coordinates, bounds, cover and line-break flags in recording order |
+| `boundary_order` | status of screen ordering |
+| `left_*`, `right_*` | recording role and the same boundary values by screen side when ordered |
 | `*_in_recording` | whether the temperature lies on the recorded interval |
-| `image_route`, `*_state`, `*_reason`, `*_use` | image route and each target's state (`visible`, `hidden`, `review`, `na`), reason and eligibility |
 | `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
 | `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording, the curve's mass |
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
