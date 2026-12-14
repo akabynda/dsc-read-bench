@@ -190,15 +190,32 @@ decoded image with a rendering that hides one line. The [masks](visibility.py) c
 along the projected stroke, recording limits, line breaks, clipping, covers and the required scale evidence
 for each quantity. A missing tangent contact or interrupted slope needs review even when the baseline
 intercept remains in frame. A peak can still be assessed on a connected stroke around the summit.
+After a page crop (item 118), the check uses both the original point and the noisy stroke within
+the retained part of the PNG. A rotation can put a cut point inside the final canvas (`inside_image`)
+without restoring it (`outside_source`). A tangent intercept need not lie on the stroke.
 After a reduction and enlargement, column counts and text extents use the reduced dimensions.
-For `dH`, a calibrated peak needs an unambiguous printed scan rate and, for mW, a sample mass in mg.
-The numerical fields of the title or the corresponding mass and rate labels (items 86 and 87)
-must show the values with their units, without rounding away any digits of the parameters.
-Each necessary extra label must match the format drawn for that plot. The raster check
-replays the image without its letters, keeping its backing in place.
-Numbers or units in a sample name do not establish calibration.
-This checks stroke survival and text presence. It cannot certify that digits are legible,
-that overlapping events can be separated or that a human can recover each value to a given precision.
+
+Temperatures use the x scale, `event_y` uses the y scale and `dH` needs both. Each required scale
+needs two distinct printed tick values at different positions, its unit and any displayed offset.
+The last x tick can supply the unit even if its number is incomplete (item 40).
+
+For `dH`, a calibrated peak also needs an unambiguous printed scan rate and, for mW, a sample mass in mg.
+Each value with its unit can come from its own title field or the corresponding label (items 86 and 87).
+The value must preserve every digit of the parameter. Numbers in a sample name cannot supply a missing
+field. Each additional label must match the format and owner recorded for that plot. The check hides the
+letters and repeats the rendering with the backing in place. It also checks the title this way when
+other ink extends beyond its lettering.
+
+The raster check looks for surviving strokes of individual digits, signs, separators and unit symbols
+at the positions used by the renderer. It checks the image before JPEG compression as well as the decoded
+image and excludes the added specks. For italic symbols (item 113), the check matches the rendered
+text to the exact formatting applied to the title. A page crop (item 118) must keep each required
+character inside the page before any rotation.
+Losing part of a name or covering a single pixel inside a digit can leave the value usable.
+
+Overlapping strokes and resampling can obscure which character contributed a pixel. These checks cannot
+certify that digits are legible, that overlapping events can be separated or that a human can recover
+each value to a given precision.
 
 ### Private reference
 
