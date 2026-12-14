@@ -69,6 +69,12 @@ def test_calibration_after_scanning(seed, share, spots, turn, x, y):
     target, = target_record(path, [row])["panels"][0]["curves"][0]["branches"][0]["events"]
     assert target == expected
 
+    if seed == 12 and share == .42 and not turn:
+        # Each minus still changes a single binary pixel. Only the decimal points vanish.
+        ticks = scene.curves[0].handle.axes.yaxis.get_ticklabels()
+        observed = {a.get_text(): scene._visibility_glyphs[a] for a in ticks if a in scene._visibility_glyphs}
+        assert observed == {"−0.8": (2,), "−0.6": (2,), "−0.4": (2,)}
+
     if seed == 7 and (share == .45 or (share == .84 and not spots)):
         # Only the two negative labels are available in this check. At .45 the zero
         # next to each erased minus still produces contrast in the sign's ink box.

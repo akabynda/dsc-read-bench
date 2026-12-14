@@ -54,6 +54,25 @@ def test_crop_precedes_rotation_and_reduction(margin, top, reason):
     check(scene, reason)
 
 
+@pytest.mark.parametrize("key,seed,margin,right,reason", [
+    ("mass-text", 105, [-.110, .390], 1007, ""),
+    ("mass-text", 105, [-.111, .389], 1006, "unverified_mass"),
+    ("rate-text", 7, [-.104, .396], 1008, ""),
+    ("rate-text", 7, [-.105, .395], 1007, "unverified_scan_rate"),
+])
+def test_corner_field_crop_stops_at_ink_not_advance(key, seed, margin, right, reason):
+    cfg = base("plot-title-visible", key, "page-margins").set("base", convention="exo_down")
+    if key == "mass-text":
+        cfg = cfg.set("base", units="C_mW").set("mass-text", form="{m} mg")
+        cfg = cfg.set("plot-title-visible", template="{substance}, {rate} K/min", lines="one")
+    else:
+        cfg = cfg.set("rate-text", place="once in a corner", form="K/min")
+        cfg = cfg.set("plot-title-visible", template="none", lines="one")
+    scene = make_plot(cfg.set("page-margins", margin=margin), seed)
+    assert scene.image._source_box[2] == right
+    check(scene, reason)
+
+
 @pytest.mark.parametrize("word,lines", [("Tm", "one"), ("Tm {123}", "two")])
 def test_styling_a_symbol_in_the_name_preserves_the_field(word, lines):
     cfg = rate("italic", lines=lines).set("italic", groups=["symbols"])

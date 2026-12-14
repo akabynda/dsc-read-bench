@@ -8,6 +8,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox
 
 from dscgen import load, make_plot, visibility, visibility_raster
+from dscgen.mutators.font_family import missing
 from dscgen.readability import _Mark
 from dscgen.tests.test_heat_calibration import RATE, check_heat, config, rows
 
@@ -83,6 +84,30 @@ def test_corner_value_before_jpeg(key, factor, share, printed):
     assert visibility_raster.printed(scene, label) == printed
     row, = rows(scene)
     assert row["peak_use"] and row["dH"] is not None and row["dH_use"] == printed
+
+
+@pytest.mark.skipif(bool(missing(["Times New Roman"])), reason="requires the Times New Roman K/slash overlap")
+@pytest.mark.parametrize("jpeg,level,reason", [
+    (False, 167.2494, "unverified_scan_rate"),
+    (True, 167.2494, "unverified_scan_rate"),
+    (True, 166.5, None),
+    (True, 168.5, None),
+])
+def test_rate_separator_sharing_ink_with_k(jpeg, level, reason):
+    # One pixel changes when the slash is hidden at each adjacent level, none at 167.
+    keys = ["curve-colors", "plot-title-visible", "mass-text", "rate-text", "font-family", "font-size",
+            "dpi", "two-color"]
+    if jpeg:
+        keys.extend(["jpeg", "scan-rate", "curve-thickness"])
+    cfg = load().only(keys).set("base", event="melting", units="C_mW", noise="low", baseline="flat", style="plain")
+    cfg = cfg.set("curve-colors", palette="one black").set("plot-title-visible", template="none")
+    cfg = cfg.set("mass-text", form="Sample mass: {m} mg").set("rate-text", place="once in a corner", form="K/min")
+    cfg = cfg.set("font-family", family="Times New Roman").set("dpi", size="small", factor=1.55)
+    if jpeg:
+        cfg = cfg.set("scan-rate", rate=20).set("curve-thickness", width=3).set("jpeg", quality=80)
+    scene = make_plot(cfg.set("two-color", share=level / 255), 5)
+    assert visibility_raster.printed(scene, scene.texts.rate_labels[None]) == (reason is None)
+    check_heat(scene, reason)
 
 
 def cover(scene, artist, part, rule=False):
