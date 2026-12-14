@@ -53,6 +53,8 @@ def _replay(root, png):
             return None
     if test.image.size != root.image.size or not np.array_equal(test.image.xy, root.image.xy):
         return None
+    if getattr(test.image, "_source_box", None) != getattr(root.image, "_source_box", None):
+        return None
     return test.output
 
 
@@ -146,6 +148,9 @@ def _text_present(artist, root, matrix, image, renderer, original, groups=True):
     corners[:, 1] = root.geometry["size"][1] - corners[:, 1]
     points = np.column_stack((corners, np.ones(4))) @ matrix
     lower, upper = np.floor(points.min(axis=0)).astype(int), np.ceil(points.max(axis=0)).astype(int)
+    if not groups and getattr(root.image, "_source_box", None) is not None:
+        # A complete field can survive the loss of another line. Check individual glyphs below.
+        lower, upper = np.maximum(lower, 0), np.minimum(upper, image.size)
     if np.any(lower < 0) or np.any(upper > image.size) or np.any(upper <= lower):
         return False
     # A restored character box narrower than one independent sample per character or line
@@ -193,16 +198,19 @@ def _speck_mask(root):
 def _glyph_indices(artist, line):
     """String positions printed by Agg. MathText commands have no ink of their own."""
     if "$" in line and artist._preprocess_math(line)[1]:
-        return [m.start() for m in re.finditer(r"\\math(?:it|bfit|default)\{|[$}]|(.)", line) if m[1]]
+        # Braces outside a complete MathText command are part of the printed name.
+        tokens = re.finditer(r"\$\\math(?:it|bfit|default)\{([^{}$]*)\}\$|([^$])", line)
+        return [i for token in tokens for i in range(*token.span(token.lastindex))]
     return range(len(line))
 
 
 class _GlyphRenderer(RendererAgg):
     """Keep the original glyph positions, including kerning, when testing one letter at a time."""
-    def __init__(self, width, height, dpi, seen, minus):
+    def __init__(self, width, height, dpi, seen, minus, outside):
         super().__init__(width, height, dpi)
         self.samples = np.nonzero(seen) + (3,)
         self.minus = None if minus is None else np.nonzero(minus) + (3,)
+        self.outside = None if outside is None else np.nonzero(outside) + (3,)
         self.rows = []
 
     def _draw_text_glyphs_and_boxes(self, gc, x, y, angle, glyphs, boxes):
@@ -212,20 +220,21 @@ class _GlyphRenderer(RendererAgg):
             samples = self.samples
             if self.minus is not None and any(glyph[2] == glyph[0].get_char_index(ord(c)) for c in "−-"):
                 samples = self.minus
-            hit = np.asarray(self.buffer_rgba())[samples].any()
+            pixels = np.asarray(self.buffer_rgba())
+            hit = pixels[samples].any() and (self.outside is None or not pixels[self.outside].any())
             row.append((glyph[0], glyph[2], hit))
             self.clear()
         self.rows.append(row)
 
 
-def _lost_letters(artist, bounds, seen, minus=None):
+def _lost_letters(artist, bounds, seen, minus=None, outside=None):
     """A neighbouring digit can overhang the advance. Require pixels of each glyph itself."""
     from matplotlib.text import Text
     from matplotlib.transforms import Affine2D
     from .readability import _local
 
     x, y, w, h = bounds
-    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen, minus)
+    renderer = _GlyphRenderer(w, h, artist.figure.dpi, seen, minus, outside)
     Text.draw(_local(artist, Affine2D().translate(-x, -y)), renderer)
     text = artist.get_text()
     lines = text.split("\n")
@@ -271,10 +280,18 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
     turn = round(artist.get_rotation() / 90) % 4
     ink = np.rot90(mark.masks[0][::-1], -turn)
     raw = np.rot90(np.asarray(original.crop((x, top, x + w, top + h))), -turn)
+    # The page can be cut before a rotation expands its canvas. Count clipping in the PNG.
+    outside = None
+    box = getattr(root.image, "_source_box", None)
+    if box is not None:
+        left, upper, right, lower = box
+        if x < left or top < upper or x + w > right or top + h > lower:
+            yy, xx = np.ogrid[top:top + h, x:x + w]
+            outside = np.rot90((xx < left) | (xx >= right) | (yy < upper) | (yy >= lower), -turn)
     if not difference and ink.any():
         bg = np.rint(255 * np.array(artist.figure.get_facecolor()[:3])).astype(np.uint8)
         painted = np.any(raw != bg, axis=2)
-        if image is original and np.array_equal(ink != 0, painted):
+        if image is original and outside is None and np.array_equal(ink != 0, painted):
             return ()
         if artist is getattr(artist.axes, "title", None) and (painted & (ink == 0)).any():
             # A foreign stroke through the title needs one causal comparison, shared by its fields.
@@ -298,6 +315,8 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
             step = (a != b) & (left != right).any(axis=2)
         if covered is not None:
             step &= ~(covered[p] | covered[q])
+        if outside is not None:
+            step &= ~(outside[p] | outside[q])
         hit = np.zeros(ink.shape, bool)
         hit[p] = step & (a > b) if strict else step
         hit[q] |= step & (a < b) if strict else step
@@ -335,7 +354,8 @@ def _missing_glyphs(artist, root, matrix, image, renderer, original, *, differen
                 minus |= hit
             minus = np.rot90(minus, turn)
 
-    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn), minus)
+    clipped = None if outside is None else np.rot90(outside, turn)
+    return _lost_letters(artist, mark.bounds, np.rot90(seen, turn), minus, clipped)
 
 
 def _scale(axis, unit, present, label, missing=lambda a: (), *, unit_only=None):
@@ -389,6 +409,15 @@ def _calibration(scene, line, matrix, image):
     def present(artist):
         if artist not in checked:
             checked[artist] = _text_present(artist, root, matrix, image, renderer, original)
+            crop = getattr(root.image, "_source_box", None)
+            if not checked[artist] and crop and artist.get_visible() and artist.get_text():
+                # Cutting only the whitespace of a label leaves every printed glyph intact.
+                left, top, right, bottom = crop
+                x0, y0, x1, y1 = artist.get_window_extent(renderer).extents
+                height = root.geometry["size"][1]
+                if x0 < left or height - y1 < top or x1 > right or height - y0 > bottom:
+                    checked[artist] = (_text_present(artist, root, matrix, image, renderer, original, False)
+                                       and not missing(artist))
         return checked[artist]
 
     if not hasattr(scene, "_visibility_glyphs"):
@@ -425,7 +454,19 @@ def _calibration(scene, line, matrix, image):
              _text_present(title, root, matrix, image, renderer, original, False) else "")
     if x or y or not any(c.isdigit() for c in shown):
         return x, y, shown, ()
-    return x, y, shown, missing(title)
+    lost = missing(title)
+    italic = scene.runs.get("italic")
+    if "$" in shown and italic and italic.applied and "symbols" in italic.values["groups"][0]:
+        from .mutators.italic import is_bold, symbolize
+
+        # Item 113 changes the title's markup. Accept only its exact transformation.
+        source = scene.title_text
+        if source and "$" not in source and shown == symbolize(source, is_bold(scene, "title", title), False):
+            indices = _glyph_indices(title, shown.replace("\n", " "))
+            if "".join(shown[i] for i in indices) == source:
+                shown = source
+                lost = tuple(i for i, j in enumerate(indices) if j in lost)
+    return x, y, shown, lost
 
 
 def _printed(scene, artist):

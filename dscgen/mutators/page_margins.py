@@ -24,6 +24,15 @@ def apply(scene, m):
     left, right = margins(scene, m, w, "left", "right")
     top, bottom = margins(scene, m, h, "top", "bottom")
     scene.image.pad(left, top, right, bottom)
+    points = getattr(scene, "points", None)
+    if min(left, top, right, bottom) < 0 and points and ("box_tl",) in points["names"]:
+        # Earlier page steps only translate the PNG. Keep its half-open crop (left, top, right, bottom)
+        # in the source pixel grid, y down, before a rotation can expand the canvas.
+        i = points["names"].index(("box_tl",))
+        x, y = map(round, scene.image.xy[i] - points["xy"][i])
+        w, h = scene.image.size
+        width, height = scene.geometry["size"]
+        scene.image._source_box = max(0, -x), max(0, -y), min(width, w - x), min(height, h - y)
 
 
 MUTATOR = Mutator(
