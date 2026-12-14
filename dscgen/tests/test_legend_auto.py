@@ -11,7 +11,7 @@ def _strips(count):
             .set("curve-count", count=count).set("name-place", place="letters"))
 
 
-def _check_legend(scene, *, covers_curve):
+def _check_legend(scene, *, covers_curve, check_dividers=False):
     """Draw the original strokes alone so even ink hidden by an opaque legend is measured."""
     fig = scene.curves[0].handle.figure
     main, = fig.axes
@@ -19,7 +19,8 @@ def _check_legend(scene, *, covers_curve):
     assert legend.get_visible()
     assert [t.get_text() for t in legend.get_texts() if t.get_visible()] == [c.name for c in scene.curves]
     letters = [t for c in scene.curves for t in c.handle.axes.texts if t.get_visible()]
-    assert [t.get_text() for t in letters] == list("abcdefgh"[:len(scene.curves)])
+    marked = scene.runs["name-place"].values["place"] == ["letters"]
+    assert [t.get_text() for t in letters] == (list("abcdefgh"[:len(scene.curves)]) if marked else [])
     canvas = FigureCanvasAgg(fig)
     original = fig.dpi
     try:
@@ -39,6 +40,17 @@ def _check_legend(scene, *, covers_curve):
             x0, y0 = np.ceil(box.p0).astype(int)
             x1, y1 = np.floor(box.p1).astype(int)
             assert ink[y0:y1, x0:x1].any() == covers_curve, (dpi, box.bounds)
+            if check_dividers:
+                # The legend background can hide strip boundaries crossing its labels.
+                boundaries = RendererAgg(*fig.bbox.size, dpi)
+                labels = RendererAgg(*fig.bbox.size, dpi)
+                for c in scene.curves:
+                    c.handle.axes.spines["top"].draw(boundaries)
+                    c.handle.axes.spines["bottom"].draw(boundaries)
+                for name in legend.get_texts():
+                    name.draw(labels)
+                glyphs = np.asarray(labels.buffer_rgba())[:, :, 3] > 0
+                assert glyphs.any() and not np.asarray(boundaries.buffer_rgba())[:, :, 3][glyphs].any()
     finally:
         fig.set_dpi(original)
 
@@ -54,24 +66,30 @@ def test_auto_is_opt_in_and_skipped_draws_keep_the_ordinary_legend():
         assert skipped.output == ordinary.output
 
 
-def test_auto_clears_strip_curves_reproducibly_without_extra_random_draws():
-    cfg = _strips(3)
-    ordinary = make_plot(cfg, 5)
+@pytest.mark.parametrize("markers, seed", [(False, 5), (True, 29)])
+def test_auto_clears_strip_curves_reproducibly_without_extra_random_draws(markers, seed):
+    if markers:
+        # Five strips leave only a narrow band that the initial grid misses.
+        cfg = (_strips(5).set("name-place", place="legend").set("name-text", on=True, kind="substance")
+               .set("x-margin", on=True, margin=.02).set("markers", on=True, count=12, size=5))
+    else:
+        cfg = _strips(3)
+    ordinary = make_plot(cfg, seed)
     _check_legend(ordinary, covers_curve=True)
     auto = cfg.set("legend-place", on=True, place="auto")
-    scene = make_plot(auto, 5)
+    scene = make_plot(auto, seed)
     run = scene.runs["legend-place"]
     assert run.applied and run.values["place"] == ["auto"]
-    rng = np.random.default_rng([5, 100, 103])  # item 72's value stream
+    rng = np.random.default_rng([seed, 100, 103])  # item 72's value stream
     rng.integers(1)  # only the choice of place
     assert run.rng.bit_generator.state == rng.bit_generator.state
     assert scene.geometry == ordinary.geometry
     for before, after in zip(ordinary.curves, scene.curves, strict=True):
         np.testing.assert_array_equal(before.handle.get_xydata(), after.handle.get_xydata())
-    _check_legend(scene, covers_curve=False)
+    _check_legend(scene, covers_curve=False, check_dividers=markers)
     assert scene.spec.corners_taken == {scene.layout["corner"]}
     assert scene.output != ordinary.output
-    assert make_plot(auto, 5).output == scene.output
+    assert make_plot(auto, seed).output == scene.output
 
 
 @pytest.mark.parametrize("count, margin, covers_curve", [(3, 0.25, False), (8, 0.02, True)])

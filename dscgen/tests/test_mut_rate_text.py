@@ -2,7 +2,7 @@
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from dscgen import ConfigError, PlotFailed, load, make_plot
+from dscgen import ConfigError, PlotFailed, inspect_geometry, load, make_plot
 from dscgen.marks import start_index
 
 from .helpers import with_test_mutators
@@ -56,6 +56,42 @@ def test_at_the_start_of_each_curve():
                 assert (abs(box.x0 - x) < 1e-6) if c.direction == "heating" else (abs(box.x1 - x) < 1e-6)
 
 
+@pytest.mark.parametrize("place, count, extra, seed", [
+    ("start", 1, {}, 0),
+    ("start", 1, {"font-size": {"size": 6}}, 0),
+    ("start", 1, {"curve-thickness": {"width": 16}}, 0),
+    ("letters", 1, {}, 5),
+    ("start", 3, {}, 5),
+    ("letters", 3, {"strips": {}}, 5),
+    ("start", 3, {"right-scale": {}}, 0),
+])
+def test_rates_clear_names_at_recording_starts(place, count, extra, seed):
+    cfg = load().only(["curve-count", "name-place", MUT, *extra]).set("curve-count", count=count)
+    cfg = cfg.set("name-place", place=place).set(MUT, place="at each curve").update({"mutators": extra})
+    scene = make_plot(cfg, seed)
+    fig = scene.curves[0].handle.figure
+    FigureCanvasAgg(fig)
+    for dpi in (fig.dpi, scene.spec.dpi):
+        fig.set_dpi(dpi)
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        for c in scene.curves:
+            rate, = scene.texts.artists("other", curve=c)
+            name, = [a for a in scene.texts.artists("curve names", curve=c) if hasattr(a, "xy")]
+            i = start_index(c.x, c.direction)
+            assert rate.xy == (c.x[i], c.y[i]) and rate.get_text() == f"10 {scene.runs[MUT].values['form'][0]}"
+            assert name.get_text() and name.axes is rate.axes is c.handle.axes
+            if count == 1 and place == "letters":
+                assert name.xy != rate.xy and abs(rate.xyann[1]) == 4  # letter at the opposite end
+            boxes = [a.get_window_extent(renderer) for a in (rate, name)]
+            assert not boxes[0].overlaps(boxes[1])
+            for a, box in zip((rate, name), boxes):
+                frame = a.axes.bbox
+                assert frame.contains(*box.p0) and frame.contains(*box.p1)
+                point = a.axes.transData.transform(a.xy)[1]
+                assert max(box.y0 - point, point - box.y1) <= 2 * box.height
+
+
 @pytest.mark.parametrize("count, vary", [(12, False), (12, True), (18, False)])
 def test_rates_on_thin_strips_keep_their_own_starts(count, vary):
     keys = ["curve-count", "strips", MUT] + (["scan-rate"] if vary else [])
@@ -78,6 +114,22 @@ def test_rates_on_thin_strips_keep_their_own_starts(count, vary):
             x, y = rate.axes.transData.transform(rate.xy)
             assert not box.contains(x, y)
             assert max(abs(v) for v in rate.xyann) <= 4.0
+
+
+def test_rate_can_clear_a_noisy_curve_without_moving_the_name():
+    cfg = load().only(["name-place", MUT]).set("name-place", place="start").set(MUT, place="at each curve")
+    report = inspect_geometry(cfg, 0)
+    assert report["status"] == "ok" and len(report["checks"]) == 2
+    for check in report["checks"]:
+        rate, = [o["id"] for o in check["objects"] if o["label"] == "10 K/min"]
+        assert not any(c["a"] == rate and c["rule"] == "text-curve" for c in check["contacts"])
+
+
+def test_rate_beside_a_letter_keeps_room_for_direction_words():
+    cfg = load().only(["curve-count", "name-place", MUT, "cooling"]).set("curve-count", count=3)
+    scene = make_plot(cfg.set("name-place", place="letters").set(MUT, place="at each curve"), 35)
+    for c in scene.curves:
+        assert c.direction_marks and len(scene.texts.artists("other", curve=c)) == 2
 
 
 def test_rate_too_tall_for_its_strip_fails_explicitly():
