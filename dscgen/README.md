@@ -190,6 +190,20 @@ decoded image with a rendering that hides one line. The [masks](visibility.py) c
 along the projected stroke, recording limits, line breaks, clipping, covers and the required scale evidence
 for each quantity. A missing tangent contact or interrupted slope needs review even when the baseline
 intercept remains in frame. A peak can still be assessed on a connected stroke around the summit.
+At a peak or step, resampling can move a pixel centre outside the temperature window within
+the same edge column. In that case, one connected set of pixels sharing sides must span every
+column, with support on both sides of the centre inside the window. It must include some of
+the stroke at the measured, noisy centre. Its source pixels must belong to the window and
+contribute on that branch, including before JPEG compression.
+Even when every column has ink, two flanks can meet below an erased peak. To test for
+loss at a peak or step, follow the noisy line from the cell at the target temperature
+to the first new cell in each direction. All three source cells must contribute on that
+branch. The check combines them with the pen footprint and requires at least two distinct
+projected pixels. A single missing pixel or a natural gap between dashes cannot establish
+loss on its own. If all direct contributions vanish, the check removes these source pixels
+and repeats the image effects. A surviving contribution must change the same pixel before
+and after compression. No contribution gives `missing_center_stroke`, and an unverified
+replay gives `unverified_replay`. Both require review.
 After a page crop (item 118), the check uses both the original point and the noisy stroke within
 the retained part of the PNG. A rotation can put a cut point inside the final canvas (`inside_image`)
 without restoring it (`outside_source`). A tangent intercept need not lie on the stroke.
