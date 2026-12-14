@@ -10,7 +10,6 @@ import pytest
 from dscgen import MUTATORS, generate, load, make_plot
 from dscgen.boundaries import SIDES, event_reference, plot_points, screen_order, temperatures
 from dscgen.labels import CORNERS, columns, covered_points, final_points, record, rows
-from dscgen.visibility import TARGETS
 
 from .helpers import with_test_mutators
 
@@ -53,7 +52,7 @@ def test_tangents_and_inverse_projection_on_each_branch(event, invert):
             p = points[role]
             t = p["temperature_C"]
             assert t == r[role + "_C"] == r[side + "_C"] == temperatures(line, ev)[role]
-            assert p["xy_px"] == [r[side + "_x"], r[side + "_y"]]
+            assert p["xy_px"] == [r[side + "_x"], r[side + "_y"]] == [r[role + "_x"], r[role + "_y"]]
             level = 0.
             if ev.is_step:
                 cold = (role == "start") == (line.direction == "heating")
@@ -108,6 +107,32 @@ def test_no_opposite_tangent_does_not_destroy_a_known_peak_and_onset():
     assert ref["points"]["start"]["temperature_C"] == before["onset_C"]
     assert ref["points"]["end"] is None and not ref["sides"]
     assert ref["issues"] == {"end": "undefined_tangent"}
+    row, = rows(s, "x.png", columns(MUTATORS))
+    assert row["start_C"] == before["onset_C"] and row["end_C"] is row["end_x"] is row["end_y"] is None
+    assert row["start_x"] is not None and row["peak_C"] == before["peak_C"]
+    assert row["left_C"] is row["right_C"] is None
+
+
+@pytest.mark.parametrize("x,order", [(0., "equal_x"), (.75, "same_column")])
+def test_unordered_boundaries_preserve_recording_coordinates_and_zeroes(x, order):
+    scene = make_plot(load().set("base", event="melting"), 3)
+    # Exercise exact zeroes at the export boundary, independently of the random draws.
+    event, = scene.curves[0].drawn_events
+    event.truth.update(peak_C=0., dH=0.)
+    event.plot_points["peak"] = (scene.units.x(0.), 0.)
+    for role, pt in (("start", (0., 0.)), ("end", (x, 1.))):
+        scene.image.xy[scene.points["names"].index((role, 0, 0))] = pt
+    row, = rows(scene, "x.png", columns(MUTATORS))
+    saved, = record(scene, "x.png")["curves"][0]["events"]
+    ref = saved["reference"]
+    assert ref["order"] == row["boundary_order"] == order and not ref["sides"]
+    assert row["left_C"] is row["right_C"] is row["left_x"] is row["right_x"] is None
+    assert row["peak_C"] == row["event_y"] == row["dH"] == saved["truth"]["dH"] == 0.
+    assert row["tg_C"] is row["tg_x"] is None
+    for role, xy in (("start", [0., 0.]), ("end", [x, 1.])):
+        assert row[role + "_C"] == event.boundary_C[role] is not None
+        assert [row[role + "_x"], row[role + "_y"]] == ref["points"][role]["xy_px"] == xy
+        assert row[role + "_inside_image"] and not row[role + "_inside_box"]
 
 
 def test_covered_and_cropped_boundaries_keep_their_coordinates_and_roles():
@@ -127,6 +152,9 @@ def test_covered_and_cropped_boundaries_keep_their_coordinates_and_roles():
     assert ref["sides"] == {"left": "start", "right": "end"}
     assert ref["points"]["start"]["xy_px"][0] < 0 and not ref["points"]["start"]["inside_image"]
     assert ref["points"]["end"]["inside_image"]
+    row, = rows(s, "x.png", columns(MUTATORS))
+    assert row["start_x"] == row["left_x"] < 0 and not row["start_inside_image"]
+    assert row["start_covered"] == row["left_covered"] == 1
 
 
 def test_export_links_panels_and_branches_and_preserves_breaks(tmp_path):
@@ -145,17 +173,16 @@ def test_export_links_panels_and_branches_and_preserves_breaks(tmp_path):
         line = [curve, *curve["branches"]][int(r["branch"])]
         assert (line["axis"], line["panel"]) == (r["axis"], int(r["panel"]))
         ev = line["events"][int(r["event_number"])]
-        assert ev["index"] == int(r["event_index"]) and r["image_route"] == rec["image_route"]
-        for name in TARGETS:
-            for field in ("state", "reason", "use"):
-                assert r[f"{name}_{field}"] == str(ev["masks"][name][field])
+        assert ev["index"] == int(r["event_index"])
         for side in SIDES:
             role = r[f"{side}_recording_role"]
             p = ev["reference"]["points"][role]
-            assert p["temperature_C"] == float(r[role + "_C"])
+            assert p["temperature_C"] == float(r[role + "_C"]) == float(r[side + "_C"])
+            for field in ("x", "y", "inside_box", "inside_image", "covered", "in_break"):
+                assert r[f"{role}_{field}"] == r[f"{side}_{field}"]
             gap = any(a < p["temperature_C"] < b for a, b in curve["info"]["line-breaks"]["gaps_C"][0])
             assert p["in_break"] == gap == int(r[side + "_in_break"])
             if gap:
-                assert r[side + "_use"] == "False" and p["xy_px"] is not None
+                assert [float(r[role + "_x"]), float(r[role + "_y"])] == p["xy_px"]
                 gaps_seen += 1
     assert gaps_seen > 0

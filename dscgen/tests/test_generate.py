@@ -4,20 +4,18 @@ import json
 from importlib import import_module
 from multiprocessing.pool import ThreadPool
 
+import numpy as np
 import pytest
+from PIL import Image
 
-from dscgen import MUTATORS, PlotFailed, generate, load
+from dscgen import MUTATORS, PlotFailed, generate, load, make_plot
 from dscgen.chain import ordered_keys
 from dscgen.config import read_yaml
-from dscgen.generate import target_record
 from dscgen.labels import columns
-from dscgen.visibility import TARGETS, available_targets
 
 from .helpers import with_test_mutators
 
-ROUTES = ("refusal", "review", "empty")
-FILES = ["config.yaml", "empty.txt", "failed.csv", "labels.csv", "plots.jsonl", "refusal.txt",
-         "review.txt", "run.json", "targets.jsonl"]
+FILES = ["config.yaml", "failed.csv", "labels.csv", "plots.jsonl", "run.json"]
 
 
 def read_csv(path):
@@ -32,7 +30,7 @@ def read_jsonl(path):
 
 def run_info(out):
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
-    assert sum(run["image_routes"].values()) + run["failed"] == run["n"]
+    assert "image_routes" not in run and run["written"] + run["failed"] == run["n"]
     return run
 
 
@@ -45,10 +43,10 @@ def test_outputs(tmp_path):
     assert read_csv(out / "failed.csv") == []
     records = read_jsonl(out / "plots.jsonl")
     assert [r["seed"] for r in records] == list(range(2000, 2005))
-    exported = read_jsonl(out / "targets.jsonl")
-    for rec, row, target in zip(records, rows, exported, strict=True):
-        branch = {"events": [json.loads(json.dumps(available_targets(row)))]}
-        assert target == {"path": rec["path"], "panels": [{"curves": [{"branches": [branch]}]}]}
+    assert "image_route" not in rows[0]
+    assert not any(key.endswith(("_state", "_reason", "_use")) for key in rows[0])
+    for rec, row in zip(records, rows, strict=True):
+        assert row["path"] == rec["path"]
         truth = rec["curves"][0]["events"][0]["truth"]
         assert [truth[k] for k in ("onset_C", "peak_C", "dH", "tg_C")] == [
             float(row[k]) if row[k] else None for k in ("onset_C", "peak_C", "dH", "tg_C")]
@@ -62,111 +60,114 @@ def test_outputs(tmp_path):
     run = run_info(out)
     assert run["n"] == 5 and run["first_seed"] == 2000 and run["versions"]["numpy"]
     assert run["ordered_keys"] == list(ordered_keys(MUTATORS)) and run["mutators_on"] == []
-    assert run["image_routes"] == {"numeric": 5, "refusal": 0, "review": 0, "empty": 0}
-    assert all((out / f"{route}.txt").read_bytes() == b"" for route in ROUTES)
+    assert run["written"] == 5
     assert not list(out.rglob("*.tmp"))
 
 
-@pytest.mark.parametrize("route,seed", [("refusal", 6686), ("review", 174), ("empty", 1)])
-def test_non_numeric_images_have_exclusive_path_lists(tmp_path, route, seed):
-    cfg = (load().only(["event-number"]).set("event-number", count=[0, 1]) if route == "empty"
-           else load().only(["dpi", "two-color"]))
-    out = generate(cfg, 1, seed, tmp_path / "set")
+def checked_plot(out):
+    """Match the CSV to every drawn event, including its values, coordinates and recording order."""
     rec, = read_jsonl(out / "plots.jsonl")
-    assert rec["image_route"] == route
-    assert list(out.rglob("*.png")) == [out / rec["path"]]
-    for name in ROUTES:
-        paths = (out / f"{name}.txt").read_text(encoding="utf-8").splitlines()
-        assert paths == ([rec["path"]] if name == route else [])
-    assert run_info(out)["image_routes"][route] == 1
-    assert not read_jsonl(out / "targets.jsonl") and not read_csv(out / "failed.csv")
+    assert run_info(out)["written"] == 1 and (out / rec["path"]).is_file()
+    assert "image_route" not in rec
     rows = read_csv(out / "labels.csv")
-    assert target_record(rec["path"], rows) is None
-    if route == "empty":
-        assert not rows
-    else:
-        assert float(rows[0]["peak_C"]) == rec["curves"][0]["events"][0]["truth"]["peak_C"]
+    items = [(line, ev) for panel in [rec, *rec.get("panels", [])] for c in panel["curves"]
+             for line in [c, *c["branches"]] for ev in line["events"] if ev["drawn"]]
+    for r, (line, ev) in zip(rows, items, strict=True):
+        assert "masks" not in ev and r["path"] == rec["path"]
+        assert [int(r[k]) for k in ("panel", "curve", "branch", "event_number", "event_index")] == [
+            line["panel"], line["index"], line["branch"], ev["event_number"], ev["index"]]
+        assert r["direction"] == line["direction"] and r["event_direction"] == ev["direction"]
+        assert r["event"] == ev["type"]
+        for key in ("onset_C", "peak_C", "tg_C", "dH"):
+            assert (float(r[key]) if r[key] else None) == ev["truth"][key]
+        center = "tg" if ev["type"] == "glass_transition" else "peak"
+        assert float(r["event_y"]) == ev["plot_points"][center][1]
+        assert bool(r["dH"]) == (center == "peak")
+        ref = ev["reference"]
+        for kind in (center, "start", "end", "left", "right"):
+            point = ref["points"][ref["sides"].get(kind, kind)]
+            assert float(r[kind + "_C"]) == point["temperature_C"]
+            assert [float(r[kind + "_x"]), float(r[kind + "_y"])] == point["xy_px"]
+    return rec, rows
 
 
-def test_anonymous_groups_ignore_missing_events_and_recording_order():
-    hidden = dict(panel=9, curve=6, branch=3, event_number=4, n_events=7, direction="cooling", event="melting",
-                  peak_C=432., left_recording_role="end", **{k + "_state": "hidden" for k in TARGETS})
-    a = dict(hidden, peak_state="visible", peak_use=True, peak_x=10., peak_y=15.)
-    b = dict(hidden, right_C_state="visible", right_C_use=True, right_C=0.)
-    rows = [hidden, a, b, dict(a, branch=4), dict(b, curve=8), dict(a, panel=12)]
-    projection = target_record("img.png", rows)
-    assert projection == target_record("img.png", reversed(rows[1:]))
-    assert projection == target_record("img.png", [dict(r, panel=20 - r["panel"], branch=10 - r["branch"],
-                                                       peak_C=789., direction="heating") for r in rows])
-    peak, right = {"peak": (10., 15.)}, {"right_C": 0.}
-    single = {"branches": [{"events": [peak]}]}
-    pair = {"branches": [{"events": [peak, right]}, {"events": [peak]}]}
-    other = {"branches": [{"events": [right]}]}
-    assert projection == {"path": "img.png", "panels": [{"curves": [pair, other]}, {"curves": [single]}]}
-    assert target_record("img.png", [dict(hidden, peak_C_state="visible", peak_C_use=False)]) is None
+@pytest.mark.parametrize("event,center", [("crystallization", "peak"), ("glass_transition", "tg")])
+def test_break_at_center_preserves_all_values(tmp_path, event, center):
+    cfg = (load().only(["line-breaks"]).set("base", event=event, baseline="flat", noise="low")
+           .set("line-breaks", number=1, length=.03))
+    rec, (row,) = checked_plot(generate(cfg, 1, 24715, tmp_path / "gap"))
+    _, (original,) = checked_plot(generate(cfg.only([]), 1, 24715, tmp_path / "intact"))
+    (lo, hi), = rec["curves"][0]["info"]["line-breaks"]["gaps_C"][0]
+    assert lo < float(row[center + "_C"]) < hi
+    assert row[center + "_in_break"] == "1"
+    for key in row:
+        if not key.endswith("_in_break"):
+            assert row[key] == original[key], key
 
 
-def broken_peaks():
-    return (load().only(["event-number", "line-breaks"]).set("event-number", count=2)
-            .set("line-breaks", number=2, length=.35).set("base", event="melting"))
+def test_crossing_curves_and_points_inside_translucent_legend(tmp_path):
+    cfg = load().only(["curve-count"]).set("curve-count", count=4)
+    scene = make_plot(cfg, 19)
+    legend = scene.curves[0].handle.axes.get_legend()
+    assert 0 < legend.get_frame().get_facecolor()[3] < 1
+    a, b = scene.curves[1], scene.curves[3]
+    assert np.array_equal(a.x, b.x) and (a.y - b.y).min() < 0 < (a.y - b.y).max()
+    _, rows = checked_plot(generate(cfg, 1, 19, tmp_path / "set"))
+    assert len(rows) == 4 and rows[2]["tg_covered"] == rows[3]["peak_covered"] == "1"
 
 
-def test_breaks_send_hidden_peaks_and_a_missing_tangent_contact_to_review(tmp_path):
-    out = generate(broken_peaks(), 2, 0, tmp_path / "set")
-    assert run_info(out)["image_routes"] == {"numeric": 0, "refusal": 0, "review": 2, "empty": 0}
-    assert (out / "review.txt").read_text(encoding="utf-8") == "0/0.png\n0/1.png\n"
-    assert not read_jsonl(out / "targets.jsonl")
-    rows = read_csv(out / "labels.csv")
-    assert len(rows) == 4 and all(r["peak_C"] and r["peak_reason"] == "line_break" for r in rows)
-    assert all(r["dH_reason"] == "incomplete_interval" and not available_targets(r) for r in rows)
-    first, second = read_jsonl(out / "plots.jsonl")
+def test_blank_image_keeps_its_event(tmp_path):
+    cfg = load().only(["curve-thickness", "dpi", "two-color"])
+    out = generate(cfg, 1, 6686, tmp_path / "set")
+    rec, (row,) = checked_plot(out)
+    with Image.open(out / rec["path"]) as im:
+        assert im.convert("RGB").getextrema() == ((255, 255),) * 3
+    assert float(row["peak_C"]) == 248.34 and float(row["dH"]) > 0
+    assert row["tg_C"] == row["tg_x"] == row["tg_y"] == ""
+
+
+def test_empty_curves_and_return_branches_have_no_event_rows(tmp_path):
+    cfg = load().only(["event-number", "return-loop"]).set("event-number", count=[0, 1])
+    rec, rows = checked_plot(generate(cfg, 1, 1, tmp_path / "empty"))
+    curve, = rec["curves"]
+    back, = curve["branches"]
+    assert curve["n_events"] == back["n_events"] == 0 and not rows
+    assert not curve["events"][0]["drawn"] and back["events"] == []
+
+    cfg = cfg.only(["event-number", "curve-count"]).set("curve-count", count=4)
+    rec, rows = checked_plot(generate(cfg, 1, 1, tmp_path / "mixed"))
+    assert [c["n_events"] for c in rec["curves"]] == [0, 1, 1, 0]
+    assert [r["curve"] for r in rows] == ["1", "2"]
+
+
+def test_multiple_peaks_in_breaks_keep_their_intercepts(tmp_path):
+    cfg = (load().only(["event-number", "line-breaks"]).set("event-number", count=2)
+           .set("line-breaks", number=2, length=.35).set("base", event="melting"))
+    first, rows = checked_plot(generate(cfg, 1, 0, tmp_path / "both"))
     gaps = first["curves"][0]["info"]["line-breaks"]["gaps_C"][0]
-    for row, (lo, hi) in zip(rows[:2], gaps, strict=True):
+    for row, (lo, hi) in zip(rows, gaps, strict=True):
         assert lo < float(row["left_C"]) < float(row["peak_C"]) < float(row["right_C"]) < hi
-    # Seed 1 exposes the first intercept but loses the steepest point on its rising flank.
-    lo, hi = second["curves"][0]["info"]["line-breaks"]["gaps_C"][0][0]
-    assert float(rows[2]["left_C"]) < lo < 162.74 < float(rows[2]["peak_C"]) < hi
-    assert rows[2]["left_reason"] == rows[2]["left_C_reason"] == "missing_tangent_contact"
-    assert rows[2]["left_state"] == rows[2]["left_C_state"] == "review"
+        assert row["left_in_break"] == row["right_in_break"] == row["peak_in_break"] == "1"
+    for seed, contact in [(1, 162.74), (27, 191.34)]:
+        rec, (a, b) = checked_plot(generate(cfg, 1, seed, tmp_path / str(seed)))
+        lo, hi = rec["curves"][0]["info"]["line-breaks"]["gaps_C"][0][0]
+        assert float(a["left_C"]) < min(contact, lo) < max(contact, lo) < float(a["peak_C"]) < hi
+        assert (lo < contact) == (seed == 1)
+        assert a["peak_in_break"] == b["peak_in_break"] == "1"
 
 
-def test_breaks_leave_one_boundary_and_no_placeholder_for_the_other_event(tmp_path):
-    out = generate(broken_peaks(), 1, 27, tmp_path / "set")
-    assert run_info(out)["image_routes"] == {"numeric": 1, "refusal": 0, "review": 0, "empty": 0}
-    assert all((out / f"{route}.txt").read_bytes() == b"" for route in ROUTES)
-    a, b = read_csv(out / "labels.csv")
-    assert a["path"] == b["path"] == "0/27.png" and not available_targets(b)
-    assert a["peak_reason"] == b["peak_reason"] == "line_break"
-    # The first gap starts after the left tangent contact and before the summit.
-    rec, = read_jsonl(out / "plots.jsonl")
-    lo, hi = rec["curves"][0]["info"]["line-breaks"]["gaps_C"][0][0]
-    assert float(a["left_C"]) < 191.34 < lo < float(a["peak_C"]) < hi
-    assert a["left_reason"] == "stroke_present" and set(available_targets(a)) == {"left", "left_C"}
-    event = {"left": [float(a["left_x"]), float(a["left_y"])], "left_C": float(a["left_C"])}
-    curve = {"branches": [{"events": [event]}]}
-    assert read_jsonl(out / "targets.jsonl") == [{"path": a["path"], "panels": [{"curves": [curve]}]}]
-
-
-def test_rebuild_targets_from_csv_with_branches_and_missing_y_scale(tmp_path):
+def test_all_panels_and_branches_without_y_numbers(tmp_path):
     cfg = (load().only(["panels", "return-loop", "curve-count", "y-numbers", "event-number"])
            .set("panels", rows=1, cols=2).set("curve-count", count=2).set("event-number", count=2)
            .set("base", event="melting"))
     out = generate(cfg, 1, 3, tmp_path / "set")
-    run = run_info(out)
-    assert run["mutators_on"] == ["curve-count", "panels", "event-number", "return-loop", "y-numbers"]
-    rows = read_csv(out / "labels.csv")
-    projected, = read_jsonl(out / "targets.jsonl")
-    assert projected == json.loads(json.dumps(target_record(rows[0]["path"], rows)))
-    assert len(projected["panels"]) == 2
-    for panel in projected["panels"]:
-        assert len(panel["curves"]) == 2
-        for curve in panel["curves"]:
-            assert len(curve["branches"]) == 2
-            for branch in curve["branches"]:
-                assert len(branch["events"]) == 2
-                for event in branch["events"]:
-                    assert {"peak", "peak_C"} <= set(event) <= {"left", "right", "peak", "left_C", "right_C", "peak_C"}
-    assert all(r["dH"] and r["event_y"] for r in rows)
+    assert run_info(out)["mutators_on"] == ["curve-count", "panels", "event-number", "return-loop", "y-numbers"]
+    rec, rows = checked_plot(out)
+    assert rec["grid"] == [1, 2]
+    assert [(int(r["panel"]), int(r["curve"]), int(r["branch"]), int(r["event_number"])) for r in rows] == [
+        (p, c, b, j) for p in range(2) for c in range(2) for b in range(2) for j in range(2)]
+    assert {r["direction"] for r in rows} == {"heating", "cooling"}
+    assert all(r["y_numbers_shown"] == "0" and r["dH"] and r["event_y"] for r in rows)
 
 
 def test_a_plot_that_cannot_be_made_is_skipped(tmp_path, capsys):
@@ -177,7 +178,6 @@ def test_a_plot_that_cannot_be_made_is_skipped(tmp_path, capsys):
     assert sorted(p.name for p in (out / "0").iterdir()) == ["5.png", "6.png", "8.png"]
     assert [int(r["seed"]) for r in read_csv(out / "labels.csv")] == [5, 6, 8]
     assert [json.loads(line)["seed"] for line in open(out / "plots.jsonl", encoding="utf-8")] == [5, 6, 8]
-    assert [r["path"] for r in read_jsonl(out / "targets.jsonl")] == ["0/5.png", "0/6.png", "0/8.png"]
     assert run_info(out)["failed"] == 1
     assert "1 of 4 plots skipped" in capsys.readouterr().out
     assert not list(out.rglob("*.tmp"))
@@ -193,7 +193,7 @@ def test_other_errors_stop_the_run(tmp_path):
             generate(cfg.only(["test-fail-all"]), 3, 5, tmp_path / "all")
         assert len(read_csv(tmp_path / "all" / "failed.csv")) == 3
         assert run_info(tmp_path / "all")["failed"] == 3
-        assert not read_jsonl(tmp_path / "all" / "targets.jsonl")
+        assert not read_jsonl(tmp_path / "all" / "plots.jsonl") and not read_csv(tmp_path / "all" / "labels.csv")
 
 
 def test_refuses_a_folder_with_files_and_large_seeds(tmp_path):

@@ -7,11 +7,10 @@ import numpy as np
 import pytest
 
 from dscgen import MUTATORS, PlotFailed, load, make_plot
-from dscgen.labels import record
+from dscgen.labels import columns, record, rows
 from dscgen.mutator import Mutator, MutatorRun
 from dscgen.mutators.zoom_fragment import choose
 from dscgen.rules import Rules
-from dscgen.visibility_raster import _replay
 
 
 def test_closed_intersections_are_local_and_only_stricter_limits_are_recorded():
@@ -86,7 +85,7 @@ def test_zoom_records_the_chosen_event_and_the_actual_magnification_range():
     assert entry["scope"]["length"] == values["length"][0]
 
 
-def test_replay_does_not_change_panel_rules_or_the_order_of_calls(monkeypatch):
+def test_export_does_not_change_panel_rules_or_the_order_of_calls(monkeypatch):
     def probe(scene, m):
         for panel in scene.panels:
             rules = panel.rules
@@ -96,7 +95,7 @@ def test_replay_does_not_change_panel_rules_or_the_order_of_calls(monkeypatch):
     cfg = load().only(["panels", "event-shift"]).set("panels", rows=1, cols=2)
     monkeypatch.setitem(MUTATORS, "probe", Mutator(9311, "probe", "image", {}, probe))
     scene = make_plot(cfg.update({"mutators": {"probe": {"on": True, "p": 1}}}), 5)
-    assert _replay(scene, scene.png) == scene.output
+    assert len(rows(scene, "plot.png", columns(MUTATORS))) == 2
     data = json.loads(json.dumps(record(scene, "plot.png"), allow_nan=False))
     assert data["applied_keys"] == ["panels", "event-shift", "probe"]
     assert data["panels"][0]["applied_keys"] == ["panels", "event-shift"]

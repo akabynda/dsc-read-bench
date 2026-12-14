@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from dscgen import MUTATORS, draw, labels, load, make_plot
-from dscgen.generate import target_record
 
 from .helpers import with_test_mutators
 
@@ -30,7 +29,7 @@ def observe_export(monkeypatch, measure):
     return saved
 
 
-def test_text_just_below_onset_keeps_the_readable_boundary(monkeypatch):
+def test_text_just_below_onset_does_not_cover_the_boundary(monkeypatch):
     def measure(scene, renderer):
         word, = scene.texts.artists("event texts", curve=0, event=2)
         assert word.get_text() == "crystallization"
@@ -48,12 +47,8 @@ def test_text_just_below_onset_keeps_the_readable_boundary(monkeypatch):
     event, = [e for e in labels.record(scene, "x.png")["curves"][7]["events"] if e["event_number"] == 3]
     assert event["reference"]["points"]["start"]["covered"] is False
     assert row["left_C"] == event["truth"]["onset_C"]
-    assert row["left_use"] and row["left_C_use"] and not row["dH_use"]
-    assert event["masks"]["dH"]["reason"] == "ambiguous_mass"
-    panel, = target_record("x.png", rows)["panels"]
-    target, = [e for c in panel["curves"] for b in c["branches"] for e in b["events"]
-               if e.get("peak_C") == row["peak_C"]]
-    assert target["left"] == (x, y) and target["left_C"] == row["left_C"] and "dH" not in target
+    assert [x, y] == event["reference"]["points"]["start"]["xy_px"]
+    assert row["dH"] == event["truth"]["dH"] is not None
 
 
 def test_fractional_canvas_inverted_axes_and_rotated_covers(monkeypatch):
@@ -82,12 +77,10 @@ def test_fractional_canvas_inverted_axes_and_rotated_covers(monkeypatch):
         states = deepcopy([r.rng.bit_generator.state for r in scene.runs.values()])
         row, = labels.rows(scene, "x.png", labels.columns(MUTATORS))
         assert states == [r.rng.bit_generator.state for r in scene.runs.values()]
-        assert scene._visibility_repeated
-        assert row["peak_covered"] == 1 and row["peak_reason"] == "cover_at_target"
+        assert row["peak_covered"] == 1
         assert row["left_recording_role"] == "end" and row["right_recording_role"] == "start"
-        target, = target_record("x.png", [row])["panels"][0]["curves"][0]["branches"][0]["events"]
-        assert set(target) == {"left", "left_C", "right", "right_C"}
         event = labels.record(scene, "x.png")["curves"][0]["events"][0]
+        assert [row["peak_x"], row["peak_y"]] == event["reference"]["points"]["peak"]["xy_px"]
         assert row["peak_C"] == event["truth"]["peak_C"] is not None
         assert row["dH"] == event["truth"]["dH"] is not None
 

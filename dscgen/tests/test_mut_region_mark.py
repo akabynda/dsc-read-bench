@@ -6,8 +6,7 @@ import pytest
 from PIL import Image
 
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
-from dscgen.labels import CORNERS, FLAGS, MASK_COLUMNS, POINTS, SIDES, columns, rows
-from dscgen.visibility import TARGETS
+from dscgen.labels import CORNERS, FLAGS, POINTS, ROLES, SIDES, columns, rows
 
 from .helpers import ink
 from .test_points import check_scene, ink_near
@@ -16,8 +15,8 @@ CONSTRUCTIONS = ["tangent", "peak-line", "peak-limits", "top-mark", "vertical-li
                  "region-mark"]
 # label columns that follow the axis limits, the box and the pixels
 GEOMETRY = {"xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "y_offset_text", "x_step",
-            "y_step", *(f"{n}_{p}" for n in POINTS + SIDES + CORNERS for p in ("x", "y") + FLAGS),
-            *(f"{n}_covered" for n in POINTS + SIDES)}
+            "y_step", *(f"{n}_{p}" for n in POINTS + ROLES + SIDES + CORNERS for p in ("x", "y") + FLAGS),
+            *(f"{n}_covered" for n in POINTS + ROLES + SIDES)}
 
 
 def cfg_with(more=(), **values):
@@ -57,11 +56,8 @@ def to_pixels(s, xy):
 
 
 def others(rows_):
-    """Compare truth independently from geometry and visibility. A construction can cover part of a stroke."""
-    for r in rows_:
-        for name in TARGETS:
-            assert r[name + "_reason"] and r[name + "_use"] == (r[name + "_state"] == "visible")
-    return [{k: v for k, v in r.items() if k not in GEOMETRY and k not in MASK_COLUMNS} for r in rows_]
+    """Compare truth independently of the axis limits, point coordinates and covers."""
+    return [{k: v for k, v in r.items() if k not in GEOMETRY} for r in rows_]
 
 
 def check_pixels(rows_):

@@ -3,12 +3,10 @@ from unittest.mock import patch
 
 import matplotlib as mpl
 import pytest
-from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.text import Text
 
-from dscgen import MUTATORS, draw, labels, load, make_plot, pipeline, visibility_raster
-from dscgen.generate import target_record
+from dscgen import MUTATORS, draw, labels, load, make_plot, pipeline
 
 
 def strip_plot(n, ticks, layout, export):
@@ -40,7 +38,7 @@ def strip_plot(n, ticks, layout, export):
     drawn = {c.axes_name: [t.get_loc() for t in c.handle.axes.yaxis.majorTicks if {t.label1, t.label2} & shown]
              for c in scene.curves}
     rows = labels.rows(scene, "x.png", labels.columns(MUTATORS))
-    assert scene._visibility_repeated and scene.curves[0].handle.figure.dpi == layout
+    assert scene.curves[0].handle.figure.dpi == layout
     return scene, drawn, rows, labels.record(scene, "x.png")
 
 
@@ -57,23 +55,19 @@ def test_strip_steps_at_export_density(layout, export, locations):
 
 
 @pytest.mark.parametrize("layout", [246, 62])
-def test_cached_ticks_cannot_calibrate_a_strip(layout):
+def test_sparse_ticks_leave_step_empty_and_preserve_ordinates(layout):
     scene, drawn, rows, record = strip_plot(8, [12, 24], layout, 62)
     if layout == 246:
         assert drawn["strip 2"] == [9] and drawn["strip 3"] == [4.5]
-    targets = target_record("x.png", rows)
-    events = [e for c in targets["panels"][0]["curves"] for b in c["branches"] for e in b["events"]]
     checked = []
     for row in rows:
-        if len(drawn[row["axis"]]) >= 2 or not row["peak_use"]:
+        if len(drawn[row["axis"]]) >= 2:
             continue
         checked.append(row["curve"])
-        assert not row["event_y_use"] and row["event_y_reason"] == "missing_tick_labels"
-        private, = record["curves"][row["curve"]]["events"]
-        assert private["plot_points"]["peak"][1] == row["event_y"] is not None
-        assert private["masks"]["event_y"] == dict(state="review", reason="missing_tick_labels", use=False)
-        target, = [e for e in events if e.get("peak") == (row["peak_x"], row["peak_y"])]
-        assert "event_y" not in target and target["peak_C"] == row["peak_C"]
+        assert row["y_step"] is None
+        event, = record["curves"][row["curve"]]["events"]
+        assert event["plot_points"]["peak"][1] == row["event_y"] is not None
+        assert row["dH"] == event["truth"]["dH"] is not None
     assert checked and (layout != 246 or {6, 7}.issubset(checked))
 
 
@@ -84,27 +78,6 @@ def test_main_axes_with_zero_or_one_tick_have_no_step():
     ax.set_yticks([.5])
     for geometry in (draw.capture(fig, ax, (640, 480)), draw.axes_geometry(ax)):
         assert geometry["x_step"] is geometry["y_step"] is None
-
-
-def test_hidden_ticks_and_axes_cannot_calibrate():
-    fig = Figure()
-    FigureCanvasAgg(fig)
-    ax = fig.subplots()
-    ax.set_ylabel("Heat (mW)")
-    ax.set_yticks([0, 1])
-    fig.canvas.draw()
-
-    def scale():
-        return visibility_raster._scale(ax.yaxis, "mW", lambda a: a.get_visible() and a.get_text(), ax.yaxis.label)
-
-    assert scale() == ""
-    tick = ax.yaxis.get_major_ticks()[0]
-    for artist in (tick, tick.label1, ax.yaxis, ax):
-        artist.set_visible(False)
-        assert scale() == "missing_tick_labels"
-        artist.set_visible(True)
-    ax.set_axis_off()
-    assert scale() == "missing_tick_labels"
 
 
 def test_geometry_failure_restores_layout_dpi(monkeypatch):
