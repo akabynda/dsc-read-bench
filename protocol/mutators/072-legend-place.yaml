@@ -2,5 +2,5 @@ legend-place:   # item 72, layout stage
   on: false
   p: 1
   # Where the legend stands. Original: in a corner; pictures: inside at a random place (legend-place_1.png) and right of
-  # the frame (legend-place_2.png); the item's list.
+  # the frame (legend-place_2.png). Set place: auto to try to keep curves clear inside the frame.
   place: [inside, outside right, below]

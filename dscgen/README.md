@@ -123,6 +123,8 @@ After all panels finish `draw_final` and styling, `readability.check_readability
 
 On contact, a corner stack or the default legend can slide within its corner, then both resolutions are checked again. Explicit legend locations stay fixed. An unresolved contact or cut glyph raises `PlotFailed` with the panel, labels, dpi and pixel coordinates measured from the lower left. This check precedes image processing and does not test curve readability.
 
+Use `cfg.set("legend-place", on=True, place="auto")` to try to keep the legend off the curves inside the frame. If no candidate is clear, the legend keeps its readable position. See [legend placement](../docs/mutators/072-legend-place.md) for the other modes and the default selection.
+
 `texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows; event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. If the required text cannot fit, generation records `PlotFailed`.
 
 `marks.register_direction_mark(scene, line, artist)` records an artist in `line.direction_marks` and registers direction words as owned texts. Cooling, return-loop and direction-arrow use this registry to avoid duplicate marks. `marks.place_direction_words(scene, fig, words)` fits direction-arrow words near their recording starts after layout, clear of drawn lines and other texts; it raises `PlotFailed` when no position fits. Covered-point boxes include inset ticks and labels and text frames; a transparent twin on the main box does not cover the plot.
@@ -210,13 +212,13 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | Columns | Meaning |
 |:---|:---|
 | `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | plot, curve, index among drawn events of this line and respective counts |
-| `event_index`, `event_direction`, `event_sign` | original event index, recording direction and signal sign |
+| `event_index`, `event_direction`, `event_sign` | original event index, direction of the thermal effect (`endo` or `exo`) and signal sign |
 | `start_*`, `end_*` | extrapolated temperatures in °C, final pixel coordinates, bounds, cover and line-break flags in recording order |
 | `boundary_order` | status of screen ordering |
 | `left_*`, `right_*` | recording role and the same boundary values by screen side when ordered |
 | `*_in_recording` | whether the temperature lies on the recorded interval |
 | `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
-| `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording, the curve's mass |
+| `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording (`heating` or `cooling`), the curve's mass |
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
