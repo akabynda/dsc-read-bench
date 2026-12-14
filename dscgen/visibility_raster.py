@@ -415,6 +415,17 @@ def _scale(axis, unit, present, label, missing=lambda a: (), *, unit_only=None):
     return "missing_unit"
 
 
+def _cropped_box(artist, root, renderer):
+    """A page edge can cut through a text's advance without cutting any of its ink."""
+    crop = getattr(root.image, "_source_box", None)
+    if not crop or not artist.get_visible() or not artist.get_text():
+        return False
+    left, top, right, bottom = crop
+    x0, y0, x1, y1 = artist.get_window_extent(renderer).extents
+    height = root.geometry["size"][1]
+    return x0 < left or height - y1 < top or x1 > right or height - y0 > bottom
+
+
 def _calibration(scene, line, matrix, image):
     root, ax = scene.panels[0], line.handle.axes
     renderer = RendererAgg(1, 1, root.spec.dpi)
@@ -426,15 +437,9 @@ def _calibration(scene, line, matrix, image):
     def present(artist):
         if artist not in checked:
             checked[artist] = _text_present(artist, root, matrix, image, renderer, original)
-            crop = getattr(root.image, "_source_box", None)
-            if not checked[artist] and crop and artist.get_visible() and artist.get_text():
-                # Cutting only the whitespace of a label leaves every printed glyph intact.
-                left, top, right, bottom = crop
-                x0, y0, x1, y1 = artist.get_window_extent(renderer).extents
-                height = root.geometry["size"][1]
-                if x0 < left or height - y1 < top or x1 > right or height - y0 > bottom:
-                    checked[artist] = (_text_present(artist, root, matrix, image, renderer, original, False)
-                                       and not missing(artist))
+            if not checked[artist] and _cropped_box(artist, root, renderer):
+                checked[artist] = (_text_present(artist, root, matrix, image, renderer, original, False)
+                                   and not missing(artist))
         return checked[artist]
 
     if not hasattr(scene, "_visibility_glyphs"):
@@ -502,14 +507,22 @@ def _printed(scene, artist):
         first = scene.runs["mass-text"].values["form"][0].index("{m}")
     matrix = _affine(scene)
     renderer = RendererAgg(1, 1, root.spec.dpi)
+
+    def present(sample):
+        if _text_present(artist, root, matrix, sample, renderer, original, first == 0):
+            return True
+        # A partial box still needs all required glyphs inside the source page below.
+        return (first == 0 and _cropped_box(artist, root, renderer)
+                and _text_present(artist, root, matrix, sample, renderer, original, False))
+
     dpi = fig.dpi
     try:
         with mpl.rc_context(root.spec.rc):
             fig.set_dpi(root.spec.dpi)
-            if not _text_present(artist, root, matrix, image, renderer, original, first == 0):
+            if not present(image):
                 return False
             diff = _letter_difference(root, artist, image)
-            if diff is None or not _text_present(artist, root, matrix, diff, renderer, original, first == 0):
+            if diff is None or not present(diff):
                 return False
             lost = _missing_glyphs(artist, root, matrix, diff, renderer, original, difference=True)
             return not any(i >= first for i in lost)
