@@ -118,7 +118,7 @@ def _panel(cfg, on, figure, panel, attempt):
     return s
 
 
-def add_panels(scene, cfg, on):
+def add_panels(scene, cfg, on, *, panel_failures=None):
     """The panels after panel 0 that scene.grid asks for, row by row. A panel that cannot be made (PlotFailed) is made
     again on its next stream, up to PANEL_REDRAWS times; then the figure cannot be made."""
     for p in range(1, grid_cells(scene.grid)):
@@ -128,20 +128,29 @@ def add_panels(scene, cfg, on):
                 break
             except PlotFailed as e:
                 failure = e
+                if panel_failures is not None:
+                    panel_failures.append(dict(panel=p, attempt=attempt, reason=str(e)))
         else:
             raise PlotFailed(f"panel {p} could not be made on {PANEL_REDRAWS + 1} streams; the last: {failure}")
+
+
+def _prepare_figure(scene, *, panel_failures=None):
+    """Run every panel up to the drawing and return panel 0's runs for the image stage."""
+    from . import MUTATORS
+    cfg = scene.cfg
+    on = tuple(MUTATORS[key] for key in ordered_keys(MUTATORS, cfg.on_keys()))
+    runs = _set_runs(scene, cfg, on)
+    _up_to_drawing(scene, runs)
+    add_panels(scene, cfg, on, panel_failures=panel_failures)
+    return runs
 
 
 def make_plot(cfg, seed):
     """Make one plot, or a figure of panels. Returns the Scene of the plot (panel 0): scene.output holds the file
     bytes, scene.image.ext its extension, scene.panels every panel."""
-    from . import MUTATORS
     check_seed(seed)
     scene = Scene(cfg, seed)
-    on = tuple(MUTATORS[key] for key in ordered_keys(MUTATORS, cfg.on_keys()))
-    runs = _set_runs(scene, cfg, on)
-    _up_to_drawing(scene, runs)
-    add_panels(scene, cfg, on)
+    runs = _prepare_figure(scene)
     _draw_execute(scene)
     before = set(scene.extra)
     _stage(scene, "image", runs=runs)

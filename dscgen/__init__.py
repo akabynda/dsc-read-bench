@@ -14,6 +14,7 @@ from .scene import PlotFailed
 MUTATORS = discover()  # key -> Mutator, by item number
 
 from .generate import generate  # noqa: E402
+from .geometry import inspect_geometry  # noqa: E402
 from .pipeline import make_plot  # noqa: E402
 
-__all__ = ["MUTATORS", "Config", "ConfigError", "PlotFailed", "generate", "load", "make_plot"]
+__all__ = ["MUTATORS", "Config", "ConfigError", "PlotFailed", "generate", "inspect_geometry", "load", "make_plot"]

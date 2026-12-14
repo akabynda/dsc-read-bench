@@ -17,6 +17,7 @@ from matplotlib.transforms import Bbox
 from PIL import Image
 
 from . import boundaries, numbers
+from .scene import PlotFailed
 
 
 @dataclass
@@ -284,6 +285,7 @@ class DrawSpec:
     make_figure: object = None        # f(spec) -> (fig, {name: axes}) with "main"; None: plt.subplots(figsize=...)
     axes_meta: dict = field(default_factory=dict)  # axes name -> {"panel": int, "rows": bool} for make_figure's axes
     labelpad: tuple | None = None     # x, y distances in points, applied after tight_layout with room to fit
+    inspection: object = None        # optional geometry inspection in place of PNG output
 
 
 def render(scene):
@@ -301,6 +303,10 @@ def render(scene):
         try:
             _draw_panel(scene, spec, fig, ax, made)
             return _finish([scene], fig, spec.dpi)
+        except PlotFailed:
+            if spec.inspection is not None:
+                spec.inspection.measure([scene], fig, spec.dpi)
+            raise
         finally:
             plt.close(fig)
             scene.axes = {}
@@ -328,6 +334,10 @@ def render_panels(figure):
                     raise ValueError(f"panel {scene.panel}: in a figure with panels an axes' panel is that of its "
                                      f"panel; register the axes of a panel with panel=0")
             return _finish(scenes, fig, spec.dpi)
+        except PlotFailed:
+            if spec.inspection is not None:
+                spec.inspection.measure([s for s in scenes if s.axes], fig, spec.dpi)
+            raise
         finally:
             plt.close(fig)
             for scene in scenes:
@@ -411,7 +421,13 @@ def _finish(scenes, fig, dpi):
         scene.fire("draw_final", fig, scene.axes)
         scene.close("draw_final")
         scene.texts.apply_styles()
+    inspection = scenes[0].spec.inspection
+    if inspection is not None:
+        inspection.before_readability(scenes)
     check_readability(scenes, fig, dpi)
+    if inspection is not None:
+        inspection.measure(scenes, fig, dpi)
+        return
     buf = io.BytesIO()
     fig.savefig(buf, dpi=dpi, format="png")
     png = buf.getvalue()
@@ -481,8 +497,6 @@ def _label_positions(scenes, fig, pad):
 
 def _fit_label_panels(scenes, fig):
     """Remeasure centred texts after moving the axes. Try smaller gutters before rejecting a crowded figure."""
-    from .scene import PlotFailed
-
     original = {ax: ax.get_position().frozen() for ax in fig.axes}
     pinned = False
     for pad_pt in (10.8, 2):  # tight_layout's base padding, then a small clearance for raster rounding
