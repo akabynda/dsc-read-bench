@@ -51,7 +51,7 @@ def _notices(scene):
 
 
 def _positions(scenes):
-    """The three kinds of anchors check_readability can move, in points, at the same layout dpi."""
+    """Positions check_readability can move, in points, at the same layout dpi."""
     for s in scenes:
         for (name, corner), stack in s.texts._corner_stacks.items():
             if stack:
@@ -60,10 +60,12 @@ def _positions(scenes):
             key = ax.get_legend()
             if key is not None:
                 yield (s.panel, "legend", name, None), key.get_bbox_to_anchor().p0 * (72 / ax.figure.dpi)
-        for a in s.texts.artists("event texts"):
-            if getattr(a, "anncoords", None) == "offset points":
-                name = next((name for name, ax in s.axes.items() if a.axes is ax), None)
-                yield (s.panel, "event", name, a), a.xyann
+        for kind, labels in (("event", s.texts.artists("event texts")), ("name", s.texts.artists("curve names")),
+                             ("rate", getattr(s.texts, "rate_labels", ()))):
+            for a in labels:
+                if getattr(a, "anncoords", None) == "offset points":
+                    name = next((name for name, ax in s.axes.items() if a.axes is ax), None)
+                    yield (s.panel, kind, name, a), a.xyann
 
 
 class _Inspection:
@@ -83,7 +85,7 @@ class _Inspection:
                 u, v = self.before[key]
                 if x != u or y != v:
                     panel, kind, axes, item = key
-                    label = item.get_text() if kind == "event" else item
+                    label = item.get_text() if kind in ("event", "name", "rate") else item
                     self.adjustments.append(dict(panel=panel, kind=kind, axes=axes, label=label,
                                                  shift_pt=[float(x - u), float(y - v)]))
             self.before.clear()

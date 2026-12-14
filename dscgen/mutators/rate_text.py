@@ -289,6 +289,7 @@ def apply(scene, m):
 
     scene.on("draw_curves", place)
     if where == "at each curve":
+        scene.texts.rate_labels = labels
         scene.on("draw_final", fit)
 
 

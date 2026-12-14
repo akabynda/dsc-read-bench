@@ -557,6 +557,8 @@ def _event_moves(scenes, fig, checks):
 
 def check_readability(scenes, fig, dpi):
     """Check all panels together at the layout and output resolutions after the final style pass."""
+    from .placement import place_labels
+
     old = fig.dpi
     moved = set()
     try:
@@ -571,17 +573,18 @@ def check_readability(scenes, fig, dpi):
                 break
         _place_legends(scenes, fig, checks)
         moves = _event_moves(scenes, fig, checks)
-        if not moves:
-            return
-        for a, (_, (x, y), shift) in moves.items():
-            a.xyann = x, y + shift
-        try:
-            _recheck(scenes, fig, checks)
-        except PlotFailed:
-            for a, (_, pos, _) in moves.items():
-                a.xyann = pos
-        else:
-            for a, (texts, _, shift) in moves.items():
-                texts._event_shifts[a] = texts._event_shifts.get(a, 0) + shift
+        if moves:
+            for a, (_, (x, y), shift) in moves.items():
+                a.xyann = x, y + shift
+            try:
+                _recheck(scenes, fig, checks)
+            except PlotFailed:
+                for a, (_, pos, _) in moves.items():
+                    a.xyann = pos
+                _recheck(scenes, fig, checks)
+            else:
+                for a, (texts, _, shift) in moves.items():
+                    texts._event_shifts[a] = texts._event_shifts.get(a, 0) + shift
     finally:
         fig.set_dpi(old)
+    place_labels(scenes, fig, dpi, checks)
