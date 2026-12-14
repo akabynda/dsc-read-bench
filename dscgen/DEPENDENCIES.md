@@ -114,12 +114,12 @@ Each frame allows 10,000 neighbouring orders for the drawn format and 10,000 acr
 The fit tries the fewest permitted rotation (079–081) and spelling (081) changes per panel.
 Runs record effective values and `layout_changes`.
 
-If all formats fail with the legend fixed, a panel with only the main axes and no applied 072
+If all formats fail with the legend fixed, a panel with only the main axes and no explicit location from 072
 may retry quick orders with an automatic legend. Its centre stays in the original quadrant.
 Item 067 suppresses duplicate letter samples at `layout_done`. Item 070 sets the heading at
 `draw_axes`. The core then builds the legend. During `draw_curves`, 070 registers the heading
 and 084 draws any direction arrows. Samples and heading move with the legend. Letters at curve
-ends stay fixed. At both resolutions the legend border plus one pixel must stay inside the frame,
+ends stay fixed during this retry. At both resolutions the legend border plus one pixel must stay inside the frame,
 avoid paths from labels to anchors and clear fixed marks, labels and arrows from 083 and 084 by
 4 pt. Direction words and [readability checks](readability.py) keep the moved legend fixed.
 Failure to fit raises `PlotFailed`.
@@ -129,6 +129,11 @@ if its glyph and a stroke or marker each cover at least half the same export pix
 first whole-pixel step up to one font size that removes shared ink, preserves clearances and keeps
 its anchor among the nearest to the label centre at both resolutions. Otherwise it stays put.
 If either recheck fails, all these shifts are undone before image filtering.
+
+The [final placement pass](placement.py) then checks [corner stacks and movable `auto` legends](placement_blocks.py),
+[event labels](placement_events.py) and finally endpoint names, letters and per-curve rates together.
+It can shift an obstructed event label with the labels farther out on the same event, keeping arrows fixed.
+Each trial must pass the readability checks at both resolutions. A rejected trial restores the previous layout.
 
 ## Checked operations
 

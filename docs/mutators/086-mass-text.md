@@ -1,5 +1,5 @@
 # 86 `mass-text`: mass inside the axes
 
-The sample mass is written inside the axes, in a corner not taken by another text block (the legend, other corner texts), else in any corner, chosen at random, in the form `form`: `{m} mg`, `m = {m} mg` or `Sample mass: {m} mg`. With several curves their masses stand in curve order in the one text, as the title lists them ("5.2, 7.1 mg"; "5,2; 7,1 mg" with a decimal comma).
+`form` selects `{m} mg`, `m = {m} mg` or `Sample mass: {m} mg`. Masses appear in curve order in a random free corner, or any corner if all are taken. Long lists wrap between masses at export resolution, keeping the unit with the last mass. The record keeps one line.
 
-Long lists wrap between masses at the output resolution. The last mass keeps its unit. The record holds the full text on one line. For curves on the main axes, a wrapped list reserves room in the vertical margin on its side, up to one data range, unless the limit is explicit. A list that leaves the axes after layout raises `PlotFailed`.
+On the main axes, a wrapped list can reserve up to one data range in the adjacent vertical margin unless its limit is explicit. A list outside the axes raises `PlotFailed`. To clear strokes, the [final pass](../../dscgen/README.md#final-label-placement) can move the entire stack within its corner. It tries gaps below 5% of the frame width from the chosen side and below 20% of its height from the top or bottom.

@@ -64,8 +64,12 @@ counts scenes per requested key using only the retained `panels` and the figure'
 Panel calls (`applied` in details, `called` in the summary) include calls with no visible effect. A key can run
 on one panel and be `skipped` by `p` on another. Calls still due at failure are `pending`. Failed attempts at
 additional panels contribute only their panel number, attempt and reason to `panel_failures`. Each panel records
-its draws in `values`. The report gives accepted shifts in `adjustments[].shift_pt` in points, positive right and up.
-An early `PlotFailed` can leave `checks` empty.
+its draws in `values`. An early `PlotFailed` can leave `checks` empty.
+
+`adjustments` lists net shifts during the [final readability and placement checks](#final-label-placement).
+Each entry gives the panel, axes, `kind` and `shift_pt` in points, positive right and up. The `label` is the displayed
+text for `name`, `rate` and `event`, the chosen corner for a whole `corner` stack and null for a `legend`.
+Earlier fitting and rejected moves do not appear in this list.
 
 Each check measures the same layout at a distinct layout or output DPI. Its `objects` identify the panel, axes,
 parent and known curve, branch and event. Object `keys` list known mutator associations and can be empty when
@@ -77,11 +81,13 @@ its lettering (`text-curve`) even when an opaque legend hides those pixels in th
 
 - Errors include text outside the canvas and text touching other text, its backing, a table frame, another
   legend's reserved field or a legend sample. An actual `PlotFailed` also gives an error and retains its reason.
-- Warnings flag an automatically placed legend over strokes or markers, or an explicit notice of a skipped or
-  overridden effect. Examples include `strips` overriding `curve-spacing` on screen, `grid-style` without visible
+- Warnings flag a movable [`auto` legend](../docs/mutators/072-legend-place.md) over strokes or markers,
+  or an explicit notice of a skipped or overridden effect. Examples include `strips` overriding
+  `curve-spacing` on screen, `grid-style` without visible
   grid lines and `event-arrow` with a target outside the axes. The last notice identifies `curve`, `branch` and `event`.
-- Informational contacts include text against curves, markers, lines, arrows, ticks, spines or fills, fixed
-  legends over strokes and insets covering other content. They do not raise the status. The checks exclude
+- Informational contacts include text against curves, markers, lines, arrows, ticks, spines or fills,
+  default or fixed legends over strokes and insets covering other content. These contacts alone produce
+  neither a warning nor a `PlotFailed`. A figure with status `ok` can still have contacts. The checks exclude
   grid lines, crossings between strokes, markers on their line, a label's own leader and an inset's own contents.
 
 ## Config
@@ -163,9 +169,19 @@ Right answers (`stages.truth_of`): the generator's constructions on each drawn e
 
 Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`, then `draw_layout` callbacks. If labels or legends need more room, the renderer shrinks the frames along the affected dimensions and remeasures the contents on the original canvas. Limits, tick steps, font sizes and label distances stay fixed. It tries narrower margins before raising `PlotFailed`. Final hooks measure current inset boxes. `draw.add_decoration(ax, artist)` adds an artist without feeding autoscaling or layout. A mutator that intentionally expands limits must add its extents separately. Curve names are black unless a name style changes their color.
 
-After all panels finish `draw_final` and styling, `readability.check_readability` checks the layout and PNG resolutions. For nearby boxes, Agg renders the visible lettering, backings and legend fields separately. No glyph may leave the canvas, share a pixel with another text or its backing, or enter another legend’s field or border. Adjacent glyph pixels sharing an edge also count when both have at least half coverage. The legend’s own letters, heading and names belong inside it. Empty space and annotation leaders do not count as lettering.
+### Final label placement
 
-On contact, a corner stack or the default legend can slide within its corner, then both resolutions are checked again. Explicit legend locations stay fixed. An unresolved contact or cut glyph raises `PlotFailed` with the panel, labels, dpi and pixel coordinates measured from the lower left. This check precedes image processing and does not test curve readability.
+After all panels finish `draw_final` and styling, `readability.check_readability` checks the layout and PNG resolutions. For nearby boxes, Agg renders the visible lettering, backings and legend fields separately. No glyph may leave the canvas, share a pixel with another text, its backing or a table frame, or enter another legend’s field or border. Adjacent glyph pixels sharing an edge also count when both have at least half coverage. The legend’s own letters, heading and names belong inside it. Empty space and annotation leaders do not count as lettering.
+
+To resolve a text collision, a corner stack or a movable legend can slide within its corner. Explicit legend locations stay fixed. An unresolved text collision or cut glyph raises `PlotFailed` with the panel, labels, dpi and pixel coordinates measured from the lower left.
+
+Once the text fits, the renderer also tries to clear lines, markers, ticks, spines, arrows and fixed patches.
+The [final pass](placement.py) considers whole corner stacks and eligible `auto` legends first, then
+[event labels](../docs/mutators/079-event-temperature.md), then [endpoint names and letters](../docs/mutators/067-name-place.md)
+together with [per-curve rates](../docs/mutators/087-rate-text.md). It keeps the data anchors, curves and axes
+fixed and rechecks trial moves at both resolutions. If no move passes, the previous readable placement stands.
+The search is limited and can leave overlaps. Use [geometry inspection](#inspect-geometry) to see remaining contacts
+before image processing.
 
 In every legend, `draw.draw_names` caps [marker](../docs/mutators/066-markers.md) sizes at the legend's initial font size (8 pt) and [line widths](../docs/mutators/065-curve-thickness.md) at half that size (4 pt). The curves keep their original markers and line widths. Styling the names later leaves the sample sizes unchanged.
 
