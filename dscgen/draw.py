@@ -216,6 +216,13 @@ def draw_names(scene, ax):
         if spec.legend is not None:
             handles, labels = legend_entries(scene)
             legend = legend_axes(scene, ax).legend(handles, labels, **spec.legend)
+            # Matplotlib sizes the sample boxes at creation. Later font-size changes affect only the text.
+            font_size = legend.prop.get_size_in_points()
+            for sample in legend.get_lines():
+                if sample.get_markersize() > font_size:
+                    sample.set_markersize(font_size)
+                if sample.get_linewidth() > font_size / 2:
+                    sample.set_linewidth(font_size / 2)
             of = {id(h): line.curve for h, line in zip(scene.line_handles, spec.lines)}
             for text, h in zip(legend.get_texts(), handles):  # each name belongs to its line's curve
                 scene.texts.own(text, of[id(h)])
