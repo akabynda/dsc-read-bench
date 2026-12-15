@@ -15,12 +15,26 @@ if __name__ == "__main__":                                # needed for worker pr
 
 - `load(*paths)`: the protocol, then each YAML file given as overrides.
 - A config is a value. `only(keys)` (these on, the rest off), `set(key or "base", **values)` and `update(dict)` return a new config and check every value against its item's limits. Setting a parameter does not turn its mutator on. `get(key)` shows settings and domains, `on_keys()` lists enabled mutators and `save(path)` writes the config.
-- `cfg.check(sample=0, first_seed=0)` lists enabled mutators, values and domains. Warnings consider only enabled mutators with `p > 0`. Entries with `p = 0` still appear as `NEVER APPLIED`. When at least three event mark mutators (items 79–83) are enabled with `p > 0`, the check gives one warning about space for labels. Which labels appear depends on the event type. For example, only peaks have heat labels.
-- To estimate the overall skip rate for your settings, use `cfg.check(sample=50, first_seed=1000)`. This dry run makes 50 plots in memory from seed 1000 and reports the share skipped by `PlotFailed` across all causes, example reasons and the time per plot.
+- `cfg.check(sample=0, first_seed=0, strict=False)` lists enabled mutators, values and domains. Configuration warnings consider only enabled mutators with `p > 0`. Entries with `p = 0` still appear as `NEVER APPLIED`. When at least three event mark mutators (items 79–83) are enabled with `p > 0`, the check gives one warning about space for labels. Which labels appear depends on the event type. For example, only peaks have heat labels.
+- `cfg.check(sample=50, first_seed=1000)` makes 50 plots in memory from seed 1000. The dry run reports the share skipped by `PlotFailed` across all causes, the number retained with layout warnings, example reasons and the time per plot. `cfg.dry_run(50, first_seed=1000, strict=False)` returns just these lines.
 - `MUTATORS`: key → mutator (`number`, `stage`, `params`, `describe()`), for scripts that enumerate combinations.
-- `generate(cfg, n, first_seed, out_dir, workers)`: seeds `first_seed … first_seed + n − 1` into a new or empty folder; seeds are 0 … 2³² − 1 (numpy would mix up larger ones). `make_plot(cfg, seed)`: one plot in memory.
-- `PlotFailed`: raised for a plot that cannot be made with its drawn values (events that do not fit the window, or by a mutator). `generate` skips such a plot; any other exception stops the run, and so does a run in which every plot fails.
-- Run `python -X utf8 -m dscgen` with `generate CONFIG N FIRST_SEED OUT --workers 8`, `check [CONFIG] [--sample 50] [--first-seed 1000]`, [`geometry [CONFIG] [--sample N] [--first-seed S] [--details]`](#inspect-geometry) or `protocol` (the whole protocol, comments included, as one YAML file).
+- `generate(cfg, n, first_seed, out_dir, workers=1, strict=False)` writes seeds `first_seed … first_seed + n − 1` to a new or empty folder. Seeds are 0 … 2³² − 1 (numpy would mix up larger ones).
+- Run `python -X utf8 -m dscgen` with `generate CONFIG N FIRST_SEED OUT [--workers 8] [--strict]`, `check [CONFIG] [--sample 50] [--first-seed 1000] [--strict]`, [`geometry [CONFIG] [--sample N] [--first-seed S] [--details]`](#inspect-geometry) or `protocol` (the whole protocol, comments included, as one YAML file).
+
+By default, `generate` saves a complete drawing with [layout warnings](#layout-warnings) if fitting or
+contact checks still find a problem. Use `strict=True` or `--strict` to skip these figures as `PlotFailed`.
+Both modes try the same placement changes within the configured choices. Pass `strict` by keyword.
+Use the same setting for `cfg.check` or `check --sample`. A strict dry run counts flagged plots as
+skipped and reports zero retained with warnings.
+
+Some failures always raise `PlotFailed`, including events that cannot fit the recording window, text cut
+by the canvas and an opaque zoom fragment hiding earlier text. `generate` skips these seeds in both modes.
+Any other exception stops the run. A run in which every seed fails also raises `PlotFailed`.
+
+For one plot in memory, use `scene = make_plot(cfg, seed, strict=False)` to match dataset generation.
+`scene.layout_warnings` covers every panel. With `strict=True` the first warning raises `PlotFailed`
+after the layout checks. `make_plot(cfg, seed)` defaults to `strict=None`. It raises `PlotFailed` for
+failed fit checks, skips the final contact analysis and leaves `scene.layout_warnings` at `None`.
 
 To enumerate combinations of a chosen list, reuse one config and the same seeds. This example makes eight datasets;
 the number of datasets doubles for every additional switch. Intervals are sampled within each dataset.
@@ -53,6 +67,13 @@ panel retries. Inspection stops before encoding and image processing, writes onl
 selection unchanged. Exit status is 1 after all reports if any scene has an error, 0 for warnings or success.
 An `ok` status covers geometry only. Image operations such as rotation and JPEG compression remain untested.
 
+The command uses `inspect_geometry(cfg, seed, strict=None)`. It reports contacts under the same fit
+checks as `make_plot(cfg, seed)` and omits `layout_warnings`. To reproduce dataset decisions, pass `strict=False` or
+`strict=True` to the Python function. Both include `layout_warnings` and preserve each contact's severity.
+An unresolved layout warning gives the figure status `warning` for `strict=False` and `error`
+with `plot_failure` set for `strict=True`. Any other `PlotFailed` also appears as `error` with its reason.
+Use `layout_warnings` to identify flagged figures. A mutator notice alone can give status `warning`.
+
 The JSON summary gives `requested` keys, `n`, `first_seed`, `last_seed` and scene `counts`. Each figure contributes
 once to its highest status (`error`, `warning` or `ok`). Overlapping counts track an actual `plot_failure` in the
 inspected stages, accepted readability moves (`adjusted`), panel retries (`retried`) and explicit mutator `notices`.
@@ -79,15 +100,15 @@ bounds [left, top, right, bottom], `point` a witness pixel and optional `pixels`
 The checks compare masks before compositing. A curve can overlap both the legend field (`legend-curve`) and
 its lettering (`text-curve`) even when an opaque legend hides those pixels in the final plot.
 
-- Errors include text outside the canvas and text touching other text, its backing, a table frame, another
-  legend's reserved field or a legend sample. An actual `PlotFailed` also gives an error and retains its reason.
+- In the command's report, errors include text outside the canvas and text touching other text, its backing,
+  a table frame, another legend's reserved field or a legend sample. A `PlotFailed` retains its reason.
 - Warnings flag a movable [`auto` legend](../docs/mutators/072-legend-place.md) over strokes or markers,
   or an explicit notice of a skipped or overridden effect. Examples include `strips` overriding
   `curve-spacing` on screen, `grid-style` without visible
   grid lines and `event-arrow` with a target outside the axes. The last notice identifies `curve`, `branch` and `event`.
 - Informational contacts include text against curves, markers, lines, arrows, ticks, spines or fills,
-  default or fixed legends over strokes and insets covering other content. These contacts alone produce
-  neither a warning nor a `PlotFailed`. A figure with status `ok` can still have contacts. The checks exclude
+  default or fixed legends over strokes and insets covering other content. A figure with status `ok` in
+  this report can still have contacts that flag a dataset image. The checks exclude
   grid lines, crossings between strokes, markers on their line, a label's own leader and an inset's own contents.
 
 ## Config
@@ -171,25 +192,29 @@ Layout applies axes locators after `tight_layout`, then optional `spec.labelpad`
 
 ### Final label placement
 
-After all panels finish `draw_final` and styling, `readability.check_readability` checks the layout and PNG resolutions. For nearby boxes, Agg renders the visible lettering, backings and legend fields separately. No glyph may leave the canvas, share a pixel with another text, its backing or a table frame, or enter another legend’s field or border. Adjacent glyph pixels sharing an edge also count when both have at least half coverage. The legend’s own letters, heading and names belong inside it. Empty space and annotation leaders do not count as lettering.
+After all panels finish `draw_final` and styling, `readability.check_readability` checks the layout and PNG resolutions. For nearby boxes, Agg renders the visible lettering, backings and legend fields separately. A glyph outside the canvas raises `PlotFailed`. A shared pixel with another text, its backing, a table frame or another legend’s field or border counts as a collision. Adjacent glyph pixels sharing an edge also count when both have at least half coverage. The legend’s own letters, heading and names belong inside it. Empty space and annotation leaders do not count as lettering.
 
-To resolve a text collision, a corner stack or a movable legend can slide within its corner. Explicit legend locations stay fixed. An unresolved text collision or cut glyph raises `PlotFailed` with the panel, labels, dpi and pixel coordinates measured from the lower left.
+To resolve a text collision, a corner stack or a movable legend can slide within its corner.
+Explicit legend locations stay fixed. The renderer then tries vertical shifts of the endpoint names,
+letters and rates involved. If a collision remains, its panels keep their positions and the other panels
+continue through placement. The `text-collision` reason gives the labels, dpi and pixel coordinates
+measured from the lower left.
 
-Once the text fits, the renderer also tries to clear lines, markers, ticks, spines, arrows and fixed patches.
+The renderer also tries to clear lines, markers, ticks, spines, arrows and fixed patches.
 The [final pass](placement.py) considers whole corner stacks and eligible `auto` legends first, then
 [event labels](../docs/mutators/079-event-temperature.md), then [endpoint names and letters](../docs/mutators/067-name-place.md)
 together with [per-curve rates](../docs/mutators/087-rate-text.md). It keeps the data anchors, curves and axes
-fixed and rechecks trial moves at both resolutions. If no move passes, the previous readable placement stands.
+fixed and rechecks trial moves at both resolutions. If no move passes, the previous placement stands.
 The search is limited and can leave overlaps. Use [geometry inspection](#inspect-geometry) to see remaining contacts
 before image processing.
 
 In every legend, `draw.draw_names` caps [marker](../docs/mutators/066-markers.md) sizes at the legend's initial font size (8 pt) and [line widths](../docs/mutators/065-curve-thickness.md) at half that size (4 pt). The curves keep their original markers and line widths. Styling the names later leaves the sample sizes unchanged.
 
-Use `cfg.set("legend-place", on=True, place="auto")` to try to keep the legend off the curves inside the frame. If no candidate is clear, the legend keeps its readable position. See [legend placement](../docs/mutators/072-legend-place.md) for the other modes and the default selection.
+Use `cfg.set("legend-place", on=True, place="auto")` to try to keep the legend off the curves inside the frame. If no candidate is clear, the legend keeps its position. See [legend placement](../docs/mutators/072-legend-place.md) for the other modes and the default selection.
 
-`texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows; event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. If the required text cannot fit, generation records `PlotFailed`.
+`texts.text_box(artist, renderer)` measures current text and its frame, excluding an annotation's leader. Corner stacks use measured heights after styling, including table rows. Event stacks distinguish branches. `scene.texts.keep_apart(group, artist, up)` registers a text for separation from earlier texts in its group. Event helpers in `event_texts.py` select across a curve's branches and make bounded room on the owning axes. The [event fit](DEPENDENCIES.md#event-label-placement) can retry a permitted format or move a legend or results table.
 
-`marks.register_direction_mark(scene, line, artist)` records an artist in `line.direction_marks` and registers direction words as owned texts. Cooling, return-loop and direction-arrow use this registry to avoid duplicate marks. `marks.place_direction_words(scene, fig, words)` fits direction-arrow words near their recording starts after layout, clear of drawn lines and other texts; it raises `PlotFailed` when no position fits. Covered-point boxes include inset ticks and labels and text frames; a transparent twin on the main box does not cover the plot.
+`marks.register_direction_mark(scene, line, artist)` records an artist in `line.direction_marks` and registers direction words as owned texts. Cooling, return-loop and direction-arrow use this registry to avoid duplicate marks. If the search for clear positions fails, dataset generation tries whole words near the visible starts, favouring separate rows and proximity to the correct branch. A word too large for its frame or a missing visible line segment still raises `PlotFailed`.
 
 ## Random streams
 
@@ -220,8 +245,48 @@ jobs outstanding. Each file is renamed when complete. An interrupted run may lea
 
 `config.yaml` contains the resolved config. The generator writes `run.json` last with the arguments, package
 versions, commit, full [chain](TRANSITIONS.md) in `ordered_keys` and enabled subsequence in `mutators_on`.
-`written` counts images and `failed` counts skipped seeds. Their sum is `n`. Each panel lists the
-actual calls after probability draws in `applied_keys`.
+`written` counts images and `failed` counts skipped seeds. Their sum is `n`. `strict` records the selection
+mode. `warned` counts saved images with at least one layout warning, a subset of `written` and zero in
+strict mode. Each panel lists the actual calls after probability draws in `applied_keys`.
+
+### Layout warnings
+
+The top-level `layout_warnings` in `plots.jsonl` is an empty list for a checked image with no warnings.
+Every warning has a zero-based `panel`, a `code` and a `reason`. A single issue flags the whole figure.
+Every row of that image in `labels.csv` has `layout_warning` equal to 1, otherwise 0. For a scene made
+with `strict=None`, the record and row helpers return `None` for these fields.
+
+- [`event-fit`](../docs/mutators/079-event-temperature.md), [`direction-fit`](../docs/mutators/084-direction-arrow.md),
+  [`name-frame`](../docs/mutators/067-name-place.md) and [`zoom-arrow`](../docs/mutators/101-zoom-fragment.md)
+  identify missed placement constraints. A fallback can miss the required clearance or extend beyond
+  the axes even with no shared pixels.
+- `text-collision` includes the underlying `rule`. The [final check](layout_quality.py) keeps the first
+  contact per panel and rule across both resolutions, skipping a rule already reported for that collision.
+  It flags text against other lettering, backings, frames, legends and samples, curves, markers,
+  lines, arrows, ticks, spines or fills. A movable `auto` legend over a stroke or marker also counts.
+  These contact records use the rule as `code` (for example `text-curve`) and add `dpi`, `point` in
+  pixels from the top left, and object indices `a` and `b` in the matching [geometry check](#inspect-geometry).
+
+Checks compare layers before compositing. Even one faint shared pixel or a curve hidden by an opaque
+backing can flag an image. Stroke crossings, grid lines, markers on their own curve, a label's own
+leader and inset coverage alone do not flag it. Default and fixed legend fields can cover data.
+The checks cannot guarantee readability or detect later image effects such as cropping, reduced
+resolution, specks and JPEG artefacts.
+
+Filter by image path to include plots with no drawn events. This selects the images and corresponding
+event rows with no layout warnings.
+
+```python
+import csv
+import json
+from pathlib import Path
+
+folder = Path("sets/jpeg")
+with (folder / "plots.jsonl").open(encoding="utf-8") as plots:
+    paths = {p["path"] for p in map(json.loads, plots) if p["layout_warnings"] == []}
+with (folder / "labels.csv").open(encoding="utf-8", newline="") as labels:
+    rows = [r for r in csv.DictReader(labels) if r["path"] in paths]
+```
 
 ### Labels and plot records
 
@@ -274,6 +339,7 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | Columns | Meaning |
 |:---|:---|
 | `seed`, `path`, `curve`, `n_curves`, `event_number`, `n_events` | plot, curve, index among drawn events of this line and respective counts |
+| `layout_warning` | 1 if any panel has a [layout warning](#layout-warnings), 0 otherwise |
 | `event_index`, `event_direction`, `event_sign` | original event index, direction of the thermal effect (`endo` or `exo`) and signal sign |
 | `start_*`, `end_*` | extrapolated temperatures in °C, final pixel coordinates, bounds, cover and line-break flags in recording order |
 | `boundary_order` | status of screen ordering |
@@ -284,7 +350,7 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
-| `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0. Empty for a point the event lacks. The renderer measures the boxes at the PNG export DPI after the final layout. The image stage moves their corners (`cover_tl_k` … `cover_bl_k`) with the other points. Like `inside_box`, the flag is judged on the final image. |
+| `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0. Empty for a point the event lacks. Boxes include inset ticks and labels and text frames. A transparent twin on the main box does not cover the plot. The renderer measures the boxes at the PNG export DPI after the final layout. The image stage moves their corners (`cover_tl_k` … `cover_bl_k`) with the other points. Like `inside_box`, the flag is judged on the final image. |
 | `img_W`, `img_H` | final image size |
 | `branch` | 0 for the curve itself, 1, 2, … for its branches |
 | `rate_K_per_min` | heating rate of the row's curve (10 by default; ΔH divides by it) |

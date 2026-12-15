@@ -122,7 +122,11 @@ and 084 draws any direction arrows. Samples and heading move with the legend. Le
 ends stay fixed during this retry. At both resolutions the legend border plus one pixel must stay inside the frame,
 avoid paths from labels to anchors and clear fixed marks, labels and arrows from 083 and 084 by
 4 pt. Direction words and [readability checks](readability.py) keep the moved legend fixed.
-Failure to fit raises `PlotFailed`.
+If the labels fit except for a results table alone in its corner, a panel with only the main axes
+can slide the entire table within that corner. If fitting still fails, dataset generation records
+an [`event-fit` warning](README.md#layout-warnings). In a single panel it tries permitted formats
+and quick orders to reduce the total vertical overhang without increasing any label's overhang.
+Text outside the canvas still raises `PlotFailed`.
 
 After both readability checks, an unframed label still at a 4 pt vertical offset can move outward
 if its glyph and a stroke or marker each cover at least half the same export pixel. It takes the
@@ -132,8 +136,11 @@ If either recheck fails, all these shifts are undone before image filtering.
 
 The [final placement pass](placement.py) then checks [corner stacks and movable `auto` legends](placement_blocks.py),
 [event labels](placement_events.py) and finally endpoint names, letters and per-curve rates together.
-It can shift an obstructed event label with the labels farther out on the same event, keeping arrows fixed.
-Each trial must pass the readability checks at both resolutions. A rejected trial restores the previous layout.
+It can shift an obstructed event label and the labels farther out on that event by up to twice the
+sum of its font size and the 2 pt gap. A borderless backing moves with the text. Outlined frames
+and arrows stay fixed. Each trial is checked at both resolutions. A rejected trial restores the
+previous layout. Panels with unresolved text collisions keep their positions while the other panels
+continue through this pass. The [dataset checks](layout_quality.py) measure the result before PNG export.
 
 ## Checked operations
 
