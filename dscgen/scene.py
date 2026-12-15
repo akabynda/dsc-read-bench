@@ -303,13 +303,17 @@ class Units:
 class Scene:
     """One plot while it is being made."""
 
-    def __init__(self, cfg, seed):
+    def __init__(self, cfg, seed, *, strict=None):
+        if strict is not None and not isinstance(strict, bool):
+            raise ValueError("strict must be True, False or None")
         self.cfg = cfg
         self.seed = seed
         self.key = seed                 # stream key (dscgen.streams): the seed, or a panel's [seed, 11, panel, try]
         self.panel = 0                  # index of this panel in its figure, row by row; 0: the plot itself
         self.attempt = 0                # the try a panel >= 1 was made on (the last number of its key)
         self.panels = [self]            # the figure's panels, this plot (panel 0) first; one list for every panel
+        self.strict_layout = strict     # checked on panel 0 after the final placement
+        self.layout_warnings = [] if strict is not None else None
         self.grid = (1, 1)              # (rows, columns) of panels: read on panel 0 after its draw-stage mutators
         self.figure_extra = {}          # label values set at the image stage, which every panel's rows carry
         self.knobs = {}

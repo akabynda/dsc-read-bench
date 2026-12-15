@@ -7,8 +7,8 @@ black, as item 71 leaves them when it is off (the core's own "start" and "end" p
 Names meeting at one end of the curves (start, end, letters) are stacked here in the screen order of their curves'
 points, near them, as the names right of the frame are; names above or aside are kept apart by the core once the
 layout is final (`scene.texts.separate`, registered as text_at_curve registers its texts; an aside name's line is
-drawn on its own, so that only the text is measured). A plot whose names still overlap, leave the frame or stand far
-from their points fails with PlotFailed. Names right of
+drawn on its own, so that only the text is measured). Only a visible, anchored name above or beside a curve may
+overhang the frame in a warned plot. Names right of
 the frame are moved apart here, and the title is wrapped again to fit beside them. The label sync runs at layout_done,
 once the names are final (item 68 changes them): `curve.label` is the name wherever it is drawn and "" with "none",
 and the legend lists the curves only for the legend and the letters."""
@@ -17,12 +17,16 @@ import numpy as np
 from matplotlib.legend_handler import HandlerBase, HandlerLine2D
 from matplotlib.lines import Line2D
 from matplotlib.text import Annotation, Text
+from matplotlib.transforms import Bbox
 
+from ..event_layout import _boxes
+from ..layout_quality import layout_issue
 from ..mutator import Mutator
 from ..params import Choice
 from ..scene import PlotFailed
 from ..stages import CORNERS, letters
 from ..marks import start_index
+from ..texts import is_drawn
 
 PLACES = ("legend", "none", "start", "end", "above", "outside right", "aside with a line", "letters")
 IN_LEGEND = ("legend", "letters")
@@ -272,14 +276,77 @@ def clear_strip_letters(scene, fig, axes, ends):
         legend.set_bbox_to_anchor((dx / main.bbox.width, 0, 1, 1))
 
 
-def check_fit(scene, fig, names, frames, apart=True):
-    """PlotFailed when a name leaves its frame (frames: one box per name) or, with `apart`, overlaps another name."""
+def _refit_name(scene, fig, a, frame, line):
+    """Retry a vertical overhang on the final axes, preserving the curve and the horizontal anchor."""
+    dpi = scene.panels[0].spec.dpi
+    box = Bbox.from_extents(*_boxes(fig, dpi, [a])[0])
+    if box.x0 < frame.x0 - TOLERANCE_PX or box.x1 > frame.x1 + TOLERANCE_PX:
+        return False
+    if line is not None:
+        # A shorter rise keeps both endpoints of the leader attached.
+        dx, dy = a.xyann
+        room = (frame.y1 - box.y1 if dy > 0 else box.y0 - frame.y0) * 72 / fig.dpi
+        rise = abs(dy) + room - GAP_PT
+        if rise >= GAP_PT:
+            a.xyann = line.xyann = dx, np.copysign(rise, dy)
+            return True
+    elif a.get_va() == "bottom":
+        # The normal fall-back below the curve is useful only if no other trace is in the way.
+        original = a.xy, a.xyann
+        c = scene.curves[scene.texts.owner(a)[0]]
+        name_above(scene, fig, a.axes, c, a, up=False)
+        trial = Bbox.from_extents(*_boxes(fig, dpi, [a])[0])
+        if (frame.contains(*trial.p0) and frame.contains(*trial.p1)
+                and not any(h.get_path().transformed(h.get_transform()).intersects_bbox(trial, filled=False)
+                            for ax in scene.axes.values() for h in ax.lines if h.get_visible())):
+            return True
+        a.xy, a.xyann = original
+        a.set_va("bottom")
+    return False
+
+
+def _anchored(scene, fig, a, line):
+    """A frame warning cannot excuse lost text or an ambiguous association with the curve."""
+    if line is None:
+        if abs(a.xyann[1]) != GAP_PT:
+            return False
+    elif line.xy != a.xy or line.xyann != a.xyann or not line.get_visible() or not line.arrow_patch.get_visible():
+        return False
+    old = fig.dpi
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            renderer = fig.canvas.get_renderer()
+            box = a.get_window_extent(renderer)
+            point = a.axes.transData.transform(a.xy)
+            if (not a.get_visible() or a.get_alpha() == 0 or not is_drawn(box) or not fig.bbox.contains(*box.p0)
+                    or not fig.bbox.contains(*box.p1) or not a.axes.bbox.contains(*point)
+                    or line is None and not box.containsx(point[0])
+                    or line is not None and not is_drawn(line.get_window_extent(renderer))):
+                return False
+    finally:
+        fig.set_dpi(old)
+    return True
+
+
+def check_fit(scene, fig, names, frames, apart=True, leaders=None):
+    """Keep the original checks. Only retry framed annotations with a known placement and a warning collector."""
     renderer = fig.canvas.get_renderer()
     boxes = [text_box(a, renderer) for a in names]
-    for box, frame in zip(boxes, frames):
+    for i, (box, frame) in enumerate(zip(boxes, frames)):
         if (box.x0 < frame.x0 - TOLERANCE_PX or box.x1 > frame.x1 + TOLERANCE_PX
                 or box.y0 < frame.y0 - TOLERANCE_PX or box.y1 > frame.y1 + TOLERANCE_PX):
-            raise PlotFailed(f"curve names: {names[boxes.index(box)].get_text()!r} cannot be placed inside its frame")
+            a = names[i]
+            reason = f"curve names: {a.get_text()!r} cannot be placed inside its frame"
+            if leaders is None or scene.panels[0].layout_warnings is None:
+                raise PlotFailed(reason)
+            line = dict(leaders).get(a)
+            fitted = _refit_name(scene, fig, a, frame, line)
+            if not _anchored(scene, fig, a, line):
+                raise PlotFailed(reason)
+            boxes[i] = text_box(a, renderer)
+            if not fitted:
+                layout_issue(scene, "name-frame", reason)
     for i, a in enumerate(boxes if apart else []):
         for b in boxes[i + 1:]:
             if (a.x0 < b.x1 - TOLERANCE_PX and b.x0 < a.x1 - TOLERANCE_PX
@@ -326,6 +393,7 @@ def apply(scene, m):
     scene.on("layout_done", sync)
 
     at_curves = []  # names drawn at the curves, which must stay inside the frame and apart
+    leaders = None
 
     def frames(scene, names):
         return [scene.axes[scene.curves[scene.texts.owner(a)[0]].axes_name].bbox for a in names]
@@ -351,13 +419,12 @@ def apply(scene, m):
         if place == "letters":
             scene.on("draw_final", lambda scene, fig, axes: clear_strip_letters(scene, fig, axes, at_ends))
     elif place in ("above", "aside with a line"):
+        leaders = []
         ranks = m.rng.permutation(n)
         shares = {c.index: (int(r) + 1) / (n + 1) for c, r in zip(scene.curves, ranks)}
         for c in scene.curves:
             m.record("share", shares[c.index], into=c)
         if place == "aside with a line":
-            leaders = []
-
             def put(scene, fig, axes):
                 for c in scene.curves:
                     if c.name and c.handle is not None:
@@ -399,7 +466,8 @@ def apply(scene, m):
             scene.on("draw_labels", put)   # before tight_layout, which then keeps room for them
             scene.on("draw_final", again)
     if place not in ("legend", "none", "outside right"):
-        scene.on("draw_final", lambda scene, fig, axes: check_fit(scene, fig, at_curves, frames(scene, at_curves)))
+        scene.on("draw_final", lambda scene, fig, axes: check_fit(
+            scene, fig, at_curves, frames(scene, at_curves), leaders=leaders))
 
     if place == "outside right":
         right = []

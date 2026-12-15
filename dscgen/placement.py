@@ -24,7 +24,9 @@ class SceneLayout:
     """Share the two checked views and lazily rasterize their fixed obstacles once per figure."""
 
     def __init__(self, scenes, fig, dpi, checks=None):
-        self.scenes, self.fig, self.dpi = scenes, fig, dpi
+        self._all_scenes, self.fig, self.dpi = scenes, fig, dpi
+        self._fixed = getattr(checks, "fixed", None)
+        self.scenes = [s for s in scenes if s.panel not in checks.blocked] if self._fixed else scenes
         self.densities = tuple(dict.fromkeys((fig.dpi, dpi)))
         self._ink, self._obstacles = {}, {}
         self.marks = self._measure() if checks is None else {
@@ -43,7 +45,8 @@ class SceneLayout:
         marks = {}
         for d in self.densities:
             with self.at(d):
-                marks[d] = {m.artist: m for m in readability._check(self.scenes, self.fig, None)}
+                group = readability._trial_marks(self._all_scenes, self.fig, self._fixed)
+                marks[d] = {m.artist: m for m in group}
         return marks
 
     def try_move(self, artists, apply, undo, valid):
@@ -156,7 +159,7 @@ def _hits(a, box, layer, renderer, *, glyphs_only=False):
                for mask in masks)
 
 
-def _slots(layout, group, rates, slots, density, renderer):
+def _slots(layout, group, rates, slots, density, renderer, *, repair=False):
     """Intersect the two grids in points. Keep x, frame, proximity and the nearest endpoint on this side."""
     marks, layer = layout.marks[density], layout.obstacles(density)
     points = [_anchor(a) for a in group]
@@ -176,13 +179,15 @@ def _slots(layout, group, rates, slots, density, renderer):
                 gap = GAP_PT if a in rates else STACK_GAP_PT
                 # The epsilon only absorbs arithmetic roundoff when comparing equal distances.
                 if (not frame.contains(*b.p0) or not frame.contains(*b.p1)
-                        or distance > NEAR_HEIGHTS * b.height or dy and distance < gap * unit - 1e-8
+                        or distance > NEAR_HEIGHTS * b.height or (dy or repair) and distance < gap * unit - 1e-8
                         or min(abs(center - v) for v in points) + 1e-8 < abs(center - point)
                         or any(b.overlaps(wall) for wall in nearby)):
                     del slots[a][dy]
                     continue
                 a.xyann = original[0], original[1] + dy
-                if _hits(a, b, layer, renderer):
+                # During a text repair an unchanged neighbour may keep its existing stroke contact.
+                # The normal placement pass will still try to clear it once the text fits.
+                if (dy or not repair) and _hits(a, b, layer, renderer):
                     del slots[a][dy]
                 else:
                     slots[a][dy].append((b.y0 / unit, b.y1 / unit))
@@ -206,6 +211,56 @@ def _choose(group, slots):
     return min(paths)[1] if paths else None
 
 
+def _endpoint_shifts(layout, groups, *, repair=False):
+    trials = [(g, rates, {a: {dy: [] for dy in range(-60, 61)} for a in g}) for g, rates in groups]
+    if not trials:
+        return {}
+    for d in layout.densities:
+        with layout.at(d) as renderer:
+            for group, rates, slots in trials:
+                _slots(layout, group, rates, slots, d, renderer, repair=repair)
+    shifts = {}
+    for group, _, slots in trials:
+        path = _choose(group, slots)
+        if path:
+            shifts.update((a, dy) for a, dy in zip(group, path) if dy)
+    return shifts
+
+
+def _endpoints_clear(layout, shifts):
+    for d in layout.densities:
+        with layout.at(d) as renderer:
+            if any(a not in layout.marks[d] or _hits(a, layout.marks[d][a].box, layout.obstacles(d), renderer)
+                   for a in shifts):
+                return False
+    return True
+
+
+def repair_endpoints(scenes, fig, dpi, checks, involved):
+    """Try only the affected stacks. Unlike try_move, rollback must allow the original text collision."""
+    layout = SceneLayout(scenes, fig, dpi, checks)
+    groups = [(g, rates) for g, rates in _groups(layout) if not involved.isdisjoint(g)]
+    shifts = _endpoint_shifts(layout, groups, repair=True)
+    if not shifts:
+        return False
+    before = {a: a.xyann for a in shifts}
+    accepted = False
+    try:
+        for a, (x, y) in before.items():
+            a.xyann = x, y + shifts[a]
+        layout.marks = layout._measure()
+        if _endpoints_clear(layout, shifts):
+            checks.update({d: list(view.values()) for d, view in layout.marks.items()})
+            accepted = True
+        return accepted
+    except readability._TextCollision:
+        return False
+    finally:
+        if not accepted:
+            for a, pos in before.items():
+                a.xyann = pos
+
+
 def _place_endpoints(layout):
     groups = list(_groups(layout))
     if not groups:
@@ -218,19 +273,7 @@ def _place_endpoints(layout):
                 if any(_hits(a, layout.marks[d][a].box, layout.obstacles(d), renderer, glyphs_only=True)
                        for a in group):
                     touched.add(group[0])
-    trials = [(g, rates, {a: {dy: [] for dy in range(-60, 61)} for a in g})
-              for g, rates in groups if g[0] in touched]
-    if not trials:
-        return
-    for d in layout.densities:
-        with layout.at(d) as renderer:
-            for group, rates, slots in trials:
-                _slots(layout, group, rates, slots, d, renderer)
-    shifts = {}
-    for group, _, slots in trials:
-        path = _choose(group, slots)
-        if path:
-            shifts.update((a, dy) for a, dy in zip(group, path) if dy)
+    shifts = _endpoint_shifts(layout, [(g, rates) for g, rates in groups if g[0] in touched])
     if not shifts:
         return
     before = {a: a.xyann for a in shifts}
@@ -243,14 +286,7 @@ def _place_endpoints(layout):
         for a, pos in before.items():
             a.xyann = pos
 
-    def clear(layout):
-        for d in layout.densities:
-            with layout.at(d) as renderer:
-                if any(_hits(a, layout.marks[d][a].box, layout.obstacles(d), renderer) for a in shifts):
-                    return False
-        return True
-
-    layout.try_move(shifts, apply, undo, clear)
+    layout.try_move(shifts, apply, undo, lambda view: _endpoints_clear(view, shifts))
 
 
 def place_labels(scenes, fig, dpi, checks):

@@ -1,7 +1,7 @@
 """Command line of dscgen.
 
-  python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT_DIR [--workers 8]   write a dataset
-  python -X utf8 -m dscgen check [CONFIG] [--sample 50]                       domains, warnings, a dry run
+  python -X utf8 -m dscgen generate CONFIG N FIRST_SEED OUT_DIR [--workers 8] [--strict]   write a dataset
+  python -X utf8 -m dscgen check [CONFIG] [--sample 50] [--strict]             domains, warnings, a dry run
   python -X utf8 -m dscgen geometry [CONFIG] [--sample N] [--first-seed S] [--details]   inspect layouts
   python -X utf8 -m dscgen protocol                                           the whole protocol as one YAML file
 CONFIG is a dataset config: overrides of the protocol (protocol/default.yaml and protocol/mutators/).
@@ -53,8 +53,10 @@ def main(argv=None):
     g.add_argument("--workers", type=int, default=1)
     c = sub.add_parser("check", help="print the configured domains and known problems")
     c.add_argument("config", nargs="?")
-    c.add_argument("--sample", type=int, default=0, help="make this many plots in memory and report the skipped share")
+    c.add_argument("--sample", type=int, default=0, help="make this many plots in memory and report skips and warnings")
     c.add_argument("--first-seed", type=int, default=0)
+    for parser in (g, c):
+        parser.add_argument("--strict", action="store_true", help="skip plots with unresolved layout warnings")
     geo = sub.add_parser("geometry", help="inspect layouts before image processing and print a JSON summary")
     geo.add_argument("config", nargs="?")
     geo.add_argument("--sample", type=int, default=1, help="number of consecutive seeds (default 1)")
@@ -65,14 +67,14 @@ def main(argv=None):
     if a.command == "protocol":
         sys.stdout.write(protocol_text())
     elif a.command == "check":
-        print(load(*([a.config] if a.config else [])).check(a.sample, a.first_seed))
+        print(load(*([a.config] if a.config else [])).check(a.sample, a.first_seed, strict=a.strict))
     elif a.command == "geometry":
         _geometry(geo, a)
     else:
         cfg = load(a.config)
         t = time.time()
-        out = generate(cfg, a.n, a.first_seed, a.out_dir, a.workers)
-        print(f"{a.n} plots, mutators on: {cfg.on_keys() or 'none'}, in {time.time() - t:.0f} s -> {out}")
+        out = generate(cfg, a.n, a.first_seed, a.out_dir, a.workers, strict=a.strict)
+        print(f"{a.n} seeds, mutators on: {cfg.on_keys() or 'none'}, in {time.time() - t:.0f} s -> {out}")
 
 
 if __name__ == "__main__":

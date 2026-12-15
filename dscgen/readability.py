@@ -11,8 +11,18 @@ from matplotlib.patches import Rectangle
 from matplotlib.text import Annotation, Text
 from matplotlib.transforms import Affine2D, Bbox
 
+from .layout_quality import layout_issue
 from .scene import PlotFailed
 from .texts import CORNERS, STACK_GAP_PT, is_drawn, text_box
+
+
+class _TextCollision(PlotFailed):
+    def __init__(self, dpi, point, mark, other):
+        super().__init__(f"text collision at {dpi:g} dpi {point} px: {mark.name} and {other.name}")
+        self.panel = mark.panel
+        self.pair = (mark.artist, other.artist)
+        self.rule = ("text-legend" if any(isinstance(a, Legend) for a in self.pair) else
+                     "text-frame" if any(isinstance(a, Rectangle) for a in self.pair) else "text-text")
 
 
 def _local(artist, shift):
@@ -329,21 +339,45 @@ def _move_corner(scenes, marks, pair, moved, renderer):
     return False
 
 
-def _check(scenes, fig, moved):
-    renderer = fig.canvas.get_renderer()
-    marks = sorted(_marks(scenes, fig, renderer), key=lambda a: a.bounds[0])
+def _check_canvas(mark, width, height, dpi):
+    if point := _outside(mark, width, height):
+        raise PlotFailed(f"text outside canvas at {dpi:g} dpi {point} px: {mark.name}")
+
+
+def _contacts(marks, fig):
+    """Sweep marks sorted by their leftmost pixel."""
     width, height = map(int, fig.bbox.size)
     active = []
     for mark in marks:
-        if point := _outside(mark, width, height):
-            raise PlotFailed(f"text outside canvas at {fig.dpi:g} dpi {point} px: {mark.name}")
+        _check_canvas(mark, width, height, fig.dpi)
         active = [a for a in active if a.bounds[0] + a.bounds[2] > mark.bounds[0]]
         for other in active:
             if point := _contact(mark, other):
-                if moved is not None and _move_corner(scenes, marks, (mark, other), moved, renderer):
-                    return None
-                raise PlotFailed(f"text collision at {fig.dpi:g} dpi {point} px: {mark.name} and {other.name}")
+                yield mark, other, point
         active.append(mark)
+
+
+def _signature(mark):
+    artist = mark.artist
+    anchor = (tuple(artist.xy), tuple(artist.xyann)) if isinstance(artist, Annotation) else ()
+    return artist, tuple(mark.box.extents), anchor
+
+
+def _check(scenes, fig, moved, fixed=()):
+    renderer = fig.canvas.get_renderer()
+    marks = sorted(_marks(scenes, fig, renderer), key=lambda a: a.bounds[0])
+    remaining = set(fixed)
+    for mark, other, point in _contacts(marks, fig):
+        if remaining:
+            pair = _signature(mark), _signature(other)
+            if pair in remaining:
+                remaining.remove(pair)
+                continue
+        if moved is not None and _move_corner(scenes, marks, (mark, other), moved, renderer):
+            return None
+        raise _TextCollision(fig.dpi, point, mark, other)
+    if remaining:
+        raise PlotFailed("a fixed text contact changed during placement")
     return marks
 
 
@@ -421,10 +455,16 @@ def _clear_legend_shifts(scene, key, fig, marks, shifts, refine=False):
     return allowed
 
 
+def _trial_marks(scenes, fig, fixed):
+    if fixed:
+        return _check(scenes, fig, None, fixed[fig.dpi])
+    return _check(scenes, fig, None)
+
+
 def _recheck(scenes, fig, checks):
     for density in checks:
         fig.set_dpi(density)
-        checks[density] = _check(scenes, fig, None)
+        checks[density] = _trial_marks(scenes, fig, getattr(checks, "fixed", None))
 
 
 def _place_legends(scenes, fig, checks):
@@ -432,7 +472,7 @@ def _place_legends(scenes, fig, checks):
     from .names import auto_legend, the_legend
 
     for scene in scenes:
-        if not auto_legend(scene):
+        if scene.panel in getattr(checks, "blocked", ()) or not auto_legend(scene):
             continue
         key = the_legend(scene.axes)
         if (key is None or key is getattr(scene.texts, "event_legend", None)
@@ -467,7 +507,8 @@ def _place_legends(scenes, fig, checks):
 
 def _event_moves(scenes, fig, checks):
     """Try one outward move within a font size, only from the original offset of items 79–82."""
-    registered = {a: s.texts for s in scenes if getattr(s.texts, "event_anchors", None)
+    registered = {a: s.texts for s in scenes if s.panel not in getattr(checks, "blocked", ())
+                  and getattr(s.texts, "event_anchors", None)
                   for a in s.texts.artists("event texts") if isinstance(a, Annotation) and a.xycoords == "data"}
     if not registered:
         return {}
@@ -555,22 +596,88 @@ def _event_moves(scenes, fig, checks):
     return moves
 
 
-def check_readability(scenes, fig, dpi):
-    """Check all panels together at the layout and output resolutions after the final style pass."""
-    from .placement import place_labels
+class _CheckedViews(dict):
+    """Keep the other panels eligible for placement after an unresolved collision."""
+
+    def __init__(self, densities):
+        super().__init__(dict.fromkeys(densities))
+        self.fixed = {}
+        self.blocked = set()
+
+    def contacts(self, scenes, fig):
+        """Refresh both views, including cut glyphs beyond the first contact."""
+        hits = []
+        for density in self:
+            fig.set_dpi(density)
+            renderer = fig.canvas.get_renderer()
+            self[density] = sorted(_marks(scenes, fig, renderer), key=lambda a: a.bounds[0])
+            hits.extend((density, a, b, point) for a, b, point in _contacts(self[density], fig))
+        return hits
+
+    def freeze(self, hits, trial=None):
+        """Only contacts wholly inside the trial panel may change. Cross-panel contacts stay fixed."""
+        self.fixed = {density: set() for density in self}
+        self.blocked.clear()
+        for density, a, b, _ in hits:
+            if a.panel == b.panel == trial:
+                continue
+            self.fixed[density].add((_signature(a), _signature(b)))
+            self.blocked.update((a.panel, b.panel))
+
+
+def _checked_marks(scenes, fig, dpi):
+    """Try corner slides first, then repair only the endpoint stacks involved in a remaining collision."""
+    from .placement import repair_endpoints
 
     old = fig.dpi
     moved = set()
+    checks = _CheckedViews((old, dpi))
     try:
         while True:
-            checks = {}
-            for density in dict.fromkeys((old, dpi)):
+            for density in checks:
                 fig.set_dpi(density)
                 checks[density] = _check(scenes, fig, moved)
                 if checks[density] is None:
                     break  # after moving a block, verify both resolutions again
             else:
-                break
+                return checks
+    except _TextCollision:
+        hits = checks.contacts(scenes, fig)
+        involved = {m.artist for _, a, b, _ in hits for m in (a, b)}
+        fig.set_dpi(old)
+        if repair_endpoints(scenes, fig, dpi, checks, involved):
+            fig.set_dpi(dpi)  # _event_moves uses export pixels
+            return checks
+        # A fixed overlap on another panel can veto an otherwise valid endpoint repair.
+        panels = {m.panel for _, a, b, _ in hits for m in (a, b)}
+        if len(panels) > 1:
+            for panel in sorted(panels):
+                checks.freeze(hits, trial=panel)
+                if panel in checks.blocked:
+                    continue
+                local = {m.artist for _, a, b, _ in hits for m in (a, b) if m.panel == panel}
+                if repair_endpoints(scenes, fig, dpi, checks, local):
+                    # The trial rechecked the entire figure and left every other pair unchanged.
+                    hits = [hit for hit in hits if hit[1].panel != panel]
+        hits = checks.contacts(scenes, fig)
+        checks.freeze(hits)
+        if hits:
+            density, a, b, point = hits[0]
+            exc = _TextCollision(density, point, a, b)
+            owner = next((s for s in scenes if s.panel == exc.panel), scenes[0])
+            layout_issue(owner, "text-collision", str(exc), rule=exc.rule)
+        return checks
+
+
+def check_readability(scenes, fig, dpi):
+    """Check all panels together at the layout and output resolutions after the final style pass."""
+    from .placement import place_labels
+
+    old = fig.dpi
+    try:
+        checks = _checked_marks(scenes, fig, dpi)
+        if all(s.panel in checks.blocked for s in scenes):
+            return
         _place_legends(scenes, fig, checks)
         moves = _event_moves(scenes, fig, checks)
         if moves:

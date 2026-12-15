@@ -1,5 +1,6 @@
 """Inspect one seed after the normal layout decisions and before PNG and image processing."""
 from .labels import _plain
+from .layout_quality import check_layout, contact_reason, measure_layout
 from .pipeline import _draw_execute, _prepare_figure, check_seed
 from .scene import PlotFailed, Scene
 
@@ -73,13 +74,15 @@ class _Inspection:
         self.before = {}
         self.adjustments = []
         self.checks = []
+        self.measured = False
 
     def before_readability(self, scenes):
         self.before = dict(_positions(scenes))
 
     def measure(self, scenes, fig, dpi):
-        from .geometry_contacts import measure
-
+        if self.measured:  # render also requests a partial report on PlotFailed
+            return
+        self.measured = True
         if self.before:
             for key, (x, y) in _positions(scenes):
                 u, v = self.before[key]
@@ -89,36 +92,14 @@ class _Inspection:
                     self.adjustments.append(dict(panel=panel, kind=kind, axes=axes, label=label,
                                                  shift_pt=[float(x - u), float(y - v)]))
             self.before.clear()
-        layout = fig.dpi
-        try:
-            for density in dict.fromkeys((layout, dpi)):
-                fig.set_dpi(density)
-                renderer = fig.canvas.get_renderer()
-                # Refresh ticks, legend samples, offsets and locators without printing or rasterizing the figure.
-                with renderer._draw_disabled():
-                    fig.draw(renderer)
-                self.checks.append(measure(scenes, fig, renderer))
-        finally:
-            fig.set_dpi(layout)
+        self.checks.extend(measure_layout(scenes, fig, dpi))
 
 
-def _describe(obj):
-    kind, label = obj["kind"], obj["label"]
-    parts = [f"panel {obj['panel']}", obj["axes"], kind]
-    if obj["curve"] is not None:
-        parts.append(str(obj["curve"]) if kind == "curve" else f"curve {obj['curve']}")
-    if obj["branch"]:
-        parts.append(f"branch {obj['branch']}")
-    if obj["event"] is not None:
-        parts.append(f"event {obj['event']}")
-    if label and label not in parts:
-        parts.append(repr(label))
-    return " ".join(parts)
-
-
-def _summary(failure, notices, checks):
+def _summary(failure, notices, checks, layout_warnings):
     if failure is not None:
         return "error", failure
+    if layout_warnings:
+        return "warning", layout_warnings[0]["reason"]
     for severity in ("error", "warning"):
         if severity == "warning" and notices:
             return severity, "panel {panel} {key}: {reason}".format(**notices[0])
@@ -126,23 +107,21 @@ def _summary(failure, notices, checks):
             for contact in check["contacts"]:
                 if contact["severity"] != severity:
                     continue
-                objects = {o["id"]: o for o in check["objects"]}
-                names = [_describe(objects[contact[k]]) for k in ("a", "b") if contact[k] is not None]
-                x, y = contact["point"]
-                return severity, f"{contact['rule']} at {check['dpi']:g} dpi ({x}, {y}) px: {' and '.join(names)}"
+                return severity, contact_reason(check, contact)
     return "ok", None
 
 
-def inspect_geometry(cfg, seed):
+def inspect_geometry(cfg, seed, *, strict=None):
     """Return a JSON-ready diagnosis for one seed without saving or running the image stage.
 
     Panels list actual apply calls, keys skipped by p and pending calls at failure. Selected image keys
     are deferred once per figure. Checks cover distinct layout and output resolutions on the same artists.
     Adjustments are accepted readability moves in points, positive right and up. A PlotFailed leaves
     its original reason and any available partial drawing. Other exceptions propagate as in make_plot.
+    Explicit strict=False or True follows make_plot's warning or rejection policy and includes layout_warnings.
     """
     check_seed(seed)
-    scene = Scene(cfg, seed)
+    scene = Scene(cfg, seed, strict=strict)
     inspection = _Inspection()
     panel_failures = []
     failure = None
@@ -150,12 +129,17 @@ def inspect_geometry(cfg, seed):
         _prepare_figure(scene, panel_failures=panel_failures)
         scene.spec.inspection = inspection
         _draw_execute(scene)
+        if strict is not None:
+            check_layout(scene, inspection.checks)
     except PlotFailed as exc:
         failure = str(exc)
     notices = [notice for s in scene.panels for notice in _notices(s)]
-    status, reason = _summary(failure, notices, inspection.checks)
-    return dict(seed=seed, status=status, reason=reason, plot_failure=failure, requested=cfg.on_keys(),
-                grid=list(scene.grid),
-                panels=[_panel(s) for s in scene.panels], panel_failures=panel_failures, notices=notices,
-                deferred=[k for k, r in scene.runs.items() if r.applied and r.mutator.stage == "image"],
-                adjustments=inspection.adjustments, checks=inspection.checks)
+    status, reason = _summary(failure, notices, inspection.checks, scene.layout_warnings)
+    report = dict(seed=seed, status=status, reason=reason, plot_failure=failure, requested=cfg.on_keys(),
+                  grid=list(scene.grid),
+                  panels=[_panel(s) for s in scene.panels], panel_failures=panel_failures, notices=notices,
+                  deferred=[k for k, r in scene.runs.items() if r.applied and r.mutator.stage == "image"],
+                  adjustments=inspection.adjustments, checks=inspection.checks)
+    if strict is not None:
+        report["layout_warnings"] = scene.layout_warnings
+    return report

@@ -12,6 +12,7 @@ from typing import NamedTuple
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis
+from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.legend import Legend
 from matplotlib.patches import Rectangle
 from matplotlib.text import Text
@@ -20,6 +21,7 @@ from ..axes import fixed_axes
 from ..draw import AxisLimits, event_plot_points
 from ..event_layout import _boxes, _fits, _place, fixed_boxes
 from ..event_texts import LAYOUT_SHARE, drawn_view, refit_after_zoom
+from ..layout_quality import layout_issue
 from ..mutator import Mutator
 from ..params import Choice, FloatRange
 from ..readability import _Mark, _contact
@@ -75,7 +77,37 @@ def clear_arrow(scene, arrow, event, x0, x1):
             path = arrow.arrow_patch.get_path().transformed(arrow.arrow_patch.get_transform())
             if not any(path.intersects_bbox(b, filled=False) for b in boxes):
                 return
-    raise PlotFailed("zoom-fragment: no clear arrow from the fragment to the event")
+    reason = "zoom-fragment: no clear arrow from the fragment to the event"
+    # The last head tried is the event itself. Never save a clipped or out-of-recording target.
+    if not x0 <= event[0] <= x1 or not arrow.axes.bbox.contains(*arrow.axes.transData.transform(event)):
+        raise PlotFailed(reason)
+    layout_issue(scene, "zoom-arrow", reason)
+    arrow.xyann = _least_ink(scene, arrow, [x, *starts]), y
+    arrow.update_positions(renderer)
+
+
+def _least_ink(scene, arrow, starts):
+    """Keep the real event as the target and minimise shared pixels with event labels across both renders."""
+    fig = arrow.figure
+    old, y = fig.dpi, arrow.xyann[1]
+    hits = np.zeros(len(starts), dtype=int)
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            layer = RendererAgg(*fig.bbox.size, dpi)
+            for label in scene.texts.artists("event texts"):
+                if label.get_visible() and label.get_text() and is_drawn(label.get_window_extent(layer)):
+                    Text.draw(label, layer)  # omit the label's own arrow
+            alpha = np.asarray(layer.buffer_rgba())[:, :, 3]
+            rows, cols = np.nonzero(alpha)
+            for i, start in enumerate(starts):
+                arrow.xyann = start, y
+                layer.clear()
+                arrow.draw(layer)
+                hits[i] += np.count_nonzero(alpha[rows, cols])
+    finally:
+        fig.set_dpi(old)
+    return starts[hits.argmin()]
 
 
 def fixed_limits(scene, line):

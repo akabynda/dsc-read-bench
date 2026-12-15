@@ -9,7 +9,7 @@ from .readability import _Mark, _legend_pad
 from .texts import STACK_GAP_PT, is_drawn
 
 
-def _hit(mark, layer, dy=0):
+def _hit(mark, layer, dy=0, *, glyphs_only=False):
     """Translate a mask by whole pixels. The two-pixel tile padding can extend past the canvas."""
     x, y, w, h = mark.bounds
     y += dy
@@ -17,11 +17,13 @@ def _hit(mark, layer, dy=0):
     right, top = min(x + w, layer.shape[1]), min(y + h, layer.shape[0])
     if left >= right or low >= top:
         return False
-    mask = mark.masks[0][low-y:top-y, left-x:right-x]
-    return np.any(layer[low:top, left:right] & (mask > 0))
+    tile = layer[low:top, left:right]
+    masks = mark.masks[:1] if glyphs_only else mark.masks
+    return any(mask is not None and np.any(tile & (mask[low-y:top-y, left-x:right-x] > 0))
+               for mask in masks)
 
 
-def _conflicts(layout, labels, masks=None):
+def _conflicts(layout, labels, masks=None, *, glyphs_only=False):
     hits = set()
     for dpi in layout.densities:
         with layout.at(dpi) as renderer:
@@ -29,12 +31,14 @@ def _conflicts(layout, labels, masks=None):
             for a in labels:
                 # Annotation transforms contain the point-to-pixel scale of the last measurement.
                 a.update_positions(renderer)
+                if a.get_bbox_patch() is not None:
+                    a.update_bbox_position_size(renderer)
                 mark = layout.marks[dpi][a]
                 # Match geometry_objects' allowance for upright overhangs as well as italics.
                 if a.get_fontstyle() == "normal":
                     pad = renderer.points_to_pixels(a.get_fontsize()) / 3
                     mark = _Mark(mark.panel, mark.axes, a, mark.box.padded(pad))
-                if _hit(mark, layer):
+                if _hit(mark, layer, glyphs_only=glyphs_only):
                     hits.add(a)
                 if masks is not None:
                     masks[dpi, a] = mark
@@ -79,8 +83,8 @@ def _constraints(layout, labels):
 
 
 def _travel(layout, constraints, stack, shifts, sign):
-    """Stay within one line and its gap. Stop before a wall or a change of nearest anchor."""
-    limit = stack[0].get_fontsize() + STACK_GAP_PT
+    """Try up to two lines with gaps, stopping before a wall or a change of nearest anchor."""
+    limit = 2 * (stack[0].get_fontsize() + STACK_GAP_PT)
     for dpi, (targets, anchors, frames, walls) in constraints.items():
         px = dpi / 72
         gap = STACK_GAP_PT * px
@@ -134,10 +138,13 @@ def place_events(layout):
                 labels[a] = texts
                 groups.setdefault((a.axes, texts.owner_detail(a)), []).append(a)
     # Item 83 draws a separate arrow with a prescribed length and side. Preserve its tail clearance.
-    movable = [a for a in labels if a.get_bbox_patch() is None and a.arrow_patch is None
+    # Item 74's borderless backing travels with the glyphs. Leave outlined frames in place.
+    movable = [a for a in labels if (a.get_bbox_patch() is None or not a.get_bbox_patch().get_edgecolor()[3])
+               and a.arrow_patch is None
                and a.get_alpha() != 0 and a.get_va() in ("bottom", "top")]
     masks = {}
-    if not movable or not (hits := _conflicts(layout, movable, masks)):
+    # Only a glyph contact triggers a move. Its destination must clear the backing as well.
+    if not movable or not (hits := _conflicts(layout, movable, masks, glyphs_only=True)):
         return
     constraints = _constraints(layout, labels)
     shifts = {}

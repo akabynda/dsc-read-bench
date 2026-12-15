@@ -23,7 +23,8 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                 + ["event_index", "event_direction", "event_sign", "start_C", "end_C", "boundary_order"]
                 + [f"{name}_in_recording" for name in POINTS + ROLES]
                 + [f"{role}_{part}" for role in ROLES for part in BOUNDARY_FIELDS]
-                + [f"{side}_{part}" for side in SIDES for part in ("recording_role", "C", *BOUNDARY_FIELDS)])
+                + [f"{side}_{part}" for side in SIDES for part in ("recording_role", "C", *BOUNDARY_FIELDS)]
+                + ["layout_warning"])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -146,7 +147,9 @@ def _scene_rows(scene, path, cols, figure_extra):
     labels = _labels(scene)
     pts, covered = labels["pts"], labels["covered"]
     W_img, H_img = scene.image.size
+    warnings = getattr(scene.panels[0], "layout_warnings", None)
     plot = dict(seed=scene.seed, path=path, n_curves=len(scene.curves), layout=lay.get("layout", ""),
+                layout_warning=None if warnings is None else int(bool(warnings)),
                 colors=lay.get("colors", ""), legend=bool(lay.get("legend", False)),
                 convention=k["convention"], units=k["units"], style=k["style"],
                 W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
@@ -236,6 +239,7 @@ def record(scene, path):
     (rows, columns) and "panels". Each further panel has its index and number of tries and omits seed, path and image."""
     figure = scene.panels[0]
     out = _scene_record(figure, path)
+    out["layout_warnings"] = _plain(getattr(figure, "layout_warnings", None))
     cfg = json.dumps(_plain(figure.cfg.to_dict()), ensure_ascii=False, sort_keys=True, allow_nan=False,
                      separators=(",", ":")).encode()
     out["config_sha256"] = hashlib.sha256(cfg).hexdigest()

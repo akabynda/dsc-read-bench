@@ -145,11 +145,13 @@ def _prepare_figure(scene, *, panel_failures=None):
     return runs
 
 
-def make_plot(cfg, seed):
+def make_plot(cfg, seed, *, strict=None):
     """Make one plot, or a figure of panels. Returns the Scene of the plot (panel 0): scene.output holds the file
-    bytes, scene.image.ext its extension, scene.panels every panel."""
+    bytes, scene.image.ext its extension, scene.panels every panel. With strict=False, scene.layout_warnings
+    records unresolved layout risks across all panels. True rejects such plots. None retains the original
+    fit checks without the final contact analysis."""
     check_seed(seed)
-    scene = Scene(cfg, seed)
+    scene = Scene(cfg, seed, strict=strict)
     runs = _prepare_figure(scene)
     _draw_execute(scene)
     before = set(scene.extra)

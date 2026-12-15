@@ -17,6 +17,7 @@ from matplotlib.transforms import Bbox
 from PIL import Image
 
 from . import boundaries, numbers
+from .layout_quality import check_layout, measure_layout
 from .scene import PlotFailed
 
 
@@ -428,6 +429,8 @@ def _finish(scenes, fig, dpi):
     if inspection is not None:
         inspection.measure(scenes, fig, dpi)
         return
+    if scenes[0].layout_warnings is not None:
+        check_layout(scenes[0], list(measure_layout(scenes, fig, dpi)))
     buf = io.BytesIO()
     fig.savefig(buf, dpi=dpi, format="png")
     png = buf.getvalue()

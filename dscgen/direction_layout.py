@@ -9,6 +9,7 @@ from matplotlib.path import Path
 from matplotlib.transforms import Bbox, ScaledTranslation
 
 from .event_layout import inset_labels, legend_texts
+from .layout_quality import layout_issue
 from .marks import _distance_to_path, _under_word, start_index
 from .names import fixed_legend
 from .scene import PlotFailed
@@ -17,6 +18,10 @@ from .texts import CORNERS, is_drawn, text_box
 
 LEADER_PT = 0.6  # Same fine stroke as a leader to a curve name (item 67).
 SEARCH_BUDGET = 20000
+
+
+class _NoFit(PlotFailed):
+    """Only exhausted direction searches may retry with a warning."""
 
 
 def _measure(scene, fig, words, dpi_out):
@@ -324,7 +329,7 @@ def _choose(options, gap):
         seen = set()
         while bits:
             if not remaining:
-                raise PlotFailed(f"direction word layout reached its search budget of {SEARCH_BUDGET} trials")
+                raise _NoFit(f"direction word layout reached its search budget of {SEARCH_BUDGET} trials")
             remaining -= 1
             lowest = bits & -bits
             k = lowest.bit_length() - 1
@@ -389,24 +394,8 @@ def _free_start(scene, fig, line, word, boxes, paths, obstacles, legends, gap, t
     return True
 
 
-def fit_words(scene, fig, words, gap_pt, slides=None, *, arrow=False):
-    """Fit the entire panel before moving any words. An impossible layout must never silently lose a direction."""
-    if not words:
-        return
+def _fit_clear(scene, fig, words, gap_pt, slides, arrow, dpi, paths, spans):
     gap = gap_pt * fig.dpi / 72
-    for line, word in words:
-        if slides is not None:
-            i = start_index(line.x, line.direction)
-            word.xy = (line.x[i], line.y_clean[i])
-        if slides is not None or arrow:
-            word.xyann = (0, 0)
-            word.set_annotation_clip(False)  # a clipped start still needs a visible word by the visible line
-        left = (line.direction == "heating") != word.axes.xaxis_inverted()
-        word.set_ha("left" if left else "right")
-    dpi = scene.panels[0].spec.dpi if getattr(scene, "panels", None) else fig.dpi
-    paths = {h: (h.get_transform().transform_path(h.get_path()), h.get_linewidth() * fig.dpi / 144)
-             for h in scene.line_handles if h.get_visible()}
-    spans = _spans(paths, fig.dpi)
     panel = getattr(scene, "panel", 0)
     failure = "a direction word cannot fit near its line's start without crossing a drawn line" if arrow else ""
     tolerance = 0.5 * fig.dpi / dpi
@@ -423,8 +412,11 @@ def fit_words(scene, fig, words, gap_pt, slides=None, *, arrow=False):
                 if not attempt and slides is None and not arrow and _free_start(
                         scene, fig, line, word, boxes[word], paths, obstacles, legends, gap, tolerance, spans):
                     break  # both dpi and all words must be remeasured at the new legend position
-            raise PlotFailed(failure or f"panel {panel}: {line.direction} direction word cannot fit near curve "
-                                        f"{line.index}, branch {line.branch} in the final frame with a {gap_pt:g} pt gap")
+            reason = failure or (f"panel {panel}: {line.direction} direction word cannot fit near curve "
+                                 f"{line.index}, branch {line.branch} in the final frame with a {gap_pt:g} pt gap")
+            if line.handle not in paths:
+                raise PlotFailed(reason)
+            raise _NoFit(reason)
         else:
             break
     spacing = gap if slides is not None else gap / 2 if arrow else 0
@@ -434,7 +426,131 @@ def fit_words(scene, fig, words, gap_pt, slides=None, *, arrow=False):
             choices.extend(remaining[word])
         chosen = _choose(options, spacing)
     if chosen is None:
-        raise PlotFailed(failure or f"panel {panel}: cannot fit all {len(words)} direction words without overlap")
+        raise _NoFit(failure or f"panel {panel}: cannot fit all {len(words)} direction words without overlap")
+    return chosen
+
+
+def _visible_start(path, frame, direction):
+    """The recording can enter the frame between samples, including after a break."""
+    clipped = path.cleaned(clip=frame.extents, remove_nans=True, simplify=False)
+    ends = np.flatnonzero(clipped.codes == Path.LINETO)
+    if not len(ends):
+        raise PlotFailed("a direction word has no visible line segment")
+    i = ends[0] - 1 if direction == "heating" else ends[-1]
+    return np.clip(clipped.vertices[i], frame.p0, frame.p1)
+
+
+def _prefer_own_line(line, boxes, paths, trials, gap):
+    """Break readability ties by the closest line at both densities, prioritising confusable traces."""
+    own = line.handle
+    siblings = {b.handle for b in (line.parent or line).lines}
+    others = [h for h in paths if h is not own and own.axes.bbox.overlaps(h.axes.bbox)]
+    confusable = {h for h in others if h in siblings or to_rgba(h.get_color()) == to_rgba(own.get_color())}
+    centers = [b.get_points().mean(axis=0) for b in boxes]
+    best = None
+    for cost, dx, dy in sorted(trials):
+        if best is not None and cost[:-1] != best[0]:
+            break
+        ambiguity = 0
+        for center in centers:
+            point = center + [dx, dy]
+            distance = _distance_to_path(point, paths[own][0])
+            for h in others:
+                lead = _distance_to_path(point, paths[h][0]) - distance
+                if lead < 0:
+                    ambiguity = max(ambiguity, 3 if h in confusable else 2)
+                elif lead < gap:
+                    ambiguity = max(ambiguity, 1)
+                if best is not None and ambiguity >= best[1]:
+                    break
+            if best is not None and ambiguity >= best[1]:
+                break
+        if not ambiguity:
+            return dx, dy
+        if best is None or ambiguity < best[1]:
+            best = cost[:-1], ambiguity, dx, dy
+    return best[2:]
+
+
+def _fallback(words, boxes, paths, obstacles, spans, gap, pixel):
+    """Keep whole words near visible starts. Prefer separate rows, then clear other texts and strokes."""
+    chosen, placed = {}, []
+    for line, word in words:
+        box = Bbox.union(boxes[word])
+        frame = Bbox.intersection(word.axes.bbox, word.figure.bbox)
+        if (line.handle not in paths or frame is None or not np.isfinite(box.extents).all()
+                or np.any(box.size <= 0) or np.any(box.size > frame.size)):
+            raise PlotFailed(f"cannot draw {line.direction} direction word for curve {line.index}, "
+                             f"branch {line.branch} in its frame")
+        path, radius = paths[line.handle]
+        x, y = _visible_start(path, frame, line.direction)
+        # Leave room for antialiasing at both resolutions, even in a short strip.
+        margin = np.minimum(2 * pixel, (frame.size - box.size) / 2)
+        low, high = frame.p0 + margin, frame.p1 - box.size - margin
+        inward = 1 if word.get_ha() == "left" else -1
+        start = x if inward == 1 else x - box.width
+        # A two-pixel outward offset leaves room for a neighbour one word-width inward.
+        offsets = np.r_[np.linspace(-0.5, 1, 13) * box.width, -2 * pixel]
+        lefts = np.clip(start + inward * offsets, low[0], high[0])
+        bottoms = np.linspace(low[1], high[1], 1 + int(np.ceil(high[1] - low[1])))
+        tops = bottoms + box.height
+        delta = bottoms + box.height / 2 - y
+        distance = np.abs(delta)
+        sides = [np.flatnonzero(delta < 0), np.flatnonzero(delta >= 0)]
+        trials = []
+        for left in np.unique(lefts):
+            right = left + box.width
+
+            def covered(fields):
+                area = np.zeros_like(bottoms)
+                for b in fields:
+                    width = min(right, b.x1 + pixel) - max(left, b.x0 - pixel)
+                    if width > 0:
+                        area += width * np.maximum(0, np.minimum(tops, b.y1 + pixel)
+                                                   - np.maximum(bottoms, b.y0 - pixel))
+                return area
+
+            strokes = np.zeros_like(bottoms)
+            for h in paths:
+                if frame.overlaps(h.axes.bbox):
+                    for a, b in spans(h, left, right, pixel):
+                        strokes += np.maximum(0, np.minimum(tops, b) - np.maximum(bottoms, a))
+            # A distant empty part of the panel is not a useful place to label the start.
+            shift = np.hypot(left - start + inward * 2 * pixel, distance - (gap + radius + box.height / 2))
+            costs = (covered(placed), covered(obstacles), distance > box.width, strokes, shift)
+            # Keep one candidate on each side so a nearby branch cannot hide a better choice.
+            for rows in sides:
+                if rows.size:
+                    k = rows[np.lexsort([c[rows] for c in costs[::-1]])[0]]
+                    trials.append((tuple(c[k] for c in costs), left - box.x0, bottoms[k] - box.y0))
+        chosen[word] = _prefer_own_line(line, boxes[word], paths, trials, gap)
+        placed.append(box.translated(*chosen[word]))
+    return chosen
+
+
+def fit_words(scene, fig, words, gap_pt, slides=None, *, arrow=False):
+    """Fit the entire panel before moving any words. An impossible layout must never silently lose a direction."""
+    if not words:
+        return
+    for line, word in words:
+        if slides is not None:
+            i = start_index(line.x, line.direction)
+            word.xy = (line.x[i], line.y_clean[i])
+        if slides is not None or arrow:
+            word.xyann = (0, 0)
+            word.set_annotation_clip(False)  # a clipped start still needs a visible word by the visible line
+        left = (line.direction == "heating") != word.axes.xaxis_inverted()
+        word.set_ha("left" if left else "right")
+    dpi = scene.panels[0].spec.dpi if getattr(scene, "panels", None) else fig.dpi
+    paths = {h: (h.get_transform().transform_path(h.get_path()), h.get_linewidth() * fig.dpi / 144)
+             for h in scene.line_handles if h.get_visible()}
+    spans = _spans(paths, fig.dpi)
+    try:
+        chosen = _fit_clear(scene, fig, words, gap_pt, slides, arrow, dpi, paths, spans)
+    except _NoFit as exc:
+        layout_issue(scene, "direction-fit", str(exc))
+        boxes, obstacles, _ = _measure(scene, fig, words, dpi)
+        chosen = _fallback(words, boxes, paths, obstacles, spans, gap_pt * fig.dpi / 72, max(1, fig.dpi / dpi))
     for word, (dx, dy, *leader) in chosen.items():
         if leader:
             coords = fig.transFigure.inverted().transform(leader[0])

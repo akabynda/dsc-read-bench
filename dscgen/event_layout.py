@@ -8,9 +8,9 @@ from matplotlib.patches import FancyArrowPatch
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
+from .layout_quality import layout_issue
 from .names import fixed_legend
-from .readability import _Mark, _legend_pad, _slide
-from .scene import PlotFailed
+from .readability import _Mark, _axis_labels, _legend_pad, _slide
 from .texts import CORNERS, STACK_GAP_PT, is_drawn, text_box
 
 
@@ -99,9 +99,10 @@ def _arrow_boxes(scene, ax, renderer):
     yield from _arrow_extents(probes, renderer.dpi, tip_transform=ax.transData)
 
 
-def fixed_boxes(scene, fig, *, legend_boxes=None):
+def fixed_boxes(scene, fig, *, legend_boxes=None, moving=()):
     """Direction words are fitted later against the final event labels. All other marks stay put."""
     skip = legend_texts(scene) | {a for c in scene.curves for line in c.lines for a in line.direction_marks}
+    skip.update(moving)
     old = fig.dpi
     obstacles = []
     try:
@@ -119,9 +120,10 @@ def fixed_boxes(scene, fig, *, legend_boxes=None):
                     else:
                         legend_boxes.append(Bbox.from_extents(*box))
                         skip.update(legend.findobj(Text))  # Include the heading and any letter samples.
-                        obstacles.extend(b.extents * (old / dpi) for b in _arrow_boxes(scene, ax, renderer))
-                        obstacles.extend(p.get_window_extent(renderer).extents * (old / dpi)
-                                         for p in scene.texts._corner_frames.values() if p.get_visible())
+                if moving or legend_boxes is not None:
+                    obstacles.extend(b.extents * (old / dpi) for b in _arrow_boxes(scene, ax, renderer))
+                    obstacles.extend(p.get_window_extent(renderer).extents * (old / dpi)
+                                     for p in scene.texts._corner_frames.values() if p not in moving and p.get_visible())
                 if name in ("inset", "inset-other", "zoom-fragment"):
                     ax.get_tightbbox(renderer)
                     obstacles.append(ax.bbox.extents * (old / dpi))
@@ -346,17 +348,42 @@ def _alternatives(scene):
             yield [options[i] for i in changes]
 
 
+def _record(changes):
+    for run, key, targets, original, alternate in changes:
+        run.record("layout_changes", dict(parameter=key, drawn=original, effective=alternate))
+        run.values[key] = [alternate]
+        if key != "rotation":
+            for a, ev in targets:
+                ev.info[run.mutator.key]["text"] = [alternate]
+
+
+def _state(texts):
+    labels = {a: (a.xyann, a.get_text(), a.get_rotation()) for a in texts.artists("event texts")}
+    return labels, texts._event_shifts.copy()
+
+
+def _restore(texts, state):
+    initial, texts._event_shifts = state
+    for artist, (xyann, text, rotation) in initial.items():
+        artist.xyann = xyann
+        artist.set_text(text)
+        artist.set_rotation(rotation)
+
+
+def _drawn_labels(scene, fig):
+    renderer = fig.canvas.get_renderer()
+    return [a for a in scene.texts.artists("event texts")
+            if a.get_visible() and is_drawn(a.get_window_extent(renderer))]
+
+
 def fit_formats(scene, fig, obstacles, *, measured=None, place_legend=None):
     """Commit a complete panel placement, or leave all labels as they were and report the failed search."""
-    renderer = fig.canvas.get_renderer()
     frames = {}
-    for artist in scene.texts.artists("event texts"):
-        if artist.get_visible() and is_drawn(artist.get_window_extent(renderer)):
-            frames.setdefault(tuple(artist.axes.bbox.extents), []).append(artist)
+    for artist in _drawn_labels(scene, fig):
+        frames.setdefault(tuple(artist.axes.bbox.extents), []).append(artist)
     if not frames:
         return
-    initial = {a: (a.xyann, a.get_text(), a.get_rotation()) for a in scene.texts.artists("event texts")}
-    shifts = scene.texts._event_shifts.copy()
+    initial = _state(scene.texts)
     if place_legend is not None:
         # Start at the original stack and arrow offsets, without provisional collision shifts.
         for a in next(iter(frames.values())):
@@ -374,18 +401,9 @@ def fit_formats(scene, fig, obstacles, *, measured=None, place_legend=None):
             if not _fit_frame(scene, fig, frame, labels, obstacles, gap, bool(changes), budget, measured, place_legend):
                 break
         else:
-            for run, key, targets, original, alternate in changes:
-                run.record("layout_changes", dict(parameter=key, drawn=original, effective=alternate))
-                run.values[key] = [alternate]
-                if key != "rotation":
-                    for a, ev in targets:
-                        ev.info[run.mutator.key]["text"] = [alternate]
+            _record(changes)
             return
-    for artist, (xyann, text, rotation) in initial.items():
-        artist.xyann = xyann
-        artist.set_text(text)
-        artist.set_rotation(rotation)
-    scene.texts._event_shifts = shifts
+    _restore(scene.texts, initial)
     return len(labels), attempt
 
 
@@ -475,12 +493,129 @@ def _retry_legend(scene, fig):
     return fit_formats(scene, fig, obstacles, place_legend=place) is None
 
 
+def _retry_table(scene, fig):
+    """Slide one complete results table within its corner, leaving the drawn event stacks intact."""
+    texts = scene.texts
+    if not texts._corner_rows or set(scene.axes) != {"main"}:
+        return False
+    ax = scene.axes["main"]
+    renderer = fig.canvas.get_renderer()
+    labels = _drawn_labels(scene, fig)
+    dpi = scene.panels[0].spec.dpi
+    boxes = _boxes(fig, dpi, labels)
+    gap = STACK_GAP_PT * fig.dpi / 72
+    if ax.child_axes or not _fits(boxes, ax.bbox.extents, gap, []):
+        return False
+    paths = [Bbox.union([Bbox.from_extents(*b), Bbox.from_bounds(*ax.transData.transform(a.xy), 0, 0)])
+             for a, b in zip(labels, boxes)]
+    for (name, corner), stack in texts._corner_stacks.items():
+        if len(stack) != 1 or stack[0] not in texts._corner_rows:
+            continue
+        first, = stack
+        cells = texts._corner_rows[first]
+        frame = texts._corner_frames.get(first)
+        visible = [a for a in cells if a.get_visible() and a.get_text()]
+        if not visible:
+            continue
+        parts = [Bbox.from_extents(*b) for b in _boxes(fig, dpi, visible)]
+        if frame is not None:
+            pad = max(1, fig.dpi / dpi) + frame.get_linewidth() * fig.dpi / 144
+            parts.append(frame.get_window_extent(renderer).padded(pad))
+        target = Bbox.union(parts)
+        if not any(target.overlaps(Bbox.from_extents(*b)) for b in boxes):
+            continue
+        fixed = fixed_boxes(scene, fig, moving={*cells, frame})
+        fixed.extend(b.extents for b in _direction_boxes(scene, fig))
+        if not _fits(boxes, ax.bbox.extents, gap, fixed):
+            continue
+        walls = [Bbox.from_extents(*b) for b in fixed] + paths
+        marks = [_Mark(scene.panel, name, first, target)] + [_Mark(scene.panel, name, ax, b) for b in walls]
+        shift = _slide(ax, corner, marks, {first}, renderer)
+        if shift is None:
+            continue
+        dx, dy = np.array(shift) * 72 / fig.dpi
+        for cell in cells:
+            x, y = cell.xyann
+            cell.xyann = x + dx, y + dy
+        if frame is not None:
+            frame.set_xy(np.asarray(frame.get_xy()) + np.array(shift) / fig.bbox.size)
+        return True
+    return False
+
+
+def _axis_boxes(scene, fig):
+    """Measure the text outside the axes that an overflowing stack might reach."""
+    old = fig.dpi
+    try:
+        for dpi in dict.fromkeys((old, scene.panels[0].spec.dpi)):
+            fig.set_dpi(dpi)
+            renderer = fig.canvas.get_renderer()
+            for ax in scene.axes.values():
+                if ax.get_visible():
+                    ax._update_title_position(renderer)
+                    for a in (ax.title, *_axis_labels(ax, renderer)):
+                        if a.get_visible() and a.get_text():
+                            yield Bbox.from_extents(*(text_box(a, renderer).extents * old / dpi))
+    finally:
+        fig.set_dpi(old)
+
+
+def _reduce_overflow(scene, fig, obstacles):
+    """In a warned panel, shorten existing overhangs using only the allowed formats and quick orders."""
+    if len(scene.panels) != 1 or not getattr(scene.texts, "event_options", ()):
+        return
+    labels = _drawn_labels(scene, fig)
+    frames = np.array([a.axes.bbox.extents for a in labels])
+    initial = _boxes(fig, scene.spec.dpi, labels)
+
+    def excess(boxes):
+        return np.maximum(0, (boxes[:, [1, 3]] - frames[:, [1, 3]]) * [-1, 1])
+
+    limit = excess(initial)
+    if not limit.max():
+        return
+    # Keep each label at its original x and never extend farther into a neighbouring strip.
+    gap = STACK_GAP_PT * fig.dpi / 72
+    frame = (frames[:, 0].max(), gap, frames[:, 2].min(), fig.bbox.y1 - gap)
+    walls = list(_axis_boxes(scene, fig))
+    paths = [line.get_path().transformed(line.get_transform()) for ax in scene.axes.values()
+             for line in ax.lines if line.get_visible()]
+
+    def contacts(fields):
+        return {(i, j) for i, b in enumerate(fields) for j, w in enumerate(walls) if w.overlaps(b)}
+
+    # A clipped original is unusable. Otherwise avoid introducing new contacts with the axes.
+    clipped = initial[:, 1].min() < fig.bbox.y0 or initial[:, 3].max() > fig.bbox.y1
+    previous = contacts(Bbox.from_extents(*b) for b in initial)
+    chosen, saved, best = [], _state(scene.texts), None
+    for changes in _alternatives(scene):
+        if not _fit_frame(scene, fig, frame, labels, obstacles, gap, True, 0, None):
+            continue
+        boxes = _boxes(fig, scene.spec.dpi, labels)
+        outside = excess(boxes)
+        if np.any(outside > limit + 1e-7) or outside.sum() >= limit.sum() - 1e-7:
+            continue
+        fields = [Bbox.from_extents(*b) for b in boxes]
+        hits = contacts(fields)
+        if not clipped and hits - previous:
+            continue
+        score = (len(hits), outside.max(), outside.sum(),
+                 sum(p.intersects_bbox(b, filled=False) for b in fields for p in paths))
+        if best is None or score < best:
+            chosen, saved, best = changes, _state(scene.texts), score
+    _restore(scene.texts, saved)
+    _record(chosen)
+
+
 def fit_final(scene, fig, axes):
     """All strips and scales of a panel must fit with a single set of choices per item."""
-    failure = fit_formats(scene, fig, fixed_boxes(scene, fig))
-    if failure is None or _retry_legend(scene, fig):
+    obstacles = fixed_boxes(scene, fig)
+    failure = fit_formats(scene, fig, obstacles)
+    if failure is None or _retry_legend(scene, fig) or _retry_table(scene, fig):
         return
     count, attempt = failure
-    raise PlotFailed(f"panel {scene.panel}: an event text leaves the frame of its axes or overlaps "
-                     f"another mark after fitting {count} labels with a {STACK_GAP_PT:g} pt gap "
-                     f"({attempt} allowed formats tried)")
+    reason = (f"panel {scene.panel}: an event text leaves the frame of its axes or overlaps "
+              f"another mark after fitting {count} labels with a {STACK_GAP_PT:g} pt gap "
+              f"({attempt} allowed formats tried)")
+    layout_issue(scene, "event-fit", reason)
+    _reduce_overflow(scene, fig, obstacles)

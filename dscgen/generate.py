@@ -38,10 +38,10 @@ def _write_atomic(path, data):
 def _make_files(job):
     """In a worker: one plot and its image, written atomically. Returns ("ok", label rows, record), or
     ("failed", seed, reason) for a plot that cannot be made (PlotFailed). Any other exception stops the run."""
-    cfg_dict, seed, out = job
+    cfg_dict, seed, out, strict = job
     from . import MUTATORS
     try:
-        scene = make_plot(Config.from_dict(cfg_dict), seed)
+        scene = make_plot(Config.from_dict(cfg_dict), seed, strict=strict)
         rel = f"{seed // 1000}/{seed}{scene.image.ext}"
         plot_rows, rec = rows(scene, rel, columns(MUTATORS)), record(scene, rel)
         path = Path(out) / rel
@@ -72,7 +72,7 @@ def _write_records(results, files, cols):
     labels.writeheader()
     errors = csv.writer(files["failed.csv"])
     errors.writerow(FAILED_COLUMNS)
-    written, failed, first_failure = 0, 0, None
+    written, failed, warned, first_failure = 0, 0, 0, None
     for result in results:
         if result[0] == "failed":
             _, seed, reason = result
@@ -85,7 +85,8 @@ def _write_records(results, files, cols):
         labels.writerows(plot_rows)
         files["plots.jsonl"].write(json.dumps(rec, ensure_ascii=False) + "\n")
         written += 1
-    return written, failed, first_failure
+        warned += bool(rec["layout_warnings"])
+    return written, failed, warned, first_failure
 
 
 def versions():
@@ -100,15 +101,18 @@ def versions():
             "pyyaml": yaml.__version__, "repo_commit": commit}
 
 
-def generate(cfg, n, first_seed, out_dir, workers=1):
+def generate(cfg, n, first_seed, out_dir, workers=1, *, strict=False):
     """Plots for seeds first_seed .. first_seed + n - 1, written to out_dir, which must be new or empty:
       <shard>/<seed>.png or .jpg (shard = seed // 1000), labels.csv (one row per event),
       plots.jsonl (one record per image, including images without events),
       failed.csv (seed and reason), config.yaml and run.json (arguments, versions, chain and counts).
+    Save plots with unresolved layout warnings by default. With strict=True, skip them as PlotFailed.
     A plot that cannot be made (PlotFailed) is skipped: no image, no row, no record line; the count is printed at the
     end. If every plot fails, the run raises PlotFailed. Any other exception stops the run with its traceback.
     Files appear under their final names only when complete. Returns the output folder."""
     from . import MUTATORS
+    if not isinstance(strict, bool):
+        raise ValueError("strict must be True or False")
     check_seed(first_seed)
     check_seed(first_seed + n - 1)
     out = Path(out_dir)
@@ -118,19 +122,20 @@ def generate(cfg, n, first_seed, out_dir, workers=1):
     cfg_dict = cfg.to_dict()
     Config.from_dict(cfg_dict)  # the config written is a valid one
     _write_atomic(out / "config.yaml", cfg.to_yaml().encode("utf-8"))
-    run = {"n": n, "first_seed": first_seed, "workers": workers, "ordered_keys": ordered_keys(MUTATORS),
+    run = {"n": n, "first_seed": first_seed, "workers": workers, "strict": strict,
+           "ordered_keys": ordered_keys(MUTATORS),
            "mutators_on": ordered_keys(MUTATORS, cfg.on_keys()), "versions": versions()}
-    jobs = ((cfg_dict, seed, str(out)) for seed in range(first_seed, first_seed + n))
+    jobs = ((cfg_dict, seed, str(out), strict) for seed in range(first_seed, first_seed + n))
     names = ("labels.csv", "plots.jsonl", "failed.csv")
     try:
         with ExitStack() as stack:
             files = {name: stack.enter_context((out / f"{name}.tmp").open("w", newline="", encoding="utf-8"))
                      for name in names}
             with closing(_results(jobs, workers)) as results:
-                written, failed, first_failure = _write_records(results, files, columns(MUTATORS))
+                written, failed, warned, first_failure = _write_records(results, files, columns(MUTATORS))
         for name in names:
             os.replace(out / f"{name}.tmp", out / name)
-        run.update(written=written, failed=failed)
+        run.update(written=written, failed=failed, warned=warned)
         _write_atomic(out / "run.json", json.dumps(run, indent=2, ensure_ascii=False).encode("utf-8"))
     except BaseException:
         for tmp in out.rglob("*.tmp"):
@@ -140,4 +145,6 @@ def generate(cfg, n, first_seed, out_dir, workers=1):
         raise PlotFailed(f"all {n} plots failed; the first: {first_failure}")
     if failed:
         print(f"{failed} of {n} plots skipped; their seeds and reasons are in {out / 'failed.csv'}")
+    if warned:
+        print(f"{warned} of {written} saved plots with layout warnings. See {out / 'plots.jsonl'}")
     return out

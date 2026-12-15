@@ -130,10 +130,11 @@ class Config:
         return {"number": m.number, "stage": m.stage, "on": s["on"], "p": s["p"],
                 "params": {name: {"value": s[name], "domain": param.describe()} for name, param in m.params.items()}}
 
-    def check(self, sample=0, first_seed=0):
+    def check(self, sample=0, first_seed=0, *, strict=False):
         """List the base knobs and all enabled mutators with their values and domains. Warnings consider only
         mutators that can apply together. With sample > 0, make that many plots in memory from first_seed and report
-        the share skipped by PlotFailed, example reasons and the time per plot. Any other error stops the dry run."""
+        layout warnings, the share skipped by PlotFailed and the time per plot. Use strict=True to count plots
+        with unresolved layout warnings as skipped, as in generate(). Any other error stops the dry run."""
         lines = ["base: " + ", ".join(f"{k}={v}" for k, v in self.base.items())]
         registry = _registry()
         keys = self.on_keys()
@@ -154,28 +155,36 @@ class Config:
         if not keys:
             lines.append("no mutator on: the base plot")
         if sample > 0:
-            lines += self.dry_run(sample, first_seed)
+            lines += self.dry_run(sample, first_seed, strict=strict)
         return "\n".join(lines)
 
-    def dry_run(self, sample, first_seed=0):
-        """Lines on `sample` plots made in memory from first_seed: how many PlotFailed skips, why, how long a plot
-        takes."""
+    def dry_run(self, sample, first_seed=0, *, strict=False):
+        """Report skipped and flagged plots in a sample made in memory with the same policy as generate()."""
         import time
         from .pipeline import make_plot
         from .scene import PlotFailed
-        failed, start = [], time.perf_counter()
+        if not isinstance(strict, bool):
+            raise ValueError("strict must be True or False")
+        failed, warned, examples = [], 0, {}
+        start = time.perf_counter()
         for seed in range(first_seed, first_seed + sample):
             try:
-                make_plot(self, seed)
+                warnings = make_plot(self, seed, strict=strict).layout_warnings
             except PlotFailed as e:
                 failed.append((seed, str(e)))
+                continue
+            warned += bool(warnings)
+            for warning in warnings:
+                examples.setdefault(warning["code"], (seed, warning["reason"]))
         ms = 1000 * (time.perf_counter() - start) / sample
         lines = [f"dry run: {sample} plots from seed {first_seed}: {len(failed)} skipped by PlotFailed "
-                 f"({len(failed) / sample:.0%}), {ms:.0f} ms per plot"]
+                 f"({len(failed) / sample:.0%}), {warned} with layout warnings, {ms:.0f} ms per plot"]
         reasons = {}
         for seed, reason in failed:
             reasons.setdefault(reason, seed)
         lines += [f"  skipped, for example seed {seed}: {reason}" for reason, seed in list(reasons.items())[:3]]
+        lines += [f"  layout warning, for example seed {seed}: {reason}"
+                  for seed, reason in list(examples.values())[:3]]
         return lines
 
     def on_keys(self):
