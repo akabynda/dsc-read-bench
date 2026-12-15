@@ -422,19 +422,30 @@ def test_items_23_24_26_27_together(tmp_path, dense):
     rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
     records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))
     failed = list(csv.DictReader(open(out / "failed.csv", encoding="utf-8")))
-    assert {rec["seed"] for rec in records} | {int(f["seed"]) for f in failed} == set(range(900, 930))
-    assert len(records) + len(failed) == 30
+    assert not failed
+    assert [r["seed"] for r in records] == list(range(900, 930))
+    assert all((out / r["path"]).is_file() and isinstance(r["layout_warnings"], list) for r in records)
+    assert [(int(r["seed"]), r["path"], int(r["curve"]), int(r["event_number"]), r["layout_warning"])
+            for r in rows] == [(r["seed"], r["path"], c["index"], j, "1" if r["layout_warnings"] else "0")
+                               for r in records for c in r["curves"] for j in range(c["n_events"])]
+    issues = [(r["seed"], w["panel"], w["reason"]) for r in records
+              for w in r["layout_warnings"] if w["code"] == "direction-fit"]
     if dense:
         # A detached word needs a clear leader. Distinguish an exhausted individual domain from
         # exhaustion of combinations when each word has at least one unobstructed candidate.
-        no_place = {905, 908, 911}
+        no_place = {905: 1, 908: 1, 911: 11}
         no_joint_fit = {910, 912, 918, 925, 929}
-        assert {int(f["seed"]) for f in failed} == no_place | no_joint_fit
-        for f in failed:
-            expected = "direction word cannot fit near curve" if int(f["seed"]) in no_place else "cannot fit all"
-            assert expected in f["reason"]
+        expected = {s: f"panel 0: cooling direction word cannot fit near curve {i}, branch 0 "
+                       "in the final frame with a 6 pt gap" for s, i in no_place.items()}
+        expected.update({r["seed"]: f"panel 0: cannot fit all {r['n_curves']} direction words without overlap"
+                         for r in records if r["seed"] in no_joint_fit})
+        assert issues == [(s, 0, expected[s]) for s in sorted(expected)]
+        for r in records:
+            if r["seed"] in expected:
+                assert len(r["curves"]) == r["n_curves"]
+                assert all(c["info"]["cooling"]["mark"] == ["word"] for c in r["curves"])
     else:
-        assert len(failed) <= 2
+        assert len(issues) <= 2
     for rec in records:
         w = rec["window"]
         assert w["width_K"] == rec["mutators"]["range-width"]["width"][0] and w["start_C"] > -273

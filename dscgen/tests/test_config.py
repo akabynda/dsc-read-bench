@@ -268,13 +268,17 @@ def test_check_with_a_dry_run():
 
 
 def test_check_runs_the_original_config_with_zero_probability(monkeypatch):
+    from types import SimpleNamespace
+
     cfg = load().only(["axis-line-place", "y-offset"]).set("y-offset", p=0)
     before = cfg.to_dict()
     seeds = []
 
-    def observe(config, seed):
+    def observe(config, seed, *, strict):
+        assert strict is False
         assert config.to_dict() == before
         seeds.append(seed)
+        return SimpleNamespace(layout_warnings=[])
 
     monkeypatch.setattr("dscgen.pipeline.make_plot", observe)
     text = cfg.check(sample=2, first_seed=11)

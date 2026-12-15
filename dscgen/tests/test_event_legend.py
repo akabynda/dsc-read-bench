@@ -295,7 +295,7 @@ def test_ink_adjustment_keeps_clearance_to_own_moved_legend(conflict, densities)
     mark = checks[fig.dpi][1]
     row = mark.bounds[1] + next(i for i, pixels in enumerate(mark.masks[0]) if pixels.max() >= 128)
     ax.lines[0].set_ydata([ax.transData.inverted().transform((0, row + .5))[1]] * 2)
-    other = SimpleNamespace(axes={}, texts=SimpleNamespace(event_legend=key))
+    other = SimpleNamespace(panel=1, axes={}, texts=SimpleNamespace(event_legend=key))
     moves = readability._event_moves([s, other], fig, checks)
     shift = moves[a][2]
     assert shift > 0

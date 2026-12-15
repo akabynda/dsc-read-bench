@@ -210,7 +210,7 @@ def points_on_ink(s):
 
 
 def test_items_74_to_89_together(tmp_path):
-    """All twelve with several curves and events: only measured text-fit failures are skipped; points on ink."""
+    """All twelve together. Save overlaps with warnings, reject clipped text and check points on ink."""
     word_failure = "a direction word cannot fit near its line's start without crossing a drawn line"
 
     def expected_skip(reason):
@@ -224,10 +224,42 @@ def test_items_74_to_89_together(tmp_path):
     records = list(map(json.loads, open(out / "plots.jsonl", encoding="utf-8")))
     failed = list(csv.DictReader(open(out / "failed.csv", encoding="utf-8")))
     rows = list(csv.DictReader(open(out / "labels.csv", encoding="utf-8")))
+    run = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    assert run["strict"] is False and (run["written"], run["failed"], run["warned"]) == (11, 9, 10)
     assert len(records) + len(failed) == 20 and len(records) >= 7 and rows
-    assert sum(f["reason"] == word_failure for f in failed) <= 2  # these words previously crossed a line
-    assert all(expected_skip(f["reason"]) for f in failed)
+
+    # Canvas height at 100 dpi and the first clipped text. The reported pixel counts from the bottom.
+    clipped = {300: (450, "crystallization"), 301: (400, "16"), 304: (400, "Tm"), 307: (400, "10 °C min⁻¹"),
+               308: (500, "crystallization"), 310: (500, "Z"), 312: (450, "10 °C/min"), 314: (450, "Curve 1"),
+               316: (450, "crystallization")}
+    assert [int(f["seed"]) for f in failed] == list(clipped)
+    for f in failed:
+        height, label = clipped[int(f["seed"])]
+        edge = re.fullmatch(r"text outside canvas at 100 dpi \(\d+, (\d+)\) px: panel 0 main (.+)", f["reason"])
+        assert edge and int(edge[1]) >= height and edge[2] == repr(label), f
+
+    assert [rec["seed"] for rec in records] == [s for s in range(300, 320) if s not in clipped]
     assert all(rec["mutators"][key]["applied"] for rec in records for key in ITEMS)
+    for rec in records:
+        seed, warnings = rec["seed"], rec["layout_warnings"]
+        assert (out / rec["path"]).is_file() and set(ITEMS) <= set(rec["applied_keys"])
+        assert all(w["panel"] == 0 and w["reason"] for w in warnings)
+        codes = [] if seed == 319 else ["text-curve"]
+        if seed in (302, 303, 305, 311, 317, 318):
+            codes.append("text-arrow")
+        if seed == 303:  # Both fits exhausted their options, but every label stayed on the canvas.
+            codes.extend(["event-fit", "direction-fit", "text-collision", "text-tick", "text-legend",
+                          "text-legend-sample"])
+            reasons = {w["code"]: w["reason"] for w in warnings}
+            assert reasons["direction-fit"] == word_failure
+            assert reasons["event-fit"] == (
+                "panel 0: an event text leaves the frame of its axes or overlaps another mark "
+                "after fitting 84 labels with a 2 pt gap (64 allowed formats tried)")
+        assert sorted(w["code"] for w in warnings) == sorted(codes), seed
+    assert [(int(r["seed"]), r["path"], int(r["curve"]), int(r["event_number"]), r["layout_warning"])
+            for r in rows] == [(r["seed"], r["path"], c["index"], j, "0" if r["seed"] == 319 else "1")
+                               for r in records for c in r["curves"] for j in range(c["n_events"])]
+
     low = cfg.set("base", noise="low").set("curve-count", count=[1, 2]).set("event-number", count=[1, 3])
     checked = 0
     for seed in range(8):
