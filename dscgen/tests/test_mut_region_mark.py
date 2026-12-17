@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
-from dscgen.labels import CORNERS, FLAGS, POINTS, ROLES, SIDES, columns, rows
+from dscgen.labels import AREA_FIELDS, CORNERS, FLAGS, POINTS, ROLES, SIDES, columns, rows
 
 from .helpers import ink
 from .test_points import check_scene, ink_near
@@ -16,7 +16,7 @@ CONSTRUCTIONS = ["tangent", "peak-line", "peak-limits", "top-mark", "vertical-li
 # label columns that follow the axis limits, the box and the pixels
 GEOMETRY = {"xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "y_offset_text", "x_step",
             "y_step", *(f"{n}_{p}" for n in POINTS + ROLES + SIDES + CORNERS for p in ("x", "y") + FLAGS),
-            *(f"{n}_covered" for n in POINTS + ROLES + SIDES)}
+            *(f"{n}_covered" for n in POINTS + ROLES + SIDES), *AREA_FIELDS}
 
 
 def cfg_with(more=(), **values):
