@@ -348,6 +348,7 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | `layout`, `colors`, `legend`, `color`, `label` | several curves: placement used, color mode, legend; the curve's color and legend name |
 | `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording (`heating` or `cooling`), the curve's mass |
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
+| `area_px2`, `area_frac`, `area_axes_frac` | full area of one isolated peak in final square pixels, as a fraction of the final image and as a fraction of the event's axes box. Empty for glass transitions. |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
 | `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0. Empty for a point the event lacks. Boxes include inset ticks and labels and text frames. A transparent twin on the main box does not cover the plot. The renderer measures the boxes at the PNG export DPI after the final layout. The image stage moves their corners (`cover_tl_k` … `cover_bl_k`) with the other points. Like `inside_box`, the flag is judged on the final image. |
@@ -359,6 +360,20 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
 Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
+
+### Peak areas
+
+The three area columns also appear in each drawn event's `reference` in `plots.jsonl`.
+Glass transitions have JSON nulls. The generator integrates the absolute isolated peak on
+the same fine grid used for ΔH. It includes the tails on this grid, including parts hidden
+by other curves, labels, line breaks or cropping. The tangent intersections do not limit
+the integral. A sufficiently tight crop can give a fraction greater than one.
+
+The integral in W/g × K is multiplied by the absolute slope of the line's display map.
+This accounts for mass where applicable, vertical units and signal scaling. The result
+divided by the absolute product of the two axis spans is `area_axes_frac`. Multiplying
+by the absolute determinant of the final edges TL→TR and TL→BL gives `area_px2`.
+Dividing by `img_W * img_H` gives `area_frac`. Each line uses its own panel and axes.
 
 ## Adding a mutator
 
