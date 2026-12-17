@@ -76,6 +76,7 @@ def test_cut_recording_preserves_zero_temperature_and_empty_pixels(tmp_path, mon
         point = ref["points"][name]
         assert float(row[name + "_C"]) == point["temperature_C"]
         assert row[name + "_in_recording"] == "False" and point["in_recording"] is False
+        assert row[name + "_hidden"] == "True" and row[name + "_occluded"] == ""
         assert point["xy_px"] is point["plot_xy"] is None
         for suffix in ("x", "y", "inside_image", "inside_box", "covered"):
             assert row[f"{name}_{suffix}"] == ""
@@ -98,6 +99,7 @@ def test_opaque_axes_without_rows_keep_every_covered_point(tmp_path, monkeypatch
     assert float(row["dH"]) > 0
     for key in ("peak", "onset", "start", "end", "left", "right"):
         assert row[key + "_covered"] == "1"
+        assert row[key + "_occluded"] == row[key + "_hidden"] == "True"
         assert row[key + "_x"] and row[key + "_y"] and row[key + "_C"]
 
 

@@ -100,8 +100,9 @@ def test_break_at_center_preserves_all_values(tmp_path, event, center):
     (lo, hi), = rec["curves"][0]["info"]["line-breaks"]["gaps_C"][0]
     assert lo < float(row[center + "_C"]) < hi
     assert row[center + "_in_break"] == "1"
+    assert row[center + "_hidden"] == "True" and original[center + "_hidden"] == "False"
     for key in row:
-        if not key.endswith("_in_break"):
+        if not key.endswith("_in_break") and key != center + "_hidden":
             assert row[key] == original[key], key
 
 
@@ -114,6 +115,7 @@ def test_crossing_curves_and_points_inside_translucent_legend(tmp_path):
     assert np.array_equal(a.x, b.x) and (a.y - b.y).min() < 0 < (a.y - b.y).max()
     _, rows = checked_plot(generate(cfg, 1, 19, tmp_path / "set"))
     assert len(rows) == 4 and rows[2]["tg_covered"] == rows[3]["peak_covered"] == "1"
+    assert rows[2]["tg_hidden"] == rows[3]["peak_hidden"] == "False"
 
 
 def test_blank_image_keeps_its_event(tmp_path):
@@ -123,6 +125,7 @@ def test_blank_image_keeps_its_event(tmp_path):
     with Image.open(out / rec["path"]) as im:
         assert im.convert("RGB").getextrema() == ((255, 255),) * 3
     assert float(row["peak_C"]) == 248.34 and float(row["dH"]) > 0
+    assert rec["image"]["uniform"] and row["peak_hidden"] == row["start_hidden"] == row["end_hidden"] == "True"
     assert row["tg_C"] == row["tg_x"] == row["tg_y"] == ""
 
 
