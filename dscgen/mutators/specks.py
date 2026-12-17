@@ -1,7 +1,7 @@
 """Item 123, specks: small dark dots in random places of the picture, as from a scan. Image stage, step `specks`. The
 number of dots and their size are drawn; each dot is a filled disc (a square up to two pixels) of a dark grey, its
 place uniform over the picture. No pixel moves, so the recorded points stay where they were."""
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 from ..mutator import Mutator
 from ..params import IntRange
@@ -16,10 +16,19 @@ def apply(scene, m):
     def draw(im):
         im = im.copy()
         d = ImageDraw.Draw(im)
+        mask = Image.new("1", im.size)
+        stamp = ImageDraw.Draw(mask)
         for x, y, g in zip(xs, ys, greys):
             fill = (int(g),) * 3 + ((255,) if im.mode == "RGBA" else ())
             box = [int(x), int(y), int(x) + size - 1, int(y) + size - 1]
             (d.ellipse if size > 2 else d.rectangle)(box, fill=fill)
+            (stamp.ellipse if size > 2 else stamp.rectangle)(box, fill=1)
+        for panel in scene.panels:
+            pts = panel.points
+            start, end = pts.get("span", (0, len(pts["names"])))
+            for name, (x, y) in zip(pts["names"], scene.image.xy[start:end], strict=True):
+                if name in pts["occluded"] and 0 <= x < w and 0 <= y < h and mask.getpixel((int(x), int(y))):
+                    pts["occluded"][name] = True
         return im
     scene.image.transform(draw, None)
 

@@ -413,6 +413,7 @@ def _finish(scenes, fig, dpi):
     once; then each scene's axes geometry and event points on the saved image. Returns the PNG bytes."""
     from .names import fit_final_title
     from .readability import check_readability
+    from .visibility import foreground
     fig.tight_layout()
     update_axes_locators(scenes, fig)
     place_axis_labels(scenes, fig)
@@ -447,6 +448,7 @@ def _finish(scenes, fig, dpi):
             scene.geometry["axes"] = {name: {**axes_geometry(a), **scene.axes_meta[name]}
                                       for name, a in scene.axes.items()}
             scene.points = add_covers(scene, fig, dpi, size, scene.points)
+        foreground(scenes, fig, size)
     finally:
         fig.set_dpi(layout_dpi)
     return png

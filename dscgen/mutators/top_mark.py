@@ -28,6 +28,7 @@ def apply(scene, m):
             x, y = event_plot_points(scene, line, ev)["peak"]
             artist = Line2D([x], [y], marker=mark, markersize=size, **STYLE)
             add_decoration(axes[line.axes_name], artist)  # not ax.plot: the data limits stay those of the curves
+            ev.top_marker = artist  # a visual reference for this peak, not a foreground obstruction of it
             m.record("at", [float(x), float(y)], into=ev)
 
     scene.on("draw_final", draw)

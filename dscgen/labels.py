@@ -1,8 +1,10 @@
 """labels.csv rows (one per drawn event) and the per-plot record (plots.jsonl, one line per plot)."""
 import hashlib
+import io
 import json
 
 import numpy as np
+from PIL import Image
 
 from .boundaries import POINTS, ROLES, SIDES, event_reference
 
@@ -11,7 +13,8 @@ from .boundaries import POINTS, ROLES, SIDES, event_reference
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
 AREA_FIELDS = ("area_px2", "area_frac", "area_axes_frac")
 FLAGS = ("inside_box", "inside_image")
-BOUNDARY_FIELDS = ("x", "y", *FLAGS, "covered", "in_break")
+VISIBILITY = ("occluded", "hidden")
+BOUNDARY_FIELDS = ("x", "y", *FLAGS, "covered", "in_break", *VISIBILITY)
 CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events", "layout", "colors", "legend",
                  "color", "label", "noise", "baseline", "event", "direction", "convention", "units", "style",
                  "mass_mg", "onset_C", "peak_C", "dH", "tg_C", "event_y", "T_start_C",
@@ -21,6 +24,7 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                 + ["img_W", "img_H", "x_unit", "y_unit", "branch", "axis", "panel", "rate_K_per_min",
                    "noise_sigma"]
                 + [f"{name}_covered" for name in POINTS]
+                + [f"{name}_{flag}" for name in POINTS for flag in VISIBILITY]
                 + ["event_index", "event_direction", "event_sign", "start_C", "end_C", "boundary_order"]
                 + [f"{name}_in_recording" for name in POINTS + ROLES]
                 + [f"{role}_{part}" for role in ROLES for part in BOUNDARY_FIELDS]
@@ -116,18 +120,26 @@ def _labels(scene):
     figure = scene.panels[0]
     if figure._labels is None:
         panels = []
+        with Image.open(io.BytesIO(figure.output)) as raster:
+            rgb = raster if raster.mode in ("RGB", "RGBA") else raster.convert("RGB")
+            uniform = all(lo == hi for lo, hi in rgb.getextrema()[:3])
         for panel in figure.panels:
+            panel.points["uniform"] = uniform
             pts, covered = final_points(panel), covered_points(panel)
-            events = {}
+            events, hidden = {}, {}
             for curve in panel.curves:
                 for line in curve.lines:
                     scales = _area_scales(panel, line, pts)
                     for j, ev in enumerate(line.drawn_events):
                         ref = event_reference(panel, line, ev, j, pts, covered)
+                        for kind, point in ref["points"].items():
+                            if point is not None:
+                                key = (kind, line.index, j) + ((line.branch,) if line.branch else ())
+                                hidden[key] = point["hidden"]
                         for k, field in enumerate(AREA_FIELDS):
                             ref[field] = None if ev.is_step or scales is None else ev.profile_area * scales[k]
                         events[ev] = dict(event_number=j, reference=ref)
-            panels.append(dict(pts=pts, covered=covered, events=events))
+            panels.append(dict(pts=pts, covered=covered, hidden=hidden, events=events))
         figure._labels = panels
     return figure._labels[scene.panel]
 
@@ -200,7 +212,7 @@ def noise_sigma(line):
 def _boundary_fields(row, name, point):
     row[f"{name}_C"] = point["temperature_C"]
     row[f"{name}_x"], row[f"{name}_y"] = point["xy_px"] or (None, None)
-    for flag in FLAGS + ("in_break",):
+    for flag in FLAGS + ("in_break", *VISIBILITY):
         row[f"{name}_{flag}"] = point[flag]
     row[f"{name}_covered"] = int(point["covered"]) if point["covered"] is not None else None
 
@@ -235,6 +247,9 @@ def line_rows(scene, c, line, plot, pts, cols, covered=None):
         row["boundary_order"] = ref["order"]
         for kind, point in ref["points"].items():
             row[f"{kind}_in_recording"] = point["in_recording"] if point else None
+            if kind in POINTS and point is not None:
+                for flag in VISIBILITY:
+                    row[f"{kind}_{flag}"] = point[flag]
             if kind in ROLES and point is not None:
                 _boundary_fields(row, kind, point)
         for side, role in ref["sides"].items():
@@ -303,7 +318,8 @@ def _scene_record(scene, path):
     curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
     rates = [c.rate_K_per_min for c in scene.curves]
     points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i,
-               "covered": labels["covered"].get(name), "original_xy_px": orig, "axis": axis}
+               "covered": labels["covered"].get(name), "occluded": scene.points["occluded"].get(name),
+               "hidden": labels["hidden"].get(name), "original_xy_px": orig, "axis": axis}
               for (name, (x, y, b, i)), orig, axis in zip(labels["pts"].items(), scene.points["xy"],
                                                           scene.points["axes"], strict=True)]
     return _plain({
@@ -319,7 +335,8 @@ def _scene_record(scene, path):
         "limits": {name: {"margins": lim.margins, "limits": lim.limits, "cut": lim.cut, "inverted": lim.inverted}
                    for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,
-        "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "W": scene.image.size[0],
+        "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "uniform": scene.points["uniform"],
+                  "W": scene.image.size[0],
                   "H": scene.image.size[1]},
         "extra": scene.extra, "info": scene.info,
     })
