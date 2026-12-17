@@ -92,6 +92,7 @@ class Event:
         self._reach_wrappers = 0  # and the number of wrappers there were when it was set
         self.wrappers = []      # f(T, y, event) -> y, applied to the profile in order
         self.truth = None       # right answers, set at the curve stage
+        self.profile_area = None  # peak integral in W/g × K before the line's display transform
         self.boundary_C = {}    # "start", "end" in recording order, including temperatures outside the recorded grid
         self.plot_points = {}   # applicable event points on the recorded grid -> (x, y) in plot units
         self.rng = None         # stream its params are drawn again from, if they must be

@@ -9,6 +9,7 @@ from .boundaries import POINTS, ROLES, SIDES, event_reference
 # cnn_reader/gen_events.COLUMNS (which holds gen_data.COLUMNS) with the curve's direction of recording, then the event
 # points and axes corners in pixels of the final image, each with its two flags, the image size, and the units drawn.
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
+AREA_FIELDS = ("area_px2", "area_frac", "area_axes_frac")
 FLAGS = ("inside_box", "inside_image")
 BOUNDARY_FIELDS = ("x", "y", *FLAGS, "covered", "in_break")
 CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events", "layout", "colors", "legend",
@@ -24,7 +25,7 @@ CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events"
                 + [f"{name}_in_recording" for name in POINTS + ROLES]
                 + [f"{role}_{part}" for role in ROLES for part in BOUNDARY_FIELDS]
                 + [f"{side}_{part}" for side in SIDES for part in ("recording_role", "C", *BOUNDARY_FIELDS)]
-                + ["layout_warning"])
+                + ["layout_warning", *AREA_FIELDS])
 TOLERANCE_PX = 1e-6  # points on the box edge, the corners themselves included, count as inside it
 
 
@@ -88,6 +89,28 @@ def _panel(scene, axis):
     return scene.panel if len(scene.panels) > 1 else scene.axes_meta.get(axis, {}).get("panel", 0)
 
 
+def _area_scales(scene, line, pts):
+    """Factors from the isolated profile integral to the final pixel, image and axes areas."""
+    axis = scene.geometry["axes"][line.axes_name]
+    if not axis["rows"]:
+        return None
+    suffix = () if line.axes_name == "main" else (line.axes_name,)
+    tl, tr, bl = (pts[(name, *suffix)][:2] for name in ("box_tl", "box_tr", "box_bl"))
+    # The two mapped edges span a parallelogram even after rotation and nonuniform resizing.
+    box = abs((tr[0] - tl[0]) * (bl[1] - tl[1]) - (tr[1] - tl[1]) * (bl[0] - tl[0]))
+    x0, x1 = axis["xlim"]
+    y0, y1 = axis["ylim"]
+    # The line's affine map includes mass, units, gain and sign. Vertical shifts cancel.
+    low, high = line.y_map(np.array([0., 1.]))
+    span = abs((x1 - x0) * (y1 - y0))
+    w, h = scene.image.size
+    if not (box > 0 and span > 0 and w > 0 and h > 0 and np.isfinite([box, span, low, high]).all()):
+        raise ValueError(f"invalid area scale on axes {line.axes_name!r}")
+    fraction = abs(float(high - low)) / span
+    pixels = fraction * box
+    return pixels, pixels / (w * h), fraction
+
+
 def _labels(scene):
     """After encoding, evaluate each event's geometry once for both the table and the plot record."""
     figure = scene.panels[0]
@@ -98,8 +121,11 @@ def _labels(scene):
             events = {}
             for curve in panel.curves:
                 for line in curve.lines:
+                    scales = _area_scales(panel, line, pts)
                     for j, ev in enumerate(line.drawn_events):
                         ref = event_reference(panel, line, ev, j, pts, covered)
+                        for k, field in enumerate(AREA_FIELDS):
+                            ref[field] = None if ev.is_step or scales is None else ev.profile_area * scales[k]
                         events[ev] = dict(event_number=j, reference=ref)
             panels.append(dict(pts=pts, covered=covered, events=events))
         figure._labels = panels
@@ -205,6 +231,7 @@ def line_rows(scene, c, line, plot, pts, cols, covered=None):
             row.update(zip([f"{kind}_{part}" for part in ("x", "y") + FLAGS], pts.get(name, (None,) * 4)))
             row[f"{kind}_covered"] = int(covered[name]) if name in covered else None
         ref = _labels(scene)["events"][ev]["reference"]
+        row.update({name: ref[name] for name in AREA_FIELDS})
         row["boundary_order"] = ref["order"]
         for kind, point in ref["points"].items():
             row[f"{kind}_in_recording"] = point["in_recording"] if point else None

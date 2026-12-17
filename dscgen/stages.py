@@ -261,7 +261,12 @@ def curve_prepare(scene):
 
 
 def truth_of(ev, fine, rate_K_per_min, direction="heating"):
-    """gen_events.truth_of: the generator's constructions on one event alone, on the fine grid (ascending). ΔH is the
+    """The generator's physical answers for one isolated event."""
+    return _truth_and_area(ev, fine, rate_K_per_min, direction)[0]
+
+
+def _truth_and_area(ev, fine, rate_K_per_min, direction):
+    """The generator's constructions on one event alone, on the fine grid (ascending). ΔH is the
     area over the heating rate, as generator.peak_answers computes it at 10 K/min.
 
     On cooling the recording runs from hot to cold, so the constructions run that way: on the temperatures mirrored,
@@ -278,11 +283,11 @@ def truth_of(ev, fine, rate_K_per_min, direction="heating"):
         raise ValueError(f"unknown direction of recording {direction!r}")
     back = (lambda t: -t) if direction == "cooling" else (lambda t: t)
     if ev.is_step:
-        return {"onset_C": None, "peak_C": None, "dH": None, "tg_C": back(generator.tg_midpoint(T, dev))}
+        return {"onset_C": None, "peak_C": None, "dH": None, "tg_C": back(generator.tg_midpoint(T, dev))}, None
     t = generator.peak_answers(T, dev)
     area = np.trapezoid(np.abs(dev), T)  # W/g × K, as in generator.peak_answers
     return {"onset_C": back(t["onset_C"]), "peak_C": back(t["peak_C"]), "dH": float(area / (rate_K_per_min / 60)),
-            "tg_C": None}
+            "tg_C": None}, float(area)
 
 
 def branch_defaults(scene, b):
@@ -312,7 +317,7 @@ def build_curve(scene, c):
     c.noise_values = c.noise_model(c.T, c.noise_sd, c.noise_rng)
     c.noisy = c.clean + c.noise_values
     for ev in c.drawn_events:
-        ev.truth = truth_of(ev, c.fine, c.rate_K_per_min, c.direction)
+        ev.truth, ev.profile_area = _truth_and_area(ev, c.fine, c.rate_K_per_min, c.direction)
         scene.fire("truth", c, ev, ev.truth)
     scene.fire("curve_built", c)
 
