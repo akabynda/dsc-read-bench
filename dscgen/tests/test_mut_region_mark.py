@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from dscgen import MUTATORS, ConfigError, PlotFailed, load, make_plot
-from dscgen.labels import AREA_FIELDS, CORNERS, FLAGS, POINTS, ROLES, SIDES, columns, rows
+from dscgen.labels import AREA_FIELDS, CORNERS, FLAGS, POINTS, ROLES, SIDES, VISIBILITY, columns, rows
 
 from .helpers import ink
 from .test_points import check_scene, ink_near
@@ -16,7 +16,7 @@ CONSTRUCTIONS = ["tangent", "peak-line", "peak-limits", "top-mark", "vertical-li
 # label columns that follow the axis limits, the box and the pixels
 GEOMETRY = {"xlim0", "xlim1", "ylim0", "ylim1", "ax_left", "ax_bottom", "ax_w", "ax_h", "y_offset_text", "x_step",
             "y_step", *(f"{n}_{p}" for n in POINTS + ROLES + SIDES + CORNERS for p in ("x", "y") + FLAGS),
-            *(f"{n}_covered" for n in POINTS + ROLES + SIDES), *AREA_FIELDS}
+            *(f"{n}_{p}" for n in POINTS + ROLES + SIDES for p in ("covered", *VISIBILITY)), *AREA_FIELDS}
 
 
 def cfg_with(more=(), **values):
@@ -186,7 +186,14 @@ def test_every_construction_with_several_events_and_curves():
         made_ += 1
         assert all(s.runs[key].applied for key in CONSTRUCTIONS)
         r = rows(s, "x.png", cols)
-        assert others(r) == others(rows(make_plot(plain, seed), "x.png", cols))
+        reference = rows(make_plot(plain, seed), "x.png", cols)
+        assert others(r) == others(reference)
+        if seed == 6:
+            # The same endpoint appears under its chronological and spatial names.
+            for name in ("end", "right"):
+                for flag in VISIBILITY:
+                    assert reference[1][f"{name}_{flag}"] is False
+                    assert r[1][f"{name}_{flag}"] is True
         check_pixels(r)
         points += check_scene(s)
     assert made_ >= 10 and points >= 15
