@@ -148,8 +148,7 @@ def event_reference(scene, line, ev, j, pts, covered):
             p and p[2] and p[3] and recorded and not gap and occluded is False)
         points[kind] = dict(temperature_C=t, plot_xy=ev.plot_points.get(kind), xy_px=p[:2] if p else None,
                             inside_box=p[2] if p else None, inside_image=p[3] if p else None,
-                            in_recording=recorded, covered=covered.get(key), in_break=gap,
-                            occluded=occluded, hidden=hidden)
+                            in_recording=recorded, covered=covered.get(key), in_break=gap, hidden=hidden)
     issues = {k: "undefined_tangent" for k in ROLES if points[k] is None}
     if issues:
         order, sides = "undefined_tangent", {}

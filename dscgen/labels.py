@@ -13,7 +13,8 @@ from .boundaries import POINTS, ROLES, SIDES, event_reference
 CORNERS = ("box_tl", "box_tr", "box_br", "box_bl")
 AREA_FIELDS = ("area_px2", "area_frac", "area_axes_frac")
 FLAGS = ("inside_box", "inside_image")
-VISIBILITY = ("occluded", "hidden")
+VISIBILITY_POLICY = "opaque-blocks-v1"
+VISIBILITY = ("hidden",)
 BOUNDARY_FIELDS = ("x", "y", *FLAGS, "covered", "in_break", *VISIBILITY)
 CORE_COLUMNS = (["seed", "path", "curve", "n_curves", "event_number", "n_events", "layout", "colors", "legend",
                  "color", "label", "noise", "baseline", "event", "direction", "convention", "units", "style",
@@ -318,7 +319,7 @@ def _scene_record(scene, path):
     curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
     rates = [c.rate_K_per_min for c in scene.curves]
     points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i,
-               "covered": labels["covered"].get(name), "occluded": scene.points["occluded"].get(name),
+               "covered": labels["covered"].get(name),
                "hidden": labels["hidden"].get(name), "original_xy_px": orig, "axis": axis}
               for (name, (x, y, b, i)), orig, axis in zip(labels["pts"].items(), scene.points["xy"],
                                                           scene.points["axes"], strict=True)]
@@ -336,6 +337,7 @@ def _scene_record(scene, path):
                    for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,
         "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "uniform": scene.points["uniform"],
+                  "visibility": VISIBILITY_POLICY,
                   "W": scene.image.size[0],
                   "H": scene.image.size[1]},
         "extra": scene.extra, "info": scene.info,

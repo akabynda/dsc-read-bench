@@ -1,18 +1,49 @@
-"""Foreground opacity at event coordinates, in the actual order of the saved figure."""
+"""Opaque plot backgrounds above event coordinates, in the saved figure's draw order."""
 from contextlib import ExitStack
+from copy import copy
 
 import numpy as np
 from matplotlib.backends.backend_agg import RendererAgg
+from matplotlib.patches import Patch, Rectangle
 
 from .boundaries import POINTS, ROLES
 
 
-def foreground(scenes, fig, size):
-    """Measure later paint on a separate Agg canvas at export DPI, including clipped artists.
+def _backgrounds(fig):
+    """Axes, legend faces and deliberately registered solid obstacles, including nested insets."""
+    for legend in fig.legends:
+        yield legend.get_frame()
+    axes = list(fig.axes)
+    while axes:
+        ax = axes.pop()
+        axes.extend(ax.child_axes)
+        yield ax.patch
+        if (legend := ax.get_legend()) is not None:
+            yield legend.get_frame()
+        for patch in ax.patches:
+            # zoom-fragment switches its axes off and supplies its own full-axes background.
+            if (patch.get_gid() == "dscgen-opaque-block"
+                    or isinstance(patch, Rectangle) and patch.get_data_transform() == ax.transAxes
+                    and patch.get_bbox().bounds == (0, 0, 1, 1)):
+                yield patch
+    for patch in fig.patches:
+        if patch.get_gid() == "dscgen-opaque-block":
+            yield patch
 
-    At each recorded line, read the opacity above earlier lines and clear only our
-    probe pixels. The line's own points start measuring after its stroke. Keep
-    separate results even for two lines with points on the same pixel.
+
+def _replace_draw(stack, artist, draw):
+    if "draw" in vars(artist):
+        stack.callback(setattr, artist, "draw", artist.draw)
+    else:
+        stack.callback(delattr, artist, "draw")
+    artist.draw = draw
+
+
+def foreground(scenes, fig, size):
+    """Sample each solid background in isolation on a second Agg canvas at export DPI.
+
+    Only already drawn curves can be hidden. Distinct curves sharing a pixel can
+    therefore lie on opposite sides of the same background in the draw order.
     """
     w, h = size
     owners, probes = {}, []
@@ -47,21 +78,30 @@ def foreground(scenes, fig, size):
     def observe(draw, indices):
         def draw_line(renderer):
             draw(renderer)
-            opaque[:] |= alpha[rows, cols] == 255
             opaque[indices] = False
             seen[indices] = True
-            alpha[rows, cols] = 0
         return draw_line
+
+    def measure(patch):
+        def draw_face(renderer):
+            if not seen.any() or not patch.get_visible() or patch.get_facecolor()[3] != 1:
+                return
+            # Legend geometry is final only now. Keep the actual path and clip, omitting its border.
+            face = copy(patch)
+            face.set_linewidth(0)
+            face.set_hatch(None)
+            face.set_path_effects([])
+            alpha[rows, cols] = 0
+            Patch.draw(face, renderer)
+            opaque[:] |= seen & (alpha[rows, cols] == 255)
+        return draw_face
 
     with ExitStack() as stack:
         for handle, indices in owners.items():
-            if "draw" in vars(handle):
-                stack.callback(setattr, handle, "draw", handle.draw)
-            else:
-                stack.callback(delattr, handle, "draw")
-            handle.draw = observe(handle.draw, indices)
+            _replace_draw(stack, handle, observe(handle.draw, indices))
+        for patch in _backgrounds(fig):
+            _replace_draw(stack, patch, measure(patch))
         fig.draw(renderer)
-    opaque |= alpha[rows, cols] == 255
     for i, (out, key, _, _) in enumerate(probes):
         if seen[i]:
             out[key] = bool(opaque[i])
