@@ -189,11 +189,11 @@ def test_every_construction_with_several_events_and_curves():
         reference = rows(make_plot(plain, seed), "x.png", cols)
         assert others(r) == others(reference)
         if seed == 6:
-            # The same endpoint appears under its chronological and spatial names.
+            # A construction crossing this endpoint leaves it visible under either name.
             for name in ("end", "right"):
                 for flag in VISIBILITY:
                     assert reference[1][f"{name}_{flag}"] is False
-                    assert r[1][f"{name}_{flag}"] is True
+                    assert r[1][f"{name}_{flag}"] is False
         check_pixels(r)
         points += check_scene(s)
     assert made_ >= 10 and points >= 15
