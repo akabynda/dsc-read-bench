@@ -349,6 +349,8 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | `noise`, `baseline`, `event`, `direction`, `convention`, `units`, `style`, `mass_mg` | knobs, event type, direction of recording (`heating` or `cooling`), the curve's mass |
 | `onset_C`, `peak_C`, `dH`, `tg_C`, `event_y`, `T_start_C` | right answers (°C, J/g); height of the noise-free curve at the peak or Tg, plot units; the window's start, its cold end, °C (also on cooling, where the recording starts at the hot end) |
 | `area_px2`, `area_frac`, `area_axes_frac` | full area of one isolated peak in final square pixels, as a fraction of the final image and as a fraction of the event's axes box. Empty for glass transitions. |
+| `*_occluded` | A later drawing layer is opaque at the coordinate. Empty when no original pixel or owning line could be sampled. |
+| `*_hidden` | Exclude the point from visible targets. True for opaque occlusion, a line break, a point outside the recording, axes or image, unavailable paint measurements or a uniform image. Empty for inapplicable points and undefined boundaries. |
 | `xlim0` … `y_step` | axis limits, axes box (figure fractions), saved image size `W`, `H`, offset text, tick steps |
 | `onset_*`, `peak_*`, `tg_*`, `box_tl_*` … `box_bl_*` | `_x`, `_y` in pixels of the final image, `_inside_box`, `_inside_image` |
 | `onset_covered`, `peak_covered`, `tg_covered` | 1 when the point's pixel lies inside a box drawn over the plot (a legend, an axes without rows such as an inset, a registered text that is drawn), else 0. Empty for a point the event lacks. Boxes include inset ticks and labels and text frames. A transparent twin on the main box does not cover the plot. The renderer measures the boxes at the PNG export DPI after the final layout. The image stage moves their corners (`cover_tl_k` … `cover_bl_k`) with the other points. Like `inside_box`, the flag is judged on the final image. |
@@ -360,6 +362,26 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 | `x_unit`, `y_unit` | units drawn on the axes, from `scene.units` (`°C` or `K`; `mW`, `W/g` or what a mutator sets) |
 
 Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
+
+### Point visibility
+
+`onset`, `peak`, `tg`, `start`, `end`, `left` and `right` have visibility columns.
+The same booleans occur in the JSON event reference and point list. Missing values
+remain empty in CSV and null in JSON. A hidden point keeps its coordinates and truth.
+
+`covered` uses enclosing boxes. For `occluded`, a second Agg draw at the export
+DPI measures the opacity of later paint at the pixel containing the continuous
+point (floor on both axes). The measured stroke, or its own peak marker, starts a
+new measurement. Other curves, glyphs, decorations and inset backgrounds can
+occlude a point. Only fully opaque foreground paint counts (8-bit alpha 255).
+A translucent legend leaves its background visible but an opaque glyph can block
+the point. Rotation and resizing carry the flag with the coordinate. The speck
+mutator also checks its stamps at the transformed pixel.
+
+`hidden` combines these flags with recording and image limits, breaks and the
+uniform-image check (`image.uniform`). It is a pointwise geometric criterion.
+It cannot establish contrast after resampling, binarization or JPEG compression,
+or whether enough of the surrounding profile is visible to infer a tangent or area.
 
 ### Peak areas
 
