@@ -362,6 +362,47 @@ assert written == run["written"] and written + run["failed"] == run["n"]
 
 Pixels: origin at the image's top-left corner, y down, continuous; a point at figure fractions (fx, fy) is at x = fx · W_f, y = H − fy · H_f, with W_f × H_f = figsize · dpi (Agg truncates the canvas to W × H). Peak and Tg lie on the noise-free curve, the onset on the curve without its event. Image changes map all points with them. `inside_box`: inside the four mapped corners; `inside_image`: 0 ≤ x < W, 0 ≤ y < H. Rows stay when points fall outside.
 
+### Event appearances
+
+`plots.jsonl` stores the complete event references independently of which rows
+are exported to CSV. Each panel keeps its sampled `curves` and a separate
+`appearances` list for calculated curves, zoom panels, insets and magnified
+fragments. A repeated view includes events whose centers lie in its limits.
+The view has its own axes, pixel coordinates, area scales and point visibility.
+Endpoints can lie outside the view. Decorations on the source line remain
+in the source record. A different physical quantity in an inset has no DSC targets.
+
+Each drawn event has a `provenance` object. Use the figure's `scene_id` together
+with `event_id` to identify a signal event. The latter encodes the signal,
+source panel, source curve, branch and event index. Repeated views share this
+identifier. A calculated event has a distinct ID and a `derived_from` link to
+the measured event. Its `info.calculated-curve` records the height factor and
+shift in K. The generator recomputes the center, tangent intersections and
+integral from the shifted, scaled profile. A step has no peak integral.
+
+| Field | Values |
+| --- | --- |
+| `image.appearances` | `dsc-appearances-v1` |
+| `image.table` | `measured` for the default benchmark CSV, `all` for the visual CSV |
+| `provenance.signal` | `measured`, `calculated` |
+| `provenance.view` | `original`, `zoom-panel`, `inset`, `zoom-fragment` |
+
+Use the same selector for the record and table of a rendered scene.
+The selector sets the table descriptor in the JSON. Both modes retain the
+same reference data, including hidden points.
+
+```python
+from dscgen import MUTATORS, labels
+
+record = labels.record(scene, path, include_appearances=True)
+rows = labels.rows(scene, path, labels.columns(MUTATORS), include_appearances=True)
+```
+
+In the visual table, additional curves have indices starting at `n_curves`
+within their panel. That count still describes the sampled curves. Join a row
+to its occurrence by panel, curve, branch and event index within the figure.
+The axes flag `rows` controls the default benchmark CSV.
+
 ### Point visibility
 
 The JSON field `image.visibility` identifies the rule as `opaque-blocks-v1`.
