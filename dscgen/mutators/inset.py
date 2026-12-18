@@ -3,8 +3,7 @@ on a stretch around one random event, r of its widths long and not past the ends
 share of the plot's axes, and an arrow may point from it to that stretch. The corner is chosen once the axes' limits are
 final, after the other items' draw_labels callbacks: the lines, texts, legends and other insets drawn by then are marked
 on a grid over the axes, and the corner whose place, with the inset's tick numbers, holds the fewest marked cells wins.
-The inset is an axes without rows (scene.add_inset): it repeats the curves (decisions.md, point 10), and the core flags
-the points it covers."""
+The inset contributes repeated events to the visual table only. The core flags the points it covers."""
 from ..zooms import drawn_events, stretch, copy_lines, place_corner
 import numpy as np
 
@@ -32,7 +31,7 @@ def apply(scene, m):
 
     def fill(scene, inset, source):
         x0, x1 = sorted((scene.units.x(lo), scene.units.x(hi)))
-        ys = copy_lines(source, inset, x0, x1)
+        ys = copy_lines(source, inset, x0, x1, scene=scene, name=AXES)
         inset.set_xlim(*((x1, x0) if source.xaxis_inverted() else (x0, x1)))
         if ys.size:
             y0, y1 = float(ys.min()), float(ys.max())

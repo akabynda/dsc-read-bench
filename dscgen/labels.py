@@ -97,7 +97,7 @@ def _panel(scene, axis):
 def _area_scales(scene, line, pts):
     """Factors from the isolated profile integral to the final pixel, image and axes areas."""
     axis = scene.geometry["axes"][line.axes_name]
-    if not axis["rows"]:
+    if not axis["rows"] and line.source is None:
         return None
     suffix = () if line.axes_name == "main" else (line.axes_name,)
     tl, tr, bl = (pts[(name, *suffix)][:2] for name in ("box_tl", "box_tr", "box_bl"))
@@ -128,7 +128,7 @@ def _labels(scene):
             panel.points["uniform"] = uniform
             pts, covered = final_points(panel), covered_points(panel)
             events, hidden = {}, {}
-            for curve in panel.curves:
+            for curve in [*panel.curves, *panel.appearances]:
                 for line in curve.lines:
                     scales = _area_scales(panel, line, pts)
                     for j, ev in enumerate(line.drawn_events):
@@ -166,19 +166,19 @@ def axes_columns(scene, name, pts):
     return dict(cols, axis=name, panel=_panel(scene, name))
 
 
-def rows(scene, path, cols):
+def rows(scene, path, cols, *, include_appearances=False):
     """One row per drawn event, the rows of a plot together. A plot without drawn events has no row; a row stays when
     its points fall outside the box or the image (see the flags). For a figure with panels, the rows of every panel,
     panel by panel: each with its own curves, knobs and axes columns, `panel` its index, and the label values set at
-    the image stage."""
+    the image stage. Set include_appearances to append repeated and calculated signals within each panel."""
     figure = scene.panels[0]
     out = []
     for s in figure.panels:
-        out += _scene_rows(s, path, cols, {} if s is figure else figure.figure_extra)
+        out += _scene_rows(s, path, cols, {} if s is figure else figure.figure_extra, include_appearances)
     return out
 
 
-def _scene_rows(scene, path, cols, figure_extra):
+def _scene_rows(scene, path, cols, figure_extra, include_appearances=False):
     both = sorted(set(scene.extra) & set(figure_extra))
     if both:
         raise KeyError(f"label column {both[0]!r} is filled by both panel {scene.panel} and the image stage")
@@ -194,10 +194,11 @@ def _scene_rows(scene, path, cols, figure_extra):
                 W=g["size"][0], H=g["size"][1], img_W=W_img, img_H=H_img, x_unit=scene.units.x_unit,
                 y_unit=scene.units.y_unit, **scene.extra, **figure_extra)
     out = []
-    for c in scene.curves:
+    curves = [*scene.curves, *scene.appearances] if include_appearances else scene.curves
+    for c in curves:
         for line in c.lines:  # the curve, then its branches
             axes = line.axes_name if line.branch else c.axes_name
-            if not scene.axes_meta.get(axes, {"rows": True})["rows"]:
+            if line.source is None and not scene.axes_meta.get(axes, {"rows": True})["rows"]:
                 continue  # a line on an axes without rows
             out += line_rows(scene, c, line, dict(plot, **axes_columns(scene, axes, pts)), pts, cols, covered)
     return out
@@ -207,7 +208,8 @@ def noise_sigma(line):
     """The noise sd of a curve (or branch) as the curve stage set it, as a share of the height of its curve's highest
     event: 0.005, 0.02 or 0.05 for the base knob levels. Rounded to 12 significant digits: the sd is the share times
     the height, and dividing back loses the last bit (0.05000000000000001)."""
-    return float(f"{line.noise_sd / (line.parent or line).highest.height:.12g}")
+    base = getattr(line, "source", None) or line
+    return float(f"{line.noise_sd / (base.parent or base).highest.height:.12g}")
 
 
 def _boundary_fields(row, name, point):
@@ -276,12 +278,13 @@ def _plain(x):
     return x
 
 
-def record(scene, path):
+def record(scene, path, *, include_appearances=False):
     """Everything drawn for one plot: knobs, window, mutator calls, rules, drawn values, curves and events (with their
     info dicts), layout, units, geometry and image. A multi-panel record describes panel 0 and includes "grid"
     (rows, columns) and "panels". Each further panel has its index and number of tries and omits seed, path and image."""
     figure = scene.panels[0]
     out = _scene_record(figure, path)
+    out["image"]["table"] = "all" if include_appearances else "measured"
     out["layout_warnings"] = _plain(getattr(figure, "layout_warnings", None))
     cfg = json.dumps(_plain(figure.cfg.to_dict()), ensure_ascii=False, sort_keys=True, allow_nan=False,
                      separators=(",", ":")).encode()
@@ -297,6 +300,7 @@ def record(scene, path):
 
 
 def _scene_record(scene, path):
+    from .appearances import POLICY, provenance
     w = scene.window
     labels = _labels(scene)
 
@@ -305,6 +309,7 @@ def _scene_record(scene, path):
                    **{q: ev.p.get(q) for q in ("event_C", "height", "width_K", "skew", "offset", "slope", "bow",
                                                "noise_sd")},
                    "truth": ev.truth, "plot_points": ev.plot_points, "extra": ev.extra, "info": ev.info,
+                   "provenance": provenance(scene.panel, c, ev) if ev.drawn else None,
                    **labels["events"].get(ev, {"event_number": None, "reference": None})}
                   for ev in c.events]
         return {"index": c.index, "branch": c.branch, "axis": c.axes_name, "panel": _panel(scene, c.axes_name),
@@ -317,6 +322,7 @@ def _scene_record(scene, path):
                 "extra": c.extra, "info": c.info, "events": events}
 
     curves = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.curves]
+    appearances = [{**line_record(c), "branches": [line_record(b) for b in c.branches]} for c in scene.appearances]
     rates = [c.rate_K_per_min for c in scene.curves]
     points = [{"name": "_".join(map(str, name)), "x": x, "y": y, "inside_box": b, "inside_image": i,
                "covered": labels["covered"].get(name),
@@ -329,7 +335,7 @@ def _scene_record(scene, path):
         "window": {"mid_C": w.mid, "width_K": w.width, "start_C": w.start, "step_K": w.step},
         "applied_keys": scene.applied_keys, "rules": scene.rules.record(),
         "mutators": {key: {"applied": run.applied, **run.values} for key, run in scene.runs.items()},
-        "n_curves": len(scene.curves), "curves": curves, "layout": scene.layout,
+        "n_curves": len(scene.curves), "curves": curves, "appearances": appearances, "layout": scene.layout,
         "units": {"x": scene.units.x_unit, "y": scene.units.y_unit, "per_mass": scene.units.per_mass,
                   "y_factor": scene.units.y_factor, "exo_up": scene.units.exo_up, "truth_T": "°C", "dH": "J/g"},
         "title": scene.title_text, "names": scene.spec.names,
@@ -337,7 +343,7 @@ def _scene_record(scene, path):
                    for name, lim in scene.spec.limits.items()},
         "geometry": scene.geometry, "points": points,
         "image": {"format": scene.image.format, "save_kw": scene.image.save_kw, "uniform": scene.points["uniform"],
-                  "visibility": VISIBILITY_POLICY,
+                  "visibility": VISIBILITY_POLICY, "appearances": POLICY,
                   "W": scene.image.size[0],
                   "H": scene.image.size[1]},
         "extra": scene.extra, "info": scene.info,

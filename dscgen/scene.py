@@ -233,6 +233,8 @@ class Curve:
     branch: int = 0
     branches: list = field(default_factory=list)
     parent: object = None
+    source: object = None           # physical line of an additional DSC appearance
+    calculated: bool = False        # the curve is derived from a shifted, scaled model
 
     def add_branch(self, direction, events=()):
         """A second line of this curve, with its own events (Event objects, drawn or not), direction of recording and
@@ -323,6 +325,9 @@ class Scene:
         self.n_curves = 1
         self.window = Window()
         self.curves = []
+        self.appearances = []       # additional lines, without changing the sampled curve count
+        self.copies = []            # (view axes, source artist, repeated artist)
+        self.calculated = None      # (line spec, measured line, calculated signal)
         self.rules = Rules()            # core defaults, replacements and per-draw restrictions
         self.layout = {}                # what the layout stage chose for plots with several curves
         self.units = None

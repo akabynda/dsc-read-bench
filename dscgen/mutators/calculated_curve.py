@@ -1,7 +1,7 @@
 """Item 29, calculated-curve: over one random measured curve, at its height, a calculated curve is drawn: the same
 background and events without noise, each event's height multiplied by ζ and its place moved by υ times its width,
-ζ and υ drawn for each event. It is a line of its own color, not a curve's: it gets no label rows (decisions.md,
-point 13). Its name, "Calculated", is in the legend; when the plot has none and the names go in a legend, one is put
+ζ and υ drawn for each event. The line has its own color and contributes rows only to the visual table.
+Its name, "Calculated", is in the legend. When the plot has none and the names go in a legend, one is put
 in a free corner."""
 from matplotlib.colors import to_hex
 
@@ -42,7 +42,9 @@ def apply(scene, m):
     color = free[int(m.rng.integers(len(free)))]
     m.record("color", to_hex(color))
     kw = {"color": color, "lw": c.line_kw.get("lw", 1.2), "label": NAME}
-    spec.lines.append(LineSpec(None, scene.units.x(c.T), c.y_map(calculated), kw, axes=axes))
+    line = LineSpec(None, scene.units.x(c.T), c.y_map(calculated), kw, axes=axes)
+    spec.lines.append(line)
+    scene.calculated = line, c, calculated
     if spec.names == "legend" and spec.legend is None:
         corner = free_corner(scene, m.rng)
         spec.legend = {"loc": corner, "fontsize": LEGEND_FONTSIZE}

@@ -640,28 +640,43 @@ def add_covers(scene, fig, dpi, size, points):
 def event_points(scene, fig, dpi, size):
     """Axes corners and each event's recorded points in the original pixels. Carry both physical tangent
     intersections through every image transform before identifying their left and right sides."""
+    from .appearances import collect
     names, xy, of_axes = [], [], []
-    for axes_name, a in scene.axes.items():  # the main box, named ("box_tl",); boxes of other axes with rows,
-        if axes_name != "main" and not scene.axes_meta[axes_name]["rows"]:  # named ("box_tl", axes)
-            continue
-        x0, y0, w, h = a.get_position().bounds
+
+    def add_box(axes_name, ax):
+        x0, y0, w, h = ax.get_position().bounds
         corners = [("box_tl", (x0, y0 + h)), ("box_tr", (x0 + w, y0 + h)), ("box_br", (x0 + w, y0)),
                    ("box_bl", (x0, y0))]
-        xy += list(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
-        names += [(name,) if axes_name == "main" else (name, axes_name) for name, _ in corners]
-        of_axes += [axes_name] * 4
-    drawn = {line.curve for line in scene.spec.lines if line.curve is not None}
-    for c in scene.curves:
-        if c.index not in drawn:
-            continue
-        for line in c.lines:  # a branch's points are named (kind, curve, event, branch)
-            ax = scene.axes[line.axes_name if line.branch else c.axes_name]
+        xy.extend(fraction_to_pixels([f for _, f in corners], fig, dpi, size))
+        names.extend((name,) if axes_name == "main" else (name, axes_name) for name, _ in corners)
+        of_axes.extend([axes_name] * 4)
+
+    for name, ax in scene.axes.items():
+        if name == "main" or scene.axes_meta[name]["rows"]:
+            add_box(name, ax)
+
+    def add_curve(c, *, original):
+        for line in c.lines:
+            ax = scene.axes[line.axes_name]
             for j, ev in enumerate(line.drawn_events):
-                ev.plot_points = boundaries.plot_points(scene.units, line, ev, recording=True)
+                if original:
+                    ev.plot_points = boundaries.plot_points(scene.units, line, ev, recording=True)
                 for kind, point in ev.plot_points.items():
                     names.append((kind, c.index, j) if not line.branch else (kind, c.index, j, line.branch))
                     xy.append(to_pixels(fig, ax, point, dpi, size)[0])
-                    of_axes.append(line.axes_name if line.branch else c.axes_name)
+                    of_axes.append(line.axes_name)
+
+    drawn = {line.curve for line in scene.spec.lines if line.curve is not None}
+    for c in scene.curves:
+        if c.index in drawn:
+            add_curve(c, original=True)
+    scene.appearances = collect(scene)
+    used = set(of_axes)
+    for c in scene.appearances:
+        if c.axes_name not in used:
+            add_box(c.axes_name, scene.axes[c.axes_name])
+            used.add(c.axes_name)
+        add_curve(c, original=False)
     return {"names": names, "xy": np.array(xy, float).reshape(-1, 2), "axes": of_axes}
 
 

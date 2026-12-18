@@ -1,7 +1,7 @@
 """Item 77, zoom-panel: beside the plot, on the right or below, stands a second plot with its own axes: the same lines
 on a stretch around one random event, r of its widths long and not past the ends of its curve's recording. The figure
-grows by the second plot's size (spec.make_figure), so the plot keeps its own. The second axes is registered without
-rows: it repeats the curves (decisions.md, point 10). A figure of panels draws each panel on its cell, and another
+grows by the second plot's size (spec.make_figure), so the plot keeps its own. The second axes contributes repeated
+events to the visual table only. A figure of panels draws each panel on its cell, and another
 item may already make the figure itself (spec.make_figure): on such a plot nothing is done, and the record says why."""
 from ..zooms import drawn_events, stretch, copy_lines
 import matplotlib.pyplot as plt
@@ -52,7 +52,7 @@ def apply(scene, m):
             return
         main, source, zoom = axes["main"], axes[line.axes_name], axes[AXES]  # source: the axes of the event's line
         x0, x1 = sorted((scene.units.x(lo), scene.units.x(hi)))
-        ys = copy_lines(source, zoom, x0, x1)
+        ys = copy_lines(source, zoom, x0, x1, scene=scene, name=AXES)
         zoom.set_xlim(*((x1, x0) if main.xaxis_inverted() else (x0, x1)))
         if ys.size:
             y0, y1 = float(ys.min()), float(ys.max())

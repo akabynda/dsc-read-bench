@@ -50,7 +50,8 @@ def foreground(scenes, fig, size):
     for scene in scenes:
         points = scene.points
         points["occluded"] = {}
-        lines = {(line.index, line.branch): line for c in scene.curves for line in c.lines}
+        curves = [*scene.curves, *getattr(scene, "appearances", ())]
+        lines = {(line.index, line.branch): line for c in curves for line in c.lines}
         for key, (x, y) in zip(points["names"], points["xy"], strict=True):
             if key[0] not in POINTS + ROLES or not (0 <= x < w and 0 <= y < h):
                 continue

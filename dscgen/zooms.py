@@ -27,14 +27,16 @@ def stretch(line, ev, r):
     return max(ev.center - half, float(line.T[0])), min(ev.center + half, float(line.T[-1]))
 
 
-def copy_lines(source, target, x0, x1):
+def copy_lines(source, target, x0, x1, *, scene=None, name=None):
     """Every line drawn on `source` drawn again on `target` with its look, without a label; returns the y values of the
     copies within [x0, x1] (plot units), finite ones only."""
     ys = []
     for h in source.get_lines():
         x, y = (np.asarray(v, float) for v in h.get_data())
-        target.plot(x, y, color=h.get_color(), ls=h.get_linestyle(), lw=h.get_linewidth(), marker=h.get_marker(),
-                    ms=h.get_markersize(), alpha=h.get_alpha(), zorder=h.get_zorder())
+        line, = target.plot(x, y, color=h.get_color(), ls=h.get_linestyle(), lw=h.get_linewidth(), marker=h.get_marker(),
+                            ms=h.get_markersize(), alpha=h.get_alpha(), zorder=h.get_zorder())
+        if scene is not None:
+            scene.copies.append((name, h, line))
         inside = (x >= x0) & (x <= x1) & np.isfinite(y)
         ys.append(y[inside])
     return np.concatenate(ys) if ys else np.array([])

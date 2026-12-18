@@ -5,8 +5,7 @@ drawn, and "×M" is written at its far side. At draw_curves, test the event labe
 committing the limits. Among placements with room for labels and a direct arrow, favour fewer occupied grid cells
 (lines of every axes on the main box, texts, legends, patches), then the smaller extension of the axes. The main
 axes' vertical margins grow on that side when the piece does not fit (spec.limits), before the core applies them. The
-fragment is an axes without rows (scene.add_inset): it repeats the curve (decisions.md, point 10), and the core flags
-the points it covers, which its patch hides."""
+fragment contributes repeated events to the visual table only. The core flags the points its patch hides."""
 from typing import NamedTuple
 
 import numpy as np
@@ -544,7 +543,8 @@ def prepare(scene, m, events, fig, axes):
         inset.set_ylim(*(ylim[::-1] if main.yaxis_inverted() else ylim))
         inset.axis("off")
         h = line.handle
-        inset.plot(px, py, color=line.color, ls=h.get_linestyle(), lw=h.get_linewidth())
+        shown, = inset.plot(px, py, color=line.color, ls=h.get_linestyle(), lw=h.get_linewidth())
+        scene.copies.append((AXES, h, shown))
         # a patch of the axes' background behind the piece hides what it covers; framed, its edge is dashed
         inset.add_patch(Rectangle((0, 0), 1, 1, transform=inset.transAxes, facecolor=axes["main"].get_facecolor(), zorder=0,
                                   clip_on=False,
